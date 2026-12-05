@@ -91,6 +91,17 @@ pkg_install() { # pkg_install <package>...: install with the distro package mana
   esac
 }
 
+check_platform() { # CPU and libc the pinned binaries and graphify wheels cover
+  case "$(uname -m)" in
+    x86_64) ;;
+    aarch64|arm64)
+      # graphify needs tree-sitter grammars: PyPI has no musllinux aarch64 wheels, and the
+      # tree-sitter-julia sdist does not build. Checked 2026-12-05.
+      ! is_musl || die "musl (Alpine) on arm64 is not supported: graphify needs tree-sitter wheels PyPI does not publish for it. Use Alpine on x86_64, or a glibc distro (Debian, Ubuntu, Fedora, ...) on arm64." ;;
+    *) die "unsupported CPU: $(uname -m) (x86_64 or aarch64 only)" ;;
+  esac
+}
+
 BASE_CMDS="git curl jq bash tar gzip python3 ssh ssh-keygen"
 
 has_ca_bundle() { # Debian/Alpine/Arch, RHEL family, openSUSE
@@ -108,11 +119,8 @@ sys_install_base() { # install only the base commands that are missing; no root 
     case " $_pkgs " in *" $_n "*) ;; *) _pkgs="$_pkgs $_n" ;; esac
   done
   # Claude Code native binary on musl links libgcc and libstdc++
-  # tree-sitter (graphify) has no musllinux aarch64 wheels: Alpine arm64 builds it, so it needs a compiler
   if [ "$_t" = apk ]; then
-    _need="libgcc libstdc++"
-    [ "$(uname -m)" = aarch64 ] && _need="$_need build-base python3-dev"
-    for _l in $_need; do apk info -e "$_l" >/dev/null 2>&1 || _pkgs="$_pkgs $_l"; done
+    for _l in libgcc libstdc++; do apk info -e "$_l" >/dev/null 2>&1 || _pkgs="$_pkgs $_l"; done
   fi
   # --no-install-recommends drops ca-certificates: name it whenever something is installed
   if [ -n "$_pkgs" ] || ! has_ca_bundle; then _pkgs="$_pkgs ca-certificates"; else return 0; fi
@@ -126,6 +134,7 @@ main() {
   URL="${AGENT_STACK_REPO_URL:-https://github.com/maliktuwaidan/agentic-project-setup.git}"
   REF="${AGENT_STACK_REF:-main}"
 
+  check_platform
   case " $* " in
     *" --install-prereqs "*) sys_install_base ;;
     *) for c in git bash; do have "$c" || die "$c missing: install it, or run with --install-prereqs"; done ;;

@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup
 claude                             # log in once, then start a NEW session
 ```
 
-Tested on every PR (`distro-install` workflow): Debian 12, Ubuntu 24.04 (x64, arm64), Fedora, Rocky 9, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.19+ (x64, arm64). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
+Tested on every PR (`distro-install` workflow): Debian 12, Ubuntu 24.04 (x64, arm64), Fedora, Rocky 9, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.19+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
 
 Update an installed server:
 

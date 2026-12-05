@@ -121,7 +121,7 @@ install_gh() { # official tarball, pinned sha256, into ~/.local/bin
 }
 
 install_prereqs() {
-  case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
+  check_platform
   log "distro: $(os_info) -> $(pkg_type)$(is_musl && echo ', musl')"
   sys_install_base
   if ! node_ok; then
@@ -137,7 +137,7 @@ check_prereqs() {
   for c in git curl jq tar gzip node uv claude sha256sum; do have "$c" || missing+=("$c"); done
   [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
   node_ok || die "Node 20+ required."
-  case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
+  check_platform
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
   have ssh-keygen || warn "ssh-keygen not installed: no kit deploy key (rerun with --install-prereqs)"

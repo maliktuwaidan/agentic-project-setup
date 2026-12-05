@@ -8,12 +8,12 @@
 | Fedora, RHEL, Rocky, Alma, Amazon Linux 2023 | dnf (yum as fallback) | Fedora latest, Rocky 9, Amazon Linux 2023 |
 | openSUSE, SLES | zypper | Leap 15.6, Tumbleweed |
 | Arch, Manjaro, EndeavourOS | pacman (no `-Sy`: run `pacman -Syu` first if it fails) | Arch latest |
-| Alpine (musl) | apk | Alpine 3.19, latest (x64, arm64) |
+| Alpine (musl), x86_64 only | apk | Alpine 3.19, latest |
 | Other (Void, Gentoo, NixOS, ...) | none | install the base packages by hand, then run without `--install-prereqs` |
 
 | Need | Version | Why | How `--install-prereqs` gets it |
 |---|---|---|---|
-| CPU | x86_64 or aarch64 | pinned tool binaries | `uname -m` |
+| CPU | x86_64 or aarch64 (musl: x86_64 only) | pinned tool binaries; graphify tree-sitter wheels (none for musl arm64) | `uname -m` |
 | RAM | 4 GB+ | Claude Code | `free -h` |
 | Normal user (not root) | | Config lives in `~/.claude`; root works but warns | `id -u` is not 0 |
 | git, curl, jq, bash, tar, gzip, ca-certificates | any recent | clone, downloads, settings merge, checksum checks | distro package, only if missing |
@@ -29,7 +29,7 @@
 
 ## Manual install (any distro)
 
-1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`, and on arm64 `build-base python3-dev` (tree-sitter has no musl arm64 wheels).
+1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`.
 2. Then run the user-space part (no root):
 
 ```bash
