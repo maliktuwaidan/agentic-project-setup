@@ -19,6 +19,18 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | deny/ask guards | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
 | token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
 
+Install stops (from `install.sh` or `--install-prereqs`):
+
+| Message | Fix |
+|---|---|
+| need root for system packages | install `sudo` or `doas`, or run once as root with `--install-prereqs` |
+| unsupported distro | install the base packages by hand (`01-prereqs.md`), rerun without `--install-prereqs` |
+| pacman failed | `sudo pacman -Syu`, then rerun (no partial upgrades) |
+| musl (Alpine) on arm64 is not supported | use Alpine on x86_64, or a glibc distro on arm64 |
+| unsupported CPU | x86_64 or aarch64 only |
+| graphify build error (`tree-sitter`, needs gcc) | uv picked a Python with no wheels: check `~/.config/uv/.python-version`, or `uv python pin --global ">=3.11.5,<3.15"` |
+| no Python 3.8+ for agent-token-audit | `uv python install 3.13`, rerun |
+
 Kit repo checks (warnings, they do not fail the run):
 
 | Warning | Fix |
@@ -58,7 +70,19 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C10 | Merge a PR to `main` in the GitHub kit repo. Wait 1 minute (up to 20 without `FORGEJO_TOKEN`) | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
 | C11 | In a repo with `.agent-stack.json`, ask: `ICM this docs folder` | Workspace gets its own `AGENTS.md`; project `CLAUDE.md` gets one routing row and is not turned into `@AGENTS.md`. `agent-token-audit` still passes. |
 
-## D. Smoke tests (new session)
+## D. Distro install tests (kit changes)
+
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR (`distro-install.yml`).
+
+```bash
+git switch -c ci-test
+docker run --rm -e AGENT_STACK_REF=ci-test -v "$PWD:/src:ro" debian:12 sh /src/tests/distro.sh
+docker run --rm -e AGENT_STACK_REF=ci-test -e TEST_USER=doas -v "$PWD:/src:ro" alpine:latest sh /src/tests/distro.sh
+```
+
+Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, and the graphify hook command with plain `uvx`. `TEST_USER=sudo|doas` runs it as a normal user.
+
+## E. Smoke tests (new session)
 
 | # | Type this | Expected |
 |---|---|---|
