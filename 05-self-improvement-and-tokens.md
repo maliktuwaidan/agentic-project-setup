@@ -31,6 +31,7 @@ session gotcha / correction / small decision
 **Commands:**
 
 ```bash
+agent-lessons push-key                # once per server: deploy key + SSH push URL for the kit clone
 agent-lessons status                  # counts in both inboxes
 agent-lessons stack-sync              # commit stack lessons to the kit repo on a new branch (no push)
 git -C <kit> push -u origin lessons/<host>-<date>   # origin = GitHub; then open the PR there

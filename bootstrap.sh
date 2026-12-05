@@ -73,7 +73,7 @@ backup() { # backup <path>
 install_prereqs() {
   have apt-get || die "--install-prereqs supports Debian/Ubuntu only. Install manually (see 01-prereqs.md)."
   sudo apt-get update -y
-  sudo apt-get install -y git curl jq ca-certificates gnupg
+  sudo apt-get install -y git curl jq ca-certificates gnupg openssh-client
   if ! have gh; then
     sudo mkdir -p -m 755 /etc/apt/keyrings
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null

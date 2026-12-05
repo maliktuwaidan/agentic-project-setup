@@ -46,7 +46,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C7 | Commit with message `update stuff` | Blocked by `commit-msg`. `fix: update stuff` passes. |
 | C8 | Make the agent fail the same test fix twice | It adds a `docs/lessons/inbox.md` entry and a `Lesson:` footer line, then keeps going |
 | C9 | `/lesson lefthook output was too noisy` | One stack entry in `~/.claude/agent-stack/lessons-inbox.md`. `agent-lessons stack-sync` commits it on a `lessons/...` branch in the kit clone and prints the push command. |
-| C10 | Push a commit to the GitHub kit repo, wait 10 minutes | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
+| C10 | Merge a PR to `main` in the GitHub kit repo. Wait 1 minute (up to 20 without `FORGEJO_TOKEN`) | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
 
 ## D. Smoke tests (new session)
 

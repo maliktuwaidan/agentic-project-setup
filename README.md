@@ -7,9 +7,9 @@ One script sets up the server. One command per repo adds only the parts that rep
 ```bash
 git clone https://github.com/maliktuwaidan/agentic-project-setup.git ~/agent-stack
 cd ~/agent-stack
-chmod +x bootstrap.sh project-init.sh
 ./bootstrap.sh --install-prereqs   # Debian/Ubuntu. Use ./bootstrap.sh if prereqs exist.
 gh auth login                      # once, so the agent can open PRs
+agent-lessons push-key             # once: prints a deploy key, add it on GitHub with write access
 claude                             # log in once, then start a NEW session
 
 cd <some-repo>
@@ -26,9 +26,9 @@ Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commi
 | Repo | Role |
 |---|---|
 | `github.com/maliktuwaidan/agentic-project-setup` | Source. Push and open PRs here. |
-| `git.nexus-interdata.com/nazgrel/agentic-project-setup` | Read-only pull mirror. Forgejo syncs from GitHub every 10 minutes. Pushes to it fail. |
+| `git.nexus-interdata.com/nazgrel/agentic-project-setup` | Read-only pull mirror. Syncs within seconds of a push to `main` (workflow `mirror-sync.yml`), and every 10 minutes as a fallback. Pushes to it fail. |
 
-Servers that run `stack-sync` need push access to GitHub (deploy key or fine-grained token).
+Servers push lessons over SSH with a per-server deploy key: `agent-lessons push-key`. `main` is protected: changes land through a PR.
 
 ## Files
 

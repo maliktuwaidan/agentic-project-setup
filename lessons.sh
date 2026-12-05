@@ -6,6 +6,10 @@
 #                                      move stack lessons into the kit repo's LESSONS-INBOX.md,
 #                                      commit them on a new branch, and print the push command.
 #                                      It never pushes: pushing is your call.
+#   agent-lessons push-key [--repo PATH]
+#                                      make this server's SSH deploy key for the kit repo (once),
+#                                      set the kit clone to push over SSH with it, print the
+#                                      public key to add on GitHub with "Allow write access".
 set -euo pipefail
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -67,9 +71,35 @@ stack_sync() {
   echo "  git -C '$repo' push -u origin '$branch'"
 }
 
+push_key() {
+  local repo="${1:-}" key="$HOME/.ssh/agent-stack-kit" url slug host
+  [ -n "$repo" ] || repo="${AGENT_STACK_REPO:-$(cat "$KIT_PATH_FILE" 2>/dev/null || true)}"
+  [ -n "$repo" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || {
+    echo "kit repo not found. Clone it, then: agent-lessons push-key --repo <path>" >&2; exit 1; }
+  url="$(git -C "$repo" remote get-url origin)"
+  slug="$(printf '%s\n' "$url" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')"
+  [ "$slug" != "$url" ] || { echo "origin is not a GitHub URL: $url" >&2; exit 1; }
+  host="$(hostname -s 2>/dev/null || hostname)"
+  command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found: install openssh-client" >&2; exit 1; }
+
+  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+  [ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -C "agent-stack-kit@$host" -f "$key"
+  # fetch stays on HTTPS (no key needed); only push uses SSH with this key
+  git -C "$repo" remote set-url --push origin "git@github.com:$slug.git"
+  git -C "$repo" config core.sshCommand "ssh -i $key -o IdentitiesOnly=yes"
+
+  echo "Add this key at https://github.com/$slug/settings/keys/new"
+  echo "Title: $host   Tick: Allow write access"
+  echo
+  cat "$key.pub"
+  echo
+  echo "Then test: ssh -i $key -o IdentitiesOnly=yes -T git@github.com   (expects: Hi $slug!)"
+}
+
 case "${1:-status}" in
   status) status ;;
   stack-sync) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; stack_sync "$r" ;;
-  -h|--help) sed -n 2,9p "$0" ;;
+  push-key) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; push_key "$r" ;;
+  -h|--help) sed -n 2,13p "$0" ;;
   *) echo "unknown command: $1" >&2; exit 2 ;;
 esac

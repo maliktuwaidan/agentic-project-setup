@@ -9,6 +9,7 @@
 | Normal user (not root) | | Config lives in `~/.claude` | `id -u` is not 0 |
 | git | any recent | clone pinned skills | `git --version` |
 | curl, jq, sha256sum | any | installers, settings merge, checksum checks | `jq --version` |
+| ssh-keygen (openssh-client) | any | `agent-lessons push-key` makes the kit deploy key | `command -v ssh-keygen` |
 | GitHub CLI `gh` | any recent, logged in | superpowers opens PRs; release flow | `gh auth status` |
 | git identity | `user.name`, `user.email` | agent commits | `git config --global -l` |
 | CPU | x86_64 or aarch64 | pinned tool binaries | `uname -m` |
