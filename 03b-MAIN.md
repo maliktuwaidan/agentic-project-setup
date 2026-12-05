@@ -11,6 +11,7 @@ User instructions, injected at session start. Subagents do not get this text: pu
 - CI owns gitleaks, opengrep, osv-scanner, zizmor. Run them locally only to reproduce a CI failure, on security-trigger work, or (zizmor) after editing workflows.
 - `web`: Playwright MCP replaces canary-watch's `/browser-qa`. `mobile`: Maestro. `api`: Schemathesis in CI. `brands`: `scripts/build-tokens.sh`, never hand-copied hex.
 - Diagrams: `diagram-design` only (section 5). Deploy: `deployment-patterns`, then `canary-watch`.
+- ICM workspace or "map this repo": `icm-architect`, only when asked. Code search stays graphify.
 - release-please owns versions and `CHANGELOG.md`. Renovate owns dependency updates. context7 only when on and an API is unclear.
 - No `.agent-stack.json`: ask once to run `agent-project-init`. A component appears (Dockerfile, OpenAPI file, mobile app, brand folder): suggest running it again.
 
@@ -23,6 +24,7 @@ User instructions, injected at session start. Subagents do not get this text: pu
 5. Hit: `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches", "Play It Back" (approach choice = one grilling question with your recommendation). `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`. Max 5 questions per round. Then brainstorming "Size the Work" and "The Written Design" only; the doc links ADRs, does not repeat them. Builder check: only unsettled items. One approval (the design doc) ends the grill. Then `writing-plans`.
 6. Gate found mid-brainstorm: switch to 5, never re-ask. Found mid-execution: stop, grill only new decisions, update ADR and plan.
 7. User opts out: brainstorming opt-out; still state each architecture choice in one line.
+8. `icm-architect`: its step 1 is the interview and its approval (migration map or walk test) the one approval; no brainstorming or grilling. With `.agent-stack.json`: `CLAUDE.md` stays the entry, never a `@AGENTS.md` pointer; `<workspace>/AGENTS.md` plus one routing row in it. Link `GLOSSARY.md` and ADRs, never copy. Never move `.agent-stack.json`, `lefthook.yml`, `.github/`, `docs/adr/`, `docs/lessons/`.
 
 ## 3. Security trigger
 
@@ -34,7 +36,7 @@ Gate trigger "auth or security boundary", or the change touches secrets, crypto,
 
 ## 5. Diagrams
 
-No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` marker; no marker: onboarding option (c) on the project token path (`brands/<slug>/tokens/build/css/`), ask before writing the marker. Save to `docs/diagrams/`. Visual companion: UI mockups only.
+No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` marker; no marker: onboarding option (c) on the project token path (`brands/<slug>/tokens/build/css/`), ask before writing the marker. Save to `docs/diagrams/`. Visual companion: UI mockups only. ICM folder trees are listings, not diagrams. ICM `viz.py` only when asked (CDN, not for private material).
 
 ## 6. Reply style (operator replies only, not files you write)
 

@@ -18,7 +18,7 @@ Update an installed server:
 ~/agent-stack/install.sh           # fast-forward the kit, re-run bootstrap (idempotent)
 ```
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -72,6 +72,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Diagrams | diagram-design (main) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
+| ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
 | Reply shape | i-have-adhd `v0.4.1` | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (main) | server |
 | Guards | Claude Code `permissions.deny` / `ask` | server |
