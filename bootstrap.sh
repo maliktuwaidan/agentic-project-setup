@@ -7,7 +7,7 @@
 #
 # Usage (install.sh clones or updates the kit, then runs this):
 #   ./bootstrap.sh                    install or update (idempotent)
-#   ./bootstrap.sh --install-prereqs  also apt-install git, curl, jq, gh, Node 22, uv, Claude Code
+#   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node 22 (pinned), uv, Claude Code
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --verify           run the checks only
 #
@@ -35,6 +35,7 @@ ECC_REF="v2.2.3"
 RTK_REF="v1.3.0"
 ICM_REF="8bc2f5610d3843b3ffa31a142effe6b6337fef3c"  # RinDig/icm-architect: no tags upstream, pinned by commit SHA
 ZIZMOR_PY="1.33.1"
+GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to 3.14; uv fetches one if the distro has none
 
 # security tools: version + sha256 per arch (x86_64 | aarch64), checked against upstream checksum files
 GITLEAKS_V="8.30.1"
@@ -49,6 +50,16 @@ OPENGREP_SHA_aarch64="d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2
 LEFTHOOK_V="2.3.1"
 LEFTHOOK_SHA_x86_64="985c0bfedb3f9b255dae7fa89fdccadd1983c7bf90a9f0f878bf43e235e3ea31"
 LEFTHOOK_SHA_aarch64="7a2d75e0f4a610f4ded7059cd7cfbd1009844906477798eee935f98ee6bc7bdb"
+OPENGREP_MUSL_SHA_x86_64="aa03c3bfff105dc122cbbe6e239dc39a5cae486f1837bba3af7a16bca173f8d6"   # musllinux build (Alpine)
+OPENGREP_MUSL_SHA_aarch64="17c6917b53d8f8af794d8effb13c1a068018c602435d33fefc105aaa23d96f4b"
+
+# prereqs as user-space binaries in ~/.local (same on every distro, no root): --install-prereqs
+GH_V="2.103.3"        # cli/cli gh_<v>_checksums.txt
+GH_SHA_x86_64="4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
+GH_SHA_aarch64="ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63"
+NODE_V="22.23.5"      # nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
+NODE_SHA_x86_64="c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1"
+NODE_SHA_aarch64="8bd3dc69eee8f3f226315a80d7d1d4faccf217a4c8fae500168ac2e38f3bdba3"
 
 WITH_RETRO="${WITH_RETRO:-1}"
 ADHD_MODE="${ADHD_MODE:-compact}"
@@ -64,6 +75,10 @@ BACKUP_DIR="$CLAUDE_DIR/backup-agent-stack-$STAMP"
 ARCH="$(uname -m)"; [ "$ARCH" = "arm64" ] && ARCH="aarch64"
 export PATH="$BIN_DIR:$PATH"
 
+# system package helpers (pkg_type, pkg_install, sys_install_base, as_root, is_musl) live in install.sh
+# shellcheck source=install.sh
+AGENT_STACK_LIB=1 . "$HERE/install.sh"
+
 log()  { printf '\033[1;34m[agent-stack]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -77,34 +92,55 @@ backup() { # backup <path>
 }
 
 # ---------- prerequisites ----------
+node_ok() { have node && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]; }
+
+install_node() { # official tarball, pinned sha256, into ~/.local
+  local a=x64 sha="NODE_SHA_$ARCH" dir
+  [ "$ARCH" = aarch64 ] && a=arm64
+  dir="$HOME/.local/share/agent-stack/node-v$NODE_V-linux-$a"
+  if [ ! -x "$dir/bin/node" ]; then
+    fetch_verified "https://nodejs.org/dist/v$NODE_V/node-v$NODE_V-linux-$a.tar.gz" "${!sha}" /tmp/node.tgz
+    mkdir -p "$(dirname "$dir")"
+    tar -xzf /tmp/node.tgz -C "$(dirname "$dir")" && rm -f /tmp/node.tgz
+  fi
+  mkdir -p "$BIN_DIR"
+  for b in node npm npx corepack; do ln -sfn "$dir/bin/$b" "$BIN_DIR/$b"; done
+  log "node $NODE_V -> $dir"
+}
+
+install_gh() { # official tarball, pinned sha256, into ~/.local/bin
+  local a=amd64 sha="GH_SHA_$ARCH" tmp
+  [ "$ARCH" = aarch64 ] && a=arm64
+  tmp="$(mktemp -d)"
+  fetch_verified "https://github.com/cli/cli/releases/download/v$GH_V/gh_${GH_V}_linux_$a.tar.gz" "${!sha}" "$tmp/gh.tgz"
+  tar -xzf "$tmp/gh.tgz" -C "$tmp"
+  mkdir -p "$BIN_DIR"
+  install -m 755 "$tmp/gh_${GH_V}_linux_$a/bin/gh" "$BIN_DIR/gh"
+  rm -rf "$tmp"
+  log "gh $GH_V -> $BIN_DIR/gh"
+}
+
 install_prereqs() {
-  have apt-get || die "--install-prereqs supports Debian/Ubuntu only. Install manually (see 01-prereqs.md)."
-  sudo apt-get update -y
-  sudo apt-get install -y git curl jq ca-certificates gnupg openssh-client
-  if ! have gh; then
-    sudo mkdir -p -m 755 /etc/apt/keyrings
-    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
-    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
-    sudo apt-get update -y && sudo apt-get install -y gh
+  case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
+  log "distro: $(os_info) -> $(pkg_type)$(is_musl && echo ', musl')"
+  sys_install_base
+  if ! node_ok; then
+    if is_musl; then pkg_install nodejs npm; else install_node; fi
   fi
-  if ! have node || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
-    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-  fi
+  have gh || install_gh
   have uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   have claude || curl -fsSL https://claude.ai/install.sh | bash -s stable
 }
 
 check_prereqs() {
   local missing=()
-  for c in git curl jq node uv claude sha256sum python3; do have "$c" || missing+=("$c"); done
+  for c in git curl jq tar gzip node uv claude sha256sum; do have "$c" || missing+=("$c"); done
   [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
-  [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || die "Node 20+ required."
+  node_ok || die "Node 20+ required."
   case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
+  have ssh-keygen || warn "ssh-keygen not installed: no kit deploy key (rerun with --install-prereqs)"
   git config --global user.email >/dev/null || warn "git user.email not set: commits will fail"
 }
 
@@ -141,9 +177,10 @@ install_security_tools() {
     chmod +x "$BIN_DIR/osv-scanner"; log "osv-scanner $OSV_V installed"
   fi
   if tool_is opengrep "$OPENGREP_V" --version; then log "opengrep $OPENGREP_V present"; else
+    local libc=manylinux; sha="OPENGREP_SHA_$ARCH"
+    is_musl && { libc=musllinux; sha="OPENGREP_MUSL_SHA_$ARCH"; }
     a=x86; [ "$ARCH" = aarch64 ] && a=aarch64
-    sha="OPENGREP_SHA_$ARCH"
-    fetch_verified "https://github.com/opengrep/opengrep/releases/download/v$OPENGREP_V/opengrep_manylinux_$a" "${!sha}" "$BIN_DIR/opengrep"
+    fetch_verified "https://github.com/opengrep/opengrep/releases/download/v$OPENGREP_V/opengrep_${libc}_$a" "${!sha}" "$BIN_DIR/opengrep"
     chmod +x "$BIN_DIR/opengrep"; log "opengrep $OPENGREP_V installed"
   fi
   if tool_is lefthook "$LEFTHOOK_V"; then log "lefthook $LEFTHOOK_V present"; else
@@ -171,8 +208,25 @@ install_rtk() {
 
 # ---------- graphify CLI ----------
 install_graphify_cli() {
-  log "installing graphify CLI ${GRAPHIFY_PY}"
-  uv tool install --force "graphifyy==${GRAPHIFY_PY}" >/dev/null
+  log "installing graphify CLI ${GRAPHIFY_PY} (Python ${GRAPHIFY_PYREQ})"
+  uv tool install --force --python "$GRAPHIFY_PYREQ" "graphifyy==${GRAPHIFY_PY}" >/dev/null
+  # the plugin hooks run plain uvx, which uses uv's default Python. If that is outside the range
+  # (Fedora 45 ships 3.15: no tree-sitter wheels, needs gcc), pin uv's global default, unless the user has one.
+  local pin="${XDG_CONFIG_HOME:-$HOME/.config}/uv/.python-version" def
+  [ -f "$pin" ] && return 0
+  def="$(cd "$HOME" && uv python find 2>/dev/null)" || def=""
+  if [ -z "$def" ] || ! "$def" -c 'import sys; sys.exit(not ((3, 11, 5) <= sys.version_info[:3] < (3, 15)))'; then
+    (cd "$HOME" && uv python pin --global "$GRAPHIFY_PYREQ" >/dev/null)
+    log "uv default Python pinned to $GRAPHIFY_PYREQ in $pin (for graphify hooks)"
+  fi
+}
+
+pick_python() { # a Python 3.8+ for agent-token-audit: distro first, else the uv one graphify uses
+  local p
+  for p in python3 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8; do
+    have "$p" && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null && { command -v "$p"; return 0; }
+  done
+  (cd "$HOME" && uv python find "$GRAPHIFY_PYREQ" 2>/dev/null)
 }
 
 # ---------- Claude Code plugins ----------
@@ -309,7 +363,7 @@ MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # ---------- config ----------
 install_config() {
   mkdir -p "$CLAUDE_DIR"
-  if [ -f "$CLAUDE_DIR/CLAUDE.md" ] && ! cmp -s "$HERE/03-CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"; then
+  if [ -f "$CLAUDE_DIR/CLAUDE.md" ] && [ "$(sha256sum <"$HERE/03-CLAUDE.md")" != "$(sha256sum <"$CLAUDE_DIR/CLAUDE.md")" ]; then
     backup "$CLAUDE_DIR/CLAUDE.md"
   fi
   cp "$HERE/03-CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
@@ -349,7 +403,10 @@ install_config() {
   else rm -f "$CLAUDE_DIR/.i-have-adhd-always"; fi
 
   # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
-  install -m 755 "$HERE/token-audit.py" "$BIN_DIR/agent-token-audit"
+  local py; py="$(pick_python)" || py=""
+  [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
+  sed "1s|.*|#!$py|" "$HERE/token-audit.py" > "$BIN_DIR/agent-token-audit"
+  chmod 755 "$BIN_DIR/agent-token-audit"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   [ -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md" ] || \
     printf '# Stack lessons inbox\n\nStack lessons from this server. Format: /lesson skill. Send with: agent-lessons stack-sync\n\n<!-- entries below -->\n' \

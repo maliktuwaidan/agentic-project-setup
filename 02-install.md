@@ -2,15 +2,15 @@
 
 ## Server: `bootstrap.sh` step order
 
-`install.sh` runs first: it clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags.
+`install.sh` runs first (POSIX sh, so `curl | sh` works before bash exists): with `--install-prereqs` it installs the missing base packages for the distro (`/etc/os-release` `ID`, `ID_LIKE` to apt, dnf, yum, zypper, pacman or apk; root, else `sudo`, else `doas`), clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags. `bootstrap.sh` sources the same package helpers from `install.sh` (`AGENT_STACK_LIB=1`).
 
 | # | Step | Writes to |
 |---|---|---|
-| 0 | `--install-prereqs` only: apt packages, gh, Node 22, uv, Claude Code | system packages, `~/.local/bin/` |
+| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.103.3` and Node `22.23.5` tarballs (sha256 pinned; musl: distro `nodejs`), uv, Claude Code | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
 | 1 | Check prereqs (warns if git identity is missing) | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
-| 3 | graphify CLI `0.9.126` | `uv tool`, `~/.local/bin/graphify` |
-| 4 | gitleaks, osv-scanner, opengrep, lefthook: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
+| 3 | graphify CLI `0.9.126` on Python `>=3.11.5,<3.15`; pins uv's global default to that range only if the default is outside it and you have no pin | `uv tool`, `~/.local/bin/graphify`, maybe `~/.config/uv/.python-version` |
+| 4 | gitleaks, osv-scanner, opengrep, lefthook: release binaries, sha256 pinned per CPU (opengrep: `manylinux` or `musllinux` by libc) | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
 | 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor | `~/.claude/plugins`, `settings.json` |
 | 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
