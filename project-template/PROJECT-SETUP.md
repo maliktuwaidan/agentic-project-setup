@@ -21,8 +21,9 @@ agent-project-init               # write (asks first)
 | `.opengrep/rules/` | home for project SAST rules |
 | `.graphifyrc` | `query_budget=1200`: smaller graph answers |
 | `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
-| `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*` |
-| `.agent-stack.json` | which components are on. The agent reads it. |
+| `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
+| `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.sandbox.allowedDomains` (extra hosts for sandboxed commands), `.secrets.ci` (CI secret names for `agent-secrets ci-check`). |
+| `.claude/settings.json` | sandbox: component hosts + owner extras in `allowedDomains`; `denyWrite` for `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`. Merged, never overwritten. The agent cannot change it: run `agent-project-init` yourself after editing `.agent-stack.json`. |
 
 | Component | Turns on when | Adds |
 |---|---|---|

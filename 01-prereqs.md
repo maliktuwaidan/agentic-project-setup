@@ -10,19 +10,21 @@
 | git | any recent | clone pinned skills | `git --version` |
 | curl, jq, sha256sum | any | installers, settings merge, checksum checks | `jq --version` |
 | ssh-keygen (openssh-client) | any | `agent-lessons push-key` makes the kit deploy key | `command -v ssh-keygen` |
+| bubblewrap, socat | any | Claude Code Bash sandbox on Linux (bootstrap turns it on and requires it) | `bwrap --ro-bind / / --dev /dev --unshare-net true` |
+| age | 1.0+ | `agent-secrets init` makes the age key for the secrets store | `age-keygen --version` |
 | GitHub CLI `gh` | any recent, logged in | superpowers opens PRs; release flow | `gh auth status` |
 | git identity | `user.name`, `user.email` | agent commits | `git config --global -l` |
 | CPU | x86_64 or aarch64 | pinned tool binaries | `uname -m` |
 | Node.js | 20+ (script installs 22) | ponytail and i-have-adhd hooks | `node -v` |
 | uv | any | graphify CLI and its plugin hooks (uvx) | `uv --version` |
 | Python | 3.11.5 to 3.14 | graphify (uv can fetch it) | `uv python list` |
-| Claude Code | latest stable | the agent | `claude --version` |
+| Claude Code | 2.1.285+ | the agent; sandbox settings need this version | `claude --version` |
 | Outbound HTTPS | github.com, objects.githubusercontent.com, raw.githubusercontent.com, cli.github.com, pypi.org, registry.npmjs.org, claude.ai, astral.sh, deb.nodesource.com, semgrep.dev (opengrep `p/default` rules) | downloads | |
 
 ## Manual install (Debian/Ubuntu)
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl jq ca-certificates gnupg
+sudo apt-get update && sudo apt-get install -y git curl jq ca-certificates gnupg bubblewrap socat age
 # GitHub CLI (official apt repo)
 sudo mkdir -p -m 755 /etc/apt/keyrings
 curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
@@ -34,6 +36,21 @@ curl -fsSL https://claude.ai/install.sh | bash -s stable
 ```
 
 Open a new shell so `~/.local/bin` is on `PATH`.
+
+Ubuntu 23.10 and later can block bubblewrap with AppArmor. If `bwrap --ro-bind / / --dev /dev --unshare-net true` fails, `--install-prereqs` adds this profile (from the Claude Code sandboxing docs), or add it by hand:
+
+```bash
+sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/bwrap>
+}
+EOF
+sudo systemctl reload apparmor
+```
 
 ## Git identity and GitHub login
 

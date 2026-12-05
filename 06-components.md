@@ -10,6 +10,9 @@
 | Server, default on | icm-architect | used only when asked to build, restructure or map a workspace. `WITH_ICM=0` skips it. |
 | Server, always | differential-review, insecure-defaults, supply-chain-risk-auditor | always installed, used only on their trigger (`03-CLAUDE.md` section 1) |
 | Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
+| Server, always | Bash sandbox, `agent-guard` hook, git/gh allow rules | always. Local git and every other command run sandboxed with no prompt; git network commands, `gh`, `agent-secrets`, `agent-lessons` run outside it |
+| Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
+| Repo, always | `.claude/settings.json` sandbox block | component domains + `.agent-stack.json` `.sandbox.allowedDomains`; denyWrite for `.git/hooks`, `.git/config`, Claude and MCP settings |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a CI failure, on security-trigger work, or after editing workflows |
 | Repo, always | lefthook.yml, ci.yml core jobs (secrets, sast, deps, workflows), release-please, Renovate, docs | after `agent-project-init` |
 | Repo, detected | `web`: Playwright + axe tests, e2e job, Playwright MCP | web framework or `index.html` |
@@ -46,6 +49,9 @@
 | 19 | ICM `_meta/schema.md` and name collisions vs `GLOSSARY.md`, ADRs (domain-modeling) | In a kit repo the workspace links `GLOSSARY.md` and `docs/adr/`. One home per fact. |
 | 20 | ICM `viz.py` graph vs diagram-design | `viz.py` is a link browser, run only when asked. Pictures and architecture diagrams stay with diagram-design. ICM folder trees in contracts are listings, not diagrams. |
 | 21 | icm-architect vs writing-for-agents (both touch `AGENTS.md`) | icm-architect owns structure and contracts. writing-for-agents owns pointer wording. Complementary, no double work. |
+| 22 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`. `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
+| 23 | Sandbox `credentials` vs `permissions.deny` Read rules | Read deny rules already feed the sandbox `denyRead` list, so credential files are in one place (bootstrap `PERM_DENY`). `sandbox.credentials` is used only for env vars (`deny`). `mask` is not used: it needs the experimental `tlsTerminate`, and nothing inside the sandbox needs a token. |
+| 24 | `agent-guard` vs deny rules | Deny rules stay for the plain forms (and feed the sandbox). The hook adds what rules cannot see: leading `VAR=value`, and file arguments of commands that run outside the sandbox. |
 
 ## C. Deadlock and interference checks
 
@@ -56,17 +62,24 @@
 | 3 | osv-scanner blocks every push because of an old vulnerability unrelated to the task | Avoided | osv runs in CI, not in a local hook. CI shows it on the PR. Renovate fixes it. | |
 | 4 | osv-scanner fails on repos with no lockfile | Avoided | Exit code 128 means "no package sources". CI treats it as a pass. | C3 |
 | 5 | Parallel subagents share one Playwright MCP browser profile | Avoided | Playwright MCP docs: a persistent profile works for one client at a time. The generated `.mcp.json` uses `--isolated`. | |
-| 6 | Ask rules prompt twice for something superpowers already confirms | Avoided | `git branch -D` (discard flow, already confirmed by typing "discard") is not an ask rule. Feature-branch push (PR flow) is not an ask rule. Only pushes to `main`/`master` ask. | |
+| 6 | Ask rules prompt twice for something superpowers already confirms | Avoided | git and gh run without prompts (allow rules + sandbox auto-allow). Only `gh release`, `gh repo delete` and `rm -rf /`, `~` ask. `main` stays protected on GitHub (PR required). | |
 | 7 | Deny rules break a skill | Safe | No installed skill uses `--no-verify`, force push or `LEFTHOOK=0` (searched all installed skill files). | |
 | 8 | lefthook in superpowers worktrees, and an extra `.gitignore` commit | Fixed | Git hooks live in the shared `.git` dir, so worktrees run the same hooks (tested). superpowers checks `git check-ignore -q .worktrees` before the folder exists. A `.worktrees/` pattern does not match a missing folder, so superpowers would add a line and commit. The initializer writes `.worktrees` (no slash), which matches (tested). | C4 |
 | 9 | CI e2e job fails before Playwright is set up | Avoided | The job skips until `playwright.config.*` exists. | |
 | 10 | Contract tests run with no staging | Avoided | The job skips until the `STAGING_URL` repo variable is set, and never runs on PRs. | |
 | 11 | release-please PRs do not trigger CI | Known limit | GitHub does not trigger workflows from `GITHUB_TOKEN` events. Approve and merge the release PR by hand, or later switch the action to a GitHub App token. | |
 | 12 | Token build output drifts from source | Guarded | The `tokens` CI job rebuilds and fails on any diff. | |
-| 13 | Deny rules seen as a full security boundary | Known limit | Claude Code docs: Bash rules match the command text Claude writes, not every form of the program. They stop the usual command. For a hard boundary, turn on Claude Code sandboxing. | |
-| 14 | `LEFTHOOK=0 git commit ...` slips past the deny rule | Known limit, backstopped | Claude Code strips a leading `VAR=value` before matching. `Bash(*--no-verify*)` and `export LEFTHOOK=0` are caught; the one-line assignment form may not be. Rule 5 forbids it, and the CI `secrets` job scans full history on every PR, so a skipped hook cannot merge a secret. | |
+| 13 | Deny rules seen as a full security boundary | Guarded | Bash rules match command text only. The sandbox (bubblewrap) is now on, strict (`allowUnsandboxedCommands: false`) and required (`failIfUnavailable: true`), so other forms of a command are still confined. | C12 |
+| 14 | `LEFTHOOK=0 git commit ...` slips past the deny rule | Fixed | Claude Code strips a leading `VAR=value` before matching rules. `agent-guard` sees the full text and blocks `LEFTHOOK*=`, `GIT_*=`, `FNOX_*=` anywhere. CI `secrets` job stays as backstop. | C13 |
 | 15 | Two interviews: the gate starts grilling (more than 3 files) and icm-architect starts its own Build interview | Avoided | `MAIN.md` section 2.8: the icm-architect interview counts as the gate interview. | D6 |
 | 16 | ICM makes `CLAUDE.md` a `@AGENTS.md` pointer; `agent-token-audit` fails any `@import` over 2,000 chars and counts it in the PROJECT budget | Avoided | `MAIN.md` section 2.8: with `.agent-stack.json`, `CLAUDE.md` stays the entry; the workspace keeps its own `AGENTS.md` plus one routing row. Standalone workspaces follow ICM as written. | C11 |
 | 17 | icm-architect Restructure moves kit files that rules forbid editing | Avoided | `MAIN.md` section 2.8 lists the files it never moves. ICM itself archives, never deletes, and waits for approval of the migration map. | |
 | 18 | `viz.html` loads cytoscape and marked from jsDelivr with no SRI | Known limit | Only on request; not for private material. Scripts themselves are standard-library Python with no network. | |
 | 19 | icm-architect has no upstream tags, so Renovate cannot track it | Known limit | Pinned by commit SHA (`ICM_REF`); `fetch_src_sha` checks the fetched HEAD. Bump by hand. | |
+| 20 | Commands outside the sandbox read any file (`git diff --no-index`, `gh api -F x=@file`, a symlink in the repo) | Guarded | Only git network commands, `gh`, `agent-secrets`, `agent-lessons` are excluded. `agent-guard` blocks their outside paths, `$`/`~`, `--no-index`, `--upload-pack`, `@file`/`--body-file` that resolve (symlinks too) outside the repo, and token, key, secret and extension commands of `gh`. | C14 |
+| 21 | Agent rewrites the files that steer unsandboxed commands (`.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`, `~/.local/bin`) | Guarded | Edit deny rules (user settings) and project sandbox `denyWrite` (Linux needs exact paths, so `agent-project-init` writes them and creates an empty `settings.local.json`). `git config` and `git -c` are denied and blocked by the hook. | C14 |
+| 22 | `agent-secrets run` runs outside the sandbox | Guarded | It runs only a command the owner allowlisted for every named secret, injects only `--only` secrets, never loads a `fnox.toml` from the repo (explicit `-c`), and redacts piped output. A glob pattern lets the agent pick arguments: prefer exact commands. | C15 |
+| 23 | `cd x && git push` stays sandboxed, so SSH push fails | Known limit | Claude Code keeps any call with `cd`, a redirect or `$(...)` in the sandbox. Run git network commands alone, from the repo root. | |
+| 24 | Caches written by sandboxed commands are used later outside it (`~/.npm/_npx` for MCP servers, `~/.cache/ms-playwright`) | Known limit | `allowWrite` opens `~/.npm`, `~/.cache`, `~/.local/share/rtk` so installs and tests work. A poisoned cache could reach an MCP server at its next start. Follow-up: separate MCP npm cache. | |
+| 25 | Playwright MCP (outside the sandbox) cannot reach a dev server started inside it | Known limit | On Linux the sandbox has its own network namespace. Start the dev server yourself, or let Playwright's `webServer` start it inside `npx playwright test`. | |
+| 26 | Docker inside the sandbox | Known limit | The Docker socket is not reachable. Owner adds `"excludedCommands": ["docker build *"]` to the repo `.claude/settings.json` when the `container` component needs it. | |

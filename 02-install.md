@@ -6,17 +6,18 @@
 
 | # | Step | Writes to |
 |---|---|---|
-| 0 | `--install-prereqs` only: apt packages, gh, Node 22, uv, Claude Code | system packages, `~/.local/bin/` |
-| 1 | Check prereqs (warns if git identity is missing) | nothing |
+| 0 | `--install-prereqs` only: apt packages (with bubblewrap, socat, age), gh, Node 22, uv, Claude Code; AppArmor profile for bwrap when Ubuntu blocks it | system packages, `~/.local/bin/`, `/etc/apparmor.d/bwrap` |
+| 1 | Check prereqs: stops if bubblewrap cannot sandbox, socat or age is missing, or Claude Code is older than 2.1.285 (warns if git identity is missing) | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
 | 3 | graphify CLI `0.9.126` | `uv tool`, `~/.local/bin/graphify` |
-| 4 | gitleaks, osv-scanner, opengrep, lefthook: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
+| 4 | gitleaks, osv-scanner, opengrep, lefthook, fnox `1.51.0`: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
 | 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor | `~/.claude/plugins`, `settings.json` |
 | 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
 | 8 | Core rules (all agents) + main-session rules | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json`, `~/.claude/RTK.md` |
-| 10 | Token env, MAIN.md SessionStart hook, permission guards (ordered merge, keeps your rules) | `settings.json` `env`, `hooks.SessionStart`, `permissions` |
+| 10 | `agent-secrets`, `agent-guard`; `agent-secrets init` (age key, store, allowlist; never overwrites) | `~/.local/bin/`, `~/.config/fnox/` (700), `~/.config/agent-stack/secrets/` (700) |
+| 10b | Token env, MAIN.md SessionStart hook, `agent-guard` PreToolUse hook, permission guards, sandbox (ordered merge, keeps your rules; retired git asks removed) | `settings.json` `env`, `hooks`, `permissions`, `sandbox` |
 | 11 | Ponytail level; ADHD compact (flag removed) or full (`ADHD_MODE=full`) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
 | 12 | Template, `agent-project-init`, `agent-token-audit`, `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
 | 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, `~/.ssh/agent-stack-kit`, `~/.ssh/known_hosts`, kit clone push URL |
@@ -29,9 +30,40 @@ Backups: `~/.claude/backup-agent-stack-<timestamp>/`.
 | Type | Rules | Replaces |
 |---|---|---|
 | deny | `Bash(*--no-verify*)`, `Bash(*LEFTHOOK=0*)`, force push forms, `Read`/`Edit` of `.env*` (not `.env.example`), `Read(**/*.pem)`, `Read(**/*.key)` | ECC `block-no-verify`, `config-protection`, GateGuard destructive bash |
-| ask | `git reset --hard`, `git clean -f`, `rm -rf /...`, `rm -rf ~...`, push to `main`/`master`, `gh release`, `gh repo delete` | ECC destructive bash checks |
+| deny (secrets, steering files) | `Read` of `~/.ssh`, `~/.config/gh`, `~/.config/fnox`, the secrets folder, `~/.claude/.credentials.json`; `Edit` of those plus `~/.claude/settings.json`, `~/.local/bin`, git config, `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`; `fnox`, owner `agent-secrets` commands, `git config`, `git -c`, `gh auth token`, `--show-token` | new |
+| allow | `git *`, `gh *`, `agent-secrets run/list/doctor/ci-check`, `agent-lessons status/stack-sync/check-push` | git and gh with no prompt |
+| ask | `rm -rf /...`, `rm -rf ~...`, `gh release`, `gh repo delete` | ECC destructive bash checks |
+| retired | asks for `git reset --hard`, `git clean -f`, push to `main`/`master` (removed on update) | git auto-allow; `main` is protected on GitHub |
 
-These stop the commands Claude usually writes. They are not a sandbox (see `06-components.md` C13).
+Rules match command text. `agent-guard` (PreToolUse hook) covers what they cannot see (`06-components.md` C14, C20). The sandbox is the hard boundary.
+
+## Sandbox (user settings, `~/.claude/settings.json`)
+
+| Key | Value | Why |
+|---|---|---|
+| `enabled`, `failIfUnavailable` | `true`, `true` | Claude Code refuses to start rather than run unsandboxed |
+| `autoAllowBashIfSandboxed` | `true` | sandboxed commands run with no prompt |
+| `allowUnsandboxedCommands` | `false` | no `dangerouslyDisableSandbox` retry |
+| `excludedCommands` | `git push/fetch/pull/clone/ls-remote *`, `gh *` (also as `rtk git ...`, `rtk gh *`), `agent-secrets *`, `agent-lessons *` | SSH deploy key and gh token are denied inside; RTK rewrites git and gh to `rtk ...` |
+| `filesystem.allowWrite` | `~/.npm`, `~/.cache`, `~/.local/share/rtk` | installs, tests and RTK tracking work (cache risk: C24) |
+| `network.allowedDomains` | GitHub, npm, PyPI, crates.io, Go proxy | other hosts prompt; repos add their own |
+| `credentials.envVars` | `GH_TOKEN`, `GITHUB_TOKEN`, `FORGEJO_TOKEN`, `ANTHROPIC_API_KEY`, `FNOX_AGE_KEY`, `OP_SERVICE_ACCOUNT_TOKEN`: `deny` | unset before each sandboxed command |
+
+Per repo, `agent-project-init` adds `.claude/settings.json` `sandbox.network.allowedDomains` (component hosts plus `.agent-stack.json` `.sandbox.allowedDomains`) and `sandbox.filesystem.denyWrite` for `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`.
+
+## Secrets (`agent-secrets`)
+
+| Item | Where |
+|---|---|
+| Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<owner>__<repo>.toml`. Values are age-encrypted. |
+| Key | `~/.config/fnox/age.txt`, mode 600. Back it up offline: without it the values are lost. |
+| Allowlist | `~/.config/agent-stack/secrets/allow.json`: per secret, the commands that may get it (exact or glob) |
+| Owner (terminal only, denied to agents) | `agent-secrets set NAME [--global]`, `rm`, `allow NAME 'CMD'`, `revoke` |
+| Agent | `agent-secrets run --only NAME -- CMD`, `list`, `doctor`, `ci-check` |
+| MCP server with a key | `.mcp.json`: `"command": "agent-secrets", "args": ["run", "--only", "KEY", "--", "npx", "-y", "<server>@<version>"]`, plus `agent-secrets allow KEY 'npx -y <server>@<version>' --global` |
+| CI | no sync. Owner sets GitHub secrets; `.agent-stack.json` `.secrets.ci` lists the names, `agent-secrets ci-check` compares. |
+
+`run` refuses when a secret has no allowed command that matches, never loads a `fnox.toml` from the repo, and passes only the `--only` secrets. Redaction covers piped output only; it is not a sandbox (a command can transform a value), so allowlist exact commands.
 
 ## Repo: `agent-project-init`
 
@@ -62,6 +94,10 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 17 | Token env: `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `GRAPHIFY_HOOK_NUDGE_CAP=1`. ADHD compact. | Measured savings in `05-self-improvement-and-tokens.md`. |
 | 18 | Lessons: automatic capture + `/lesson`; promote in `/retro`; project inbox committed; stack lessons sent to this kit repo by `agent-lessons stack-sync` (file-based, works on Forgejo, no host CLI). | One loop for gotchas and small decisions. The command never pushes: you push. |
 | 19 | icm-architect: copied skill, pinned by commit SHA, default on. Only when asked. Its interview is the gate interview; in kit repos `CLAUDE.md` stays the entry. | Upstream has no tags. One interview per task. A `@AGENTS.md` import over 2,000 chars fails `agent-token-audit`. |
+| 20 | Secrets: fnox behind `agent-secrets` (pluggable), age backend first, values server only, never in the agent's context, per-secret command allowlist, no CI sync. | One wrapper for every backend fnox supports. Values reach only the child process; redaction on piped output. |
+| 21 | Bash sandbox on by default: auto-allow, strict, required. Network: kit list + per-repo domains. | Hard boundary instead of rules only; no prompts for sandboxed commands. |
+| 22 | git and gh with no prompts. Local git sandboxed; network git, gh outside (excludedCommands) with allow rules, `agent-guard` checks. Deny rules for `--no-verify`, `LEFTHOOK=0`, force push stay. | SSH deploy key and gh token stay unreadable inside the sandbox. Narrow exclusion: outside the sandbox a command can read any file. |
+| 23 | No `mask` / `tlsTerminate`. | Experimental, and nothing inside the sandbox needs a token. |
 
 ## Hook map after install
 
@@ -70,7 +106,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | SessionStart | superpowers, ponytail, agent-stack MAIN.md, i-have-adhd (full mode only), graphify (compact only) | no |
 | SubagentStart | ponytail (not for Explore, Plan) | no |
 | UserPromptSubmit | ponytail mode tracker | no |
-| PreToolUse Bash | RTK rewrite (respects deny/ask), graphify reminder | deny rules apply first |
+| PreToolUse Bash | `agent-guard` (blocks), RTK rewrite (respects deny/ask), graphify reminder | yes: deny rules and `agent-guard` |
 | PreToolUse Read/Glob/Grep | graphify reminder | no |
 | git pre-commit / commit-msg | gitleaks / Conventional Commits | yes, by design (rule 5 escape) |
 

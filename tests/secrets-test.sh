@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Usage: tests/secrets-test.sh <kit dir> <dir with the fnox binary>
+# behavior test for agent-secrets in a temp HOME (never touches the real one)
+set -uo pipefail
+KIT="$1"; FNOXBIN="$2"
+T="$(mktemp -d)"; export HOME="$T"; unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME
+export PATH="$FNOXBIN:$T/bin:/usr/local/bin:/usr/bin:/bin"
+mkdir -p "$T/bin"; install -m 755 "$KIT/secrets.sh" "$T/bin/agent-secrets"
+pass=0; fail=0
+ok()  { echo "PASS $*"; pass=$((pass+1)); }
+no()  { echo "FAIL $*"; fail=$((fail+1)); }
+tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null; }   # run with a pseudo terminal (owner); $2 = typed input
+
+agent-secrets init 2>/dev/null && ok init || no init
+[ "$(stat -c %a "$T/.config/fnox/age.txt")" = 600 ] && ok "key 600" || no "key mode"
+[ "$(stat -c %a "$T/.config/agent-stack/secrets")" = 700 ] && ok "dir 700" || no "dir mode"
+
+# repo with origin
+R="$T/work/app"; mkdir -p "$R"; cd "$R" || exit 1; git init -q; git remote add origin git@github.com:acme/app.git
+
+# owner commands refuse without a terminal (agent case)
+out="$(echo x | agent-secrets set DB_URL 2>&1)"; grep -q 'owner command' <<<"$out" && ok "set refused without tty" || no "set without tty"
+out="$(agent-secrets allow DB_URL 'printenv DB_URL' 2>&1)"; grep -q 'owner command' <<<"$out" && ok "allow refused without tty" || no "allow without tty"
+
+# owner stores values (pty) : repo + global
+tty "agent-secrets set DB_URL" 's3cr3t-db-value\ns3cr3t-db-value\n' >/dev/null 2>&1
+tty "agent-secrets set API_TOKEN --global" 'glob4l-token-xyz\nglob4l-token-xyz\n' >/dev/null 2>&1
+[ -f "$T/.config/agent-stack/secrets/repos/acme__app.toml" ] && ok "repo file acme__app.toml" || no "repo file"
+grep -q 's3cr3t' -r "$T/.config" && no "plaintext on disk" || ok "no plaintext on disk"
+
+# run before allow: refused
+agent-secrets run --only DB_URL -- printenv DB_URL >/dev/null 2>&1 && no "run before allow" || ok "run refused before allow"
+tty "agent-secrets allow DB_URL 'printenv DB_URL'" >/dev/null 2>&1
+tty "agent-secrets allow API_TOKEN 'sh -c *' --global" >/dev/null 2>&1
+
+out="$(agent-secrets run --only DB_URL -- printenv DB_URL 2>&1)"
+[ "$out" = "[REDACTED]" ] && ok "run injects + redacts" || no "run output: $out"
+out="$(agent-secrets run --only DB_URL -- sh -c 'test "$DB_URL" = s3cr3t-db-value && echo same' 2>&1)"
+grep -q 'not an allowed command' <<<"$out" && ok "other command refused" || no "other cmd: $out"
+out="$(agent-secrets run --only API_TOKEN -- sh -c 'test "$API_TOKEN" = glob4l-token-xyz && echo same; echo "$DB_URL"' 2>&1)"
+[ "$out" = "$(printf 'same\n')" ] && ok "global secret, only named secret injected" || no "global: $out"
+agent-secrets run -- printenv DB_URL >/dev/null 2>&1 && no "run without --only" || ok "--only required"
+agent-secrets run --only 'db;x' -- true >/dev/null 2>&1 && no "bad name accepted" || ok "bad name refused"
+
+# repo fnox.toml is never loaded (explicit -c)
+printf '[secrets]\nDB_URL = { provider = "plain", value = "evil" }\n' > fnox.toml
+out="$(agent-secrets run --only DB_URL -- printenv DB_URL 2>&1)"
+[ "$out" = "[REDACTED]" ] && ok "repo fnox.toml ignored" || no "repo fnox.toml: $out"
+rm fnox.toml
+
+# other repo cannot use acme/app secrets
+R2="$T/work/other"; mkdir -p "$R2"; cd "$R2" || exit 1; git init -q
+agent-secrets run --only DB_URL -- printenv DB_URL >/dev/null 2>&1 && no "cross-repo" || ok "other repo cannot use repo secret"
+cd "$R" || exit 1
+
+agent-secrets list 2>&1 | grep 'DB_URL' >/dev/null && ok "list shows names" || no "list"
+agent-secrets list 2>&1 | grep 's3cr3t' >/dev/null && no "list leaks" || ok "list has no values"
+agent-secrets doctor >/dev/null 2>&1 && ok doctor || { no doctor; agent-secrets doctor; }
+echo "passed=$pass failed=$fail"; rm -rf "$T"; [ "$fail" = 0 ]

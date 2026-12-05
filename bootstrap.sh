@@ -3,11 +3,13 @@
 # agent-stack v4 bootstrap: Claude Code + superpowers, ponytail, RTK OSS, graphify,
 # diagram-design, mattpocock grilling, ECC deploy skills, i-have-adhd, icm-architect,
 # Trail of Bits security skills, server security tools, permission guards,
+# Bash sandbox (auto-allow), secrets (fnox + agent-secrets), git/gh without prompts,
 # and agent-project-init (per-project, only the components a repo needs).
 #
 # Usage (install.sh clones or updates the kit, then runs this):
 #   ./bootstrap.sh                    install or update (idempotent)
-#   ./bootstrap.sh --install-prereqs  also apt-install git, curl, jq, gh, Node 22, uv, Claude Code
+#   ./bootstrap.sh --install-prereqs  also apt-install git, curl, jq, gh, Node 22, uv, Claude Code,
+#                                     bubblewrap, socat, age (+ AppArmor profile for bwrap when needed)
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --verify           run the checks only
 #
@@ -49,6 +51,10 @@ OPENGREP_SHA_aarch64="d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2
 LEFTHOOK_V="2.3.1"
 LEFTHOOK_SHA_x86_64="985c0bfedb3f9b255dae7fa89fdccadd1983c7bf90a9f0f878bf43e235e3ea31"
 LEFTHOOK_SHA_aarch64="7a2d75e0f4a610f4ded7059cd7cfbd1009844906477798eee935f98ee6bc7bdb"
+FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05
+FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc9"
+FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
+CLAUDE_MIN="2.1.285"      # sandbox: user allowUnsandboxedCommands=false holds against a project's true
 
 WITH_RETRO="${WITH_RETRO:-1}"
 ADHD_MODE="${ADHD_MODE:-compact}"
@@ -77,10 +83,36 @@ backup() { # backup <path>
 }
 
 # ---------- prerequisites ----------
+version_ge() { # version_ge <have> <want>: true when have >= want (dotted numbers)
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]
+}
+
+bwrap_works() { bwrap --ro-bind / / --dev /dev --unshare-net true >/dev/null 2>&1; }
+
+# Ubuntu 23.10+ blocks unprivileged user namespaces for unknown programs; the Claude Code
+# sandboxing docs give this AppArmor profile for /usr/bin/bwrap.
+setup_bwrap_apparmor() {
+  bwrap_works && return 0
+  [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ] || return 0
+  [ -x /usr/bin/bwrap ] && [ ! -e /etc/apparmor.d/bwrap ] || return 0
+  log "AppArmor: adding the bwrap profile (Claude Code sandbox docs)"
+  sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/bwrap>
+}
+EOF
+  sudo systemctl reload apparmor || warn "apparmor reload failed: reboot or run 'sudo systemctl reload apparmor'"
+}
+
 install_prereqs() {
   have apt-get || die "--install-prereqs supports Debian/Ubuntu only. Install manually (see 01-prereqs.md)."
   sudo apt-get update -y
-  sudo apt-get install -y git curl jq ca-certificates gnupg openssh-client
+  sudo apt-get install -y git curl jq ca-certificates gnupg openssh-client bubblewrap socat age
+  setup_bwrap_apparmor
   if ! have gh; then
     sudo mkdir -p -m 755 /etc/apt/keyrings
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
@@ -99,10 +131,13 @@ install_prereqs() {
 
 check_prereqs() {
   local missing=()
-  for c in git curl jq node uv claude sha256sum python3; do have "$c" || missing+=("$c"); done
-  [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
+  for c in git curl jq node uv claude sha256sum python3 bwrap socat age-keygen; do have "$c" || missing+=("$c"); done
+  [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md (bwrap = bubblewrap, age-keygen = age)."
   [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || die "Node 20+ required."
   case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
+  local cv; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
+  version_ge "${cv:-0}" "$CLAUDE_MIN" || die "Claude Code $CLAUDE_MIN+ required for the sandbox settings (have ${cv:-none}): claude update"
+  bwrap_works || die "bubblewrap cannot create a sandbox (AppArmor?). Run with --install-prereqs or see 01-prereqs.md."
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
   git config --global user.email >/dev/null || warn "git user.email not set: commits will fail"
@@ -152,6 +187,12 @@ install_security_tools() {
     fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" /tmp/lefthook.gz
     gunzip -c /tmp/lefthook.gz > "$BIN_DIR/lefthook" && rm -f /tmp/lefthook.gz
     chmod +x "$BIN_DIR/lefthook"; log "lefthook $LEFTHOOK_V installed"
+  fi
+  if tool_is fnox "$FNOX_V" --version; then log "fnox $FNOX_V present"; else
+    sha="FNOX_SHA_$ARCH"
+    fetch_verified "https://github.com/jdx/fnox/releases/download/v$FNOX_V/fnox-$ARCH-unknown-linux-gnu.tar.gz" "${!sha}" /tmp/fnox.tgz
+    tar -xzf /tmp/fnox.tgz -C "$BIN_DIR" fnox && rm -f /tmp/fnox.tgz
+    chmod +x "$BIN_DIR/fnox"; log "fnox $FNOX_V installed"
   fi
   log "installing zizmor $ZIZMOR_PY"
   uv tool install --force "zizmor==${ZIZMOR_PY}" >/dev/null
@@ -280,18 +321,104 @@ PERM_DENY='[
   "Edit(**/.env.*)",
   "Edit(!**/.env.example)",
   "Read(**/*.pem)",
-  "Read(**/*.key)"
+  "Read(**/*.key)",
+  "Read(~/.ssh/**)",
+  "Read(~/.config/gh/**)",
+  "Read(~/.config/fnox/**)",
+  "Read(~/.config/agent-stack/secrets/**)",
+  "Read(~/.claude/.credentials.json)",
+  "Edit(~/.ssh/**)",
+  "Edit(~/.config/gh/**)",
+  "Edit(~/.config/fnox/**)",
+  "Edit(~/.config/agent-stack/**)",
+  "Edit(~/.claude/settings.json)",
+  "Edit(~/.local/bin/**)",
+  "Edit(~/.gitconfig)",
+  "Edit(~/.config/git/**)",
+  "Edit(**/.git/hooks/**)",
+  "Edit(**/.git/config)",
+  "Edit(**/.claude/settings.json)",
+  "Edit(**/.claude/settings.local.json)",
+  "Edit(**/.mcp.json)",
+  "Bash(fnox)",
+  "Bash(fnox *)",
+  "Bash(*agent-secrets init*)",
+  "Bash(*agent-secrets set *)",
+  "Bash(*agent-secrets rm *)",
+  "Bash(*agent-secrets remove *)",
+  "Bash(*agent-secrets allow *)",
+  "Bash(*agent-secrets revoke *)",
+  "Bash(*git config *)",
+  "Bash(*git -c *)",
+  "Bash(*gh auth token*)",
+  "Bash(*--show-token*)"
+]'
+# git and gh run with no prompt. Local git runs in the sandbox (auto-allow); network git and gh
+# run outside it (excludedCommands) and need these allow rules. agent-guard checks them first.
+PERM_ALLOW='[
+  "Bash(git *)",
+  "Bash(gh *)",
+  "Bash(agent-secrets run *)",
+  "Bash(agent-secrets list*)",
+  "Bash(agent-secrets ls*)",
+  "Bash(agent-secrets doctor*)",
+  "Bash(agent-secrets ci-check*)",
+  "Bash(agent-lessons status*)",
+  "Bash(agent-lessons stack-sync*)",
+  "Bash(agent-lessons check-push*)"
 ]'
 PERM_ASK='[
-  "Bash(git reset --hard*)",
-  "Bash(git clean -f*)",
   "Bash(rm -rf /*)",
   "Bash(rm -rf ~*)",
-  "Bash(git push * main)",
-  "Bash(git push * master)",
   "Bash(gh release *)",
   "Bash(gh repo delete *)"
 ]'
+# v4 asks that git auto-allow replaced: removed from settings.json on update
+PERM_ASK_RETIRED='[
+  "Bash(git reset --hard*)",
+  "Bash(git clean -f*)",
+  "Bash(git push * main)",
+  "Bash(git push * master)"
+]'
+
+# ---------- Bash sandbox (user settings: a repo cannot widen these) ----------
+# Auto-allow: sandboxed commands run with no prompt. Strict: no unsandboxed retry.
+# Outside the sandbox only: git network commands (SSH deploy key, gh credential helper), gh (its
+# token file is denied inside), agent-secrets (needs the age key), agent-lessons (kit clone).
+# Credentials: env vars unset before each sandboxed command; files via the Read deny rules above.
+SANDBOX_ADD='{
+  "enabled": true,
+  "failIfUnavailable": true,
+  "autoAllowBashIfSandboxed": true,
+  "allowUnsandboxedCommands": false,
+  "excludedCommands": [
+    "git push *", "git fetch *", "git pull *", "git clone *", "git ls-remote *",
+    "rtk git push *", "rtk git fetch *", "rtk git pull *", "rtk git clone *", "rtk git ls-remote *",
+    "gh *", "rtk gh *",
+    "agent-secrets *", "agent-lessons *"
+  ],
+  "filesystem": {
+    "allowWrite": ["~/.npm", "~/.cache", "~/.local/share/rtk"]
+  },
+  "network": {
+    "allowedDomains": [
+      "github.com", "*.github.com", "*.githubusercontent.com",
+      "registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
+      "crates.io", "*.crates.io", "proxy.golang.org", "sum.golang.org"
+    ]
+  },
+  "credentials": {
+    "envVars": [
+      {"name": "GH_TOKEN", "mode": "deny"},
+      {"name": "GITHUB_TOKEN", "mode": "deny"},
+      {"name": "FORGEJO_TOKEN", "mode": "deny"},
+      {"name": "ANTHROPIC_API_KEY", "mode": "deny"},
+      {"name": "FNOX_AGE_KEY", "mode": "deny"},
+      {"name": "OP_SERVICE_ACCOUNT_TOKEN", "mode": "deny"}
+    ]
+  }
+}'
+GUARD_HOOK_CMD="$BIN_DIR/agent-guard"
 
 # ---------- token settings ----------
 # PONYTAIL_MAP=0: graphify is the code map, ponytail's own map would add ~600 tok per session.
@@ -305,6 +432,40 @@ ENV_ADD='{
   "RTK_TELEMETRY_DISABLED": "1"
 }'
 MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
+
+# ---------- settings merge (keeps the user's own entries) ----------
+merge_settings() { # merge_settings <settings.json>
+  local s="$1"
+  [ -f "$s" ] || echo '{}' > "$s"
+  backup "$s"
+  jq --argjson deny "$PERM_DENY" --argjson ask "$PERM_ASK" --argjson allow "$PERM_ALLOW" \
+     --argjson retired "$PERM_ASK_RETIRED" --argjson sb "$SANDBOX_ADD" \
+     --arg main "$MAIN_HOOK_CMD" --arg guard "$GUARD_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" '
+    def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
+    def nounion($a; $b): reduce $b[] as $x ($a; if any(.[]; .name == $x.name) then . else . + [$x] end);
+    def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
+    .env = ((.env // {}) + $ENV_ADD)
+    | .hooks = (.hooks // {})
+    | .hooks.SessionStart = (nohook(.hooks.SessionStart; "agent-stack/MAIN.md")
+        + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
+    | .hooks.PreToolUse = ([{"matcher":"Bash","hooks":[{"type":"command","command":$guard}]}]
+        + nohook(.hooks.PreToolUse; "agent-guard"))
+    | .permissions = (.permissions // {})
+    | .permissions.deny  = ounion(.permissions.deny  // []; $deny)
+    | .permissions.allow = ounion(.permissions.allow // []; $allow)
+    | .permissions.ask   = ounion((.permissions.ask // []) - $retired; $ask)
+    | .sandbox = (.sandbox // {})
+    | .sandbox.enabled = $sb.enabled
+    | .sandbox.failIfUnavailable = $sb.failIfUnavailable
+    | .sandbox.autoAllowBashIfSandboxed = $sb.autoAllowBashIfSandboxed
+    | .sandbox.allowUnsandboxedCommands = $sb.allowUnsandboxedCommands
+    | .sandbox.excludedCommands = ounion(.sandbox.excludedCommands // []; $sb.excludedCommands)
+    | .sandbox.filesystem.allowWrite = ounion(.sandbox.filesystem.allowWrite // []; $sb.filesystem.allowWrite)
+    | .sandbox.network.allowedDomains = ounion(.sandbox.network.allowedDomains // []; $sb.network.allowedDomains)
+    | .sandbox.credentials.envVars = nounion(.sandbox.credentials.envVars // []; $sb.credentials.envVars)
+  ' "$s" > "$s.tmp"
+  mv "$s.tmp" "$s"
+}
 
 # ---------- config ----------
 install_config() {
@@ -320,23 +481,15 @@ install_config() {
   # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)
   RTK_TELEMETRY_DISABLED=1 rtk init -g --auto-patch </dev/null
 
-  # settings.json: env + permission guards. Ordered union keeps "!" carve-outs after their rules.
-  local s="$CLAUDE_DIR/settings.json"
-  [ -f "$s" ] || echo '{}' > "$s"
-  backup "$s"
-  jq --argjson deny "$PERM_DENY" --argjson ask "$PERM_ASK" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" '
-    def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
-    .env = ((.env // {}) + $ENV_ADD)
-    | .hooks = (.hooks // {})
-    | .hooks.SessionStart = (
-        ((.hooks.SessionStart // []) | map(select((.hooks // []) | map(.command // "") | any(contains("agent-stack/MAIN.md")) | not)))
-        + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
-    | .permissions = (.permissions // {})
-    | .permissions.deny = ounion(.permissions.deny // []; $deny)
-    | .permissions.ask  = ounion(.permissions.ask  // []; $ask)
-  ' "$s" > "$s.tmp"
-  mv "$s.tmp" "$s"
-  log "merged env and permission guards into $s"
+  # secrets store, guard hook, wrapper (before settings: the sandbox denies need the folders to exist)
+  install -m 755 "$HERE/secrets.sh" "$BIN_DIR/agent-secrets"
+  install -m 755 "$HERE/guard.sh" "$BIN_DIR/agent-guard"
+  "$BIN_DIR/agent-secrets" init
+  mkdir -p "$HOME/.ssh" "$HOME/.config/gh" && chmod 700 "$HOME/.ssh"
+
+  # settings.json: env, hooks, permission guards, sandbox. Ordered union keeps "!" carve-outs after their rules.
+  merge_settings "$CLAUDE_DIR/settings.json"
+  log "merged env, hooks, permission guards and sandbox into $CLAUDE_DIR/settings.json"
 
   # ponytail default level
   local p="$HOME/.config/ponytail/config.json"
@@ -451,6 +604,20 @@ verify() {
   chk "deny guards"            jq -e --argjson d "$PERM_DENY" '[$d[] as $x | (.permissions.deny | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
   chk "ask guards"             jq -e --argjson a "$PERM_ASK"  '[$a[] as $x | (.permissions.ask  | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
   chk "carve-out after rule"   jq -e '(.permissions.deny | index(["Read(!**/.env.example)"])) > (.permissions.deny | index(["Read(**/.env.*)"]))' "$CLAUDE_DIR/settings.json"
+  chk "allow rules (git, gh, agent-secrets)" jq -e --argjson a "$PERM_ALLOW" '[$a[] as $x | (.permissions.allow | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
+  chk "retired git asks removed" jq -e --argjson r "$PERM_ASK_RETIRED" '[$r[] as $x | ((.permissions.ask // []) | index([$x])) == null] | all' "$CLAUDE_DIR/settings.json"
+  chk "agent-guard hook once"  jq -e '[.hooks.PreToolUse[]?.hooks[]?.command | select(contains("agent-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "sandbox on, auto-allow, strict, required" jq -e '.sandbox.enabled == true and .sandbox.autoAllowBashIfSandboxed == true and .sandbox.allowUnsandboxedCommands == false and .sandbox.failIfUnavailable == true' "$CLAUDE_DIR/settings.json"
+  chk "sandbox excluded commands" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.excludedCommands[] as $x | (.sandbox.excludedCommands | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
+  chk "sandbox credential env denies" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.credentials.envVars[].name as $n | any(.sandbox.credentials.envVars[]; .name == $n)] | all' "$CLAUDE_DIR/settings.json"
+  chk "bubblewrap sandbox works" bwrap_works
+  chk "socat"                  have socat
+  local cv; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
+  if version_ge "${cv:-0}" "$CLAUDE_MIN"; then ok "claude $cv (>= $CLAUDE_MIN)"; else bad "claude ${cv:-none} (want >= $CLAUDE_MIN): claude update"; fi
+  chk "fnox $FNOX_V"           tool_is fnox "$FNOX_V" --version
+  chk "agent-guard"            test -x "$BIN_DIR/agent-guard"
+  chk "agent-secrets"          test -x "$BIN_DIR/agent-secrets"
+  if "$BIN_DIR/agent-secrets" doctor >/dev/null 2>&1; then ok "agent-secrets doctor"; else bad "agent-secrets doctor (run it for details)"; fi
   local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
   if [ "$n" -eq 1 ]; then ok "rtk hook appears once"; else bad "rtk hook appears $n times (want 1)"; fi
   if [ "$ADHD_MODE" = "full" ]; then chk "adhd full mode flag" test -f "$CLAUDE_DIR/.i-have-adhd-always"
@@ -490,4 +657,5 @@ main() {
   verify
   log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
 }
-main "$@"
+# Sourcing (tests) defines the functions without running anything.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
