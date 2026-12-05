@@ -1,37 +1,44 @@
 # 01. Prerequisites
 
-`./bootstrap.sh --install-prereqs` installs all of these on Debian or Ubuntu. On other distros, install them by hand first.
+`install.sh --install-prereqs` installs all of these. It needs root, `sudo` or `doas` only for the distro base packages, and only when one is missing. Everything else goes to `~/.local` (no root).
 
-| Need | Version | Why | Check |
+| Distro family | Package manager | Tested in CI |
+|---|---|---|
+| Debian, Ubuntu (and derivatives: `ID_LIKE`) | apt | Debian 12, Ubuntu 24.04 (x64, arm64) |
+| Fedora, RHEL, Rocky, Alma, Amazon Linux 2023 | dnf (yum as fallback) | Fedora latest, Rocky 9, Amazon Linux 2023 |
+| openSUSE, SLES | zypper | Leap 15.6, Tumbleweed |
+| Arch, Manjaro, EndeavourOS | pacman (no `-Sy`: run `pacman -Syu` first if it fails) | Arch latest |
+| Alpine (musl), x86_64 only | apk | Alpine 3.19, latest |
+| Other (Void, Gentoo, NixOS, ...) | none | install the base packages by hand, then run without `--install-prereqs` |
+
+| Need | Version | Why | How `--install-prereqs` gets it |
 |---|---|---|---|
-| Linux | Ubuntu 20.04+, Debian 10+, Alpine 3.19+ | Claude Code support | `cat /etc/os-release` |
+| CPU | x86_64 or aarch64 (musl: x86_64 only) | pinned tool binaries; graphify tree-sitter wheels (none for musl arm64) | `uname -m` |
 | RAM | 4 GB+ | Claude Code | `free -h` |
-| Normal user (not root) | | Config lives in `~/.claude` | `id -u` is not 0 |
-| git | any recent | clone pinned skills | `git --version` |
-| curl, jq, sha256sum | any | installers, settings merge, checksum checks | `jq --version` |
-| ssh-keygen (openssh-client) | any | `agent-lessons push-key` makes the kit deploy key | `command -v ssh-keygen` |
-| GitHub CLI `gh` | any recent, logged in | superpowers opens PRs; release flow | `gh auth status` |
-| git identity | `user.name`, `user.email` | agent commits | `git config --global -l` |
-| CPU | x86_64 or aarch64 | pinned tool binaries | `uname -m` |
-| Node.js | 20+ (script installs 22) | ponytail and i-have-adhd hooks | `node -v` |
-| uv | any | graphify CLI and its plugin hooks (uvx) | `uv --version` |
-| Python | 3.11.5 to 3.14 | graphify (uv can fetch it) | `uv python list` |
-| Claude Code | latest stable | the agent | `claude --version` |
-| Outbound HTTPS | github.com, objects.githubusercontent.com, raw.githubusercontent.com, cli.github.com, pypi.org, registry.npmjs.org, claude.ai, astral.sh, deb.nodesource.com, semgrep.dev (opengrep `p/default` rules) | downloads | |
+| Normal user (not root) | | Config lives in `~/.claude`; root works but warns | `id -u` is not 0 |
+| git, curl, jq, bash, tar, gzip, ca-certificates | any recent | clone, downloads, settings merge, checksum checks | distro package, only if missing |
+| ssh, ssh-keygen | any | `agent-lessons push-key` makes the kit deploy key | distro package (`openssh-client`, `openssh-clients`, `openssh`, Alpine `openssh-keygen`) |
+| python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
+| GitHub CLI `gh` | `2.103.3` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh` |
+| Node.js | 20+ (installs `22.23.5`, pinned, sha256) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
+| uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
+| Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |
+| Claude Code | latest stable | the agent | claude.ai installer (Alpine: needs `bash`, `libgcc`, `libstdc++`, installed as base packages) |
+| git identity | `user.name`, `user.email` | agent commits | you |
+| Outbound HTTPS | github.com, objects.githubusercontent.com, raw.githubusercontent.com, nodejs.org, pypi.org, files.pythonhosted.org, registry.npmjs.org, claude.ai, downloads.claude.ai, astral.sh, semgrep.dev (opengrep `p/default` rules), plus your distro mirrors | downloads | |
 
-## Manual install (Debian/Ubuntu)
+## Manual install (any distro)
+
+1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`.
+2. Then run the user-space part (no root):
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl jq ca-certificates gnupg
-# GitHub CLI (official apt repo)
-sudo mkdir -p -m 755 /etc/apt/keyrings
-curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
-sudo apt-get update && sudo apt-get install -y gh
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
 curl -LsSf https://astral.sh/uv/install.sh | sh
 curl -fsSL https://claude.ai/install.sh | bash -s stable
+~/agent-stack/install.sh     # or the curl line without --install-prereqs
 ```
+
+`bootstrap.sh` checks for `node` 20+ and `gh`. Without `--install-prereqs` it does not install them: use your distro packages, or rerun with the flag (pinned tarballs, no root).
 
 Open a new shell so `~/.local/bin` is on `PATH`.
 

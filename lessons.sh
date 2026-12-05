@@ -46,7 +46,7 @@ stack_sync() {
   [ "$n" -gt 0 ] || { echo "stack inbox is empty"; exit 0; }
   [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "kit repo has uncommitted changes: commit or stash first" >&2; exit 1; }
 
-  host="$(hostname -s 2>/dev/null || hostname)"; today="$(date +%F)"
+  host="$(uname -n)"; host="${host%%.*}"; today="$(date +%F)"
   branch="lessons/$host-$today"
   git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" && branch="$branch-$(date +%H%M%S)"
   prev="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
@@ -105,8 +105,8 @@ known_hosts() { # GitHub host keys from the HTTPS meta API, so the first SSH con
 push_key() {
   local repo slug host pub
   repo="$(kit_repo "${1:-}")"; slug="$(kit_slug "$repo")"
-  host="$(hostname -s 2>/dev/null || hostname)"
-  command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found: install openssh-client" >&2; exit 1; }
+  host="$(uname -n)"; host="${host%%.*}"
+  command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found: run ~/agent-stack/install.sh --install-prereqs" >&2; exit 1; }
 
   mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
   [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "agent-stack-kit@$host" -f "$KEY"

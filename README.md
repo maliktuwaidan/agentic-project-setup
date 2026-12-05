@@ -4,13 +4,16 @@ One script sets up the server. One command per repo adds only the parts that rep
 
 ## Quick start
 
-New server (Debian/Ubuntu, normal user):
+New server (normal user with `sudo` or `doas`, or root):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup/main/install.sh \
-  | bash -s -- --install-prereqs
+  | sh -s -- --install-prereqs
+# Alpine has no curl yet: wget -qO- <same URL> | sh -s -- --install-prereqs
 claude                             # log in once, then start a NEW session
 ```
+
+Tested on every PR (`distro-install` workflow): Debian 12, Ubuntu 24.04 (x64, arm64), Fedora, Rocky 9, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.19+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
 
 Update an installed server:
 
@@ -52,7 +55,8 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `04-verify.md` | Checks, smoke tests, deadlock tests |
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
-| `install.sh` | Entry point: clone or update the kit, then run `bootstrap.sh` |
+| `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
+| `tests/distro.sh` | Distro smoke test in a clean container (CI `distro-install`) |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
