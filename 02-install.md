@@ -13,7 +13,7 @@
 | 4 | gitleaks, osv-scanner, opengrep, lefthook: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
 | 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor | `~/.claude/plugins`, `settings.json` |
-| 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch | `~/.claude/skills/` |
+| 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
 | 8 | Core rules (all agents) + main-session rules | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json`, `~/.claude/RTK.md` |
 | 10 | Token env, MAIN.md SessionStart hook, permission guards (ordered merge, keeps your rules) | `settings.json` `env`, `hooks.SessionStart`, `permissions` |
@@ -61,6 +61,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 16 | Rules split: short core for every agent, main rules by SessionStart hook. | `CLAUDE.md` is loaded by every subagent; the main rules are not needed there. |
 | 17 | Token env: `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `GRAPHIFY_HOOK_NUDGE_CAP=1`. ADHD compact. | Measured savings in `05-self-improvement-and-tokens.md`. |
 | 18 | Lessons: automatic capture + `/lesson`; promote in `/retro`; project inbox committed; stack lessons sent to this kit repo by `agent-lessons stack-sync` (file-based, works on Forgejo, no host CLI). | One loop for gotchas and small decisions. The command never pushes: you push. |
+| 19 | icm-architect: copied skill, pinned by commit SHA, default on. Only when asked. Its interview is the gate interview; in kit repos `CLAUDE.md` stays the entry. | Upstream has no tags. One interview per task. A `@AGENTS.md` import over 2,000 chars fails `agent-token-audit`. |
 
 ## Hook map after install
 

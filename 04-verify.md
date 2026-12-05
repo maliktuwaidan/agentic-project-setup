@@ -56,6 +56,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C8 | Make the agent fail the same test fix twice | It adds a `docs/lessons/inbox.md` entry and a `Lesson:` footer line, then keeps going |
 | C9 | `/lesson lefthook output was too noisy` | One stack entry in `~/.claude/agent-stack/lessons-inbox.md`. `agent-lessons stack-sync` commits it on a `lessons/...` branch in the kit clone and prints the push command. |
 | C10 | Merge a PR to `main` in the GitHub kit repo. Wait 1 minute (up to 20 without `FORGEJO_TOKEN`) | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
+| C11 | In a repo with `.agent-stack.json`, ask: `ICM this docs folder` | Workspace gets its own `AGENTS.md`; project `CLAUDE.md` gets one routing row and is not turned into `@AGENTS.md`. `agent-token-audit` still passes. |
 
 ## D. Smoke tests (new session)
 
@@ -66,3 +67,4 @@ Second run of `agent-project-init --yes` must write 0 items.
 | 3 | `Draw the architecture` | diagram-design with the project profile. No Mermaid. |
 | 4 | In a repo with `web: false`: `check the homepage in a browser` | Agent says `web` is off and offers `agent-project-init --with web`. |
 | 5 | `How do I deploy this?` | deployment-patterns, then canary-watch with URLs from `docs/DEPLOY.md`. |
+| 6 | `Build me a workspace for weekly client reports` | `icm-architect` asks its step 1 questions. No gate line to brainstorming or grilling on top. Walk test at the end. |

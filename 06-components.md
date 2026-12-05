@@ -7,6 +7,7 @@
 | Server, always | superpowers, ponytail, graphify, diagram-design, i-have-adhd, RTK | always |
 | Server, always | grilling, domain-modeling, grill-with-docs, retro, writing-for-agents | always (retro and grill-with-docs only when the user types them) |
 | Server, always | deployment-patterns, canary-watch | always (used only for deploy work) |
+| Server, default on | icm-architect | used only when asked to build, restructure or map a workspace. `WITH_ICM=0` skips it. |
 | Server, always | differential-review, insecure-defaults, supply-chain-risk-auditor | always installed, used only on their trigger (`03-CLAUDE.md` section 1) |
 | Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a CI failure, on security-trigger work, or after editing workflows |
@@ -40,6 +41,11 @@
 | 14 | i-have-adhd full skill vs reply contract | One reply style: compact rules in `MAIN.md`. Full skill only with `ADHD_MODE=full` or `/i-have-adhd`. |
 | 15 | graphify nudges vs core rule 2 | Same message twice. Cap at 1 nudge per agent. |
 | 16 | lessons vs ADR vs `/retro` vs Claude Code auto memory | Architecture decisions: ADR (domain-modeling). Gotchas and small decisions: lesson inbox. `/retro` is the only place that promotes. Claude Code auto memory is private to one user; project lessons go to the committed inbox so the team and CI-backed checks get them. |
+| 17 | icm-architect Build interview vs design gate | Its step 1 is the gate interview, and its approval (migration map or walk test) is the one approval. No brainstorming or grilling on top (`MAIN.md` section 2.8). |
+| 18 | icm-architect System map vs graphify | graphify owns code search. A System map is built only when asked ("map this repo"); its inventory uses `graphify extract --code-only`, never graphify hooks inside the map. |
+| 19 | ICM `_meta/schema.md` and name collisions vs `GLOSSARY.md`, ADRs (domain-modeling) | In a kit repo the workspace links `GLOSSARY.md` and `docs/adr/`. One home per fact. |
+| 20 | ICM `viz.py` graph vs diagram-design | `viz.py` is a link browser, run only when asked. Pictures and architecture diagrams stay with diagram-design. ICM folder trees in contracts are listings, not diagrams. |
+| 21 | icm-architect vs writing-for-agents (both touch `AGENTS.md`) | icm-architect owns structure and contracts. writing-for-agents owns pointer wording. Complementary, no double work. |
 
 ## C. Deadlock and interference checks
 
@@ -59,3 +65,8 @@
 | 12 | Token build output drifts from source | Guarded | The `tokens` CI job rebuilds and fails on any diff. | |
 | 13 | Deny rules seen as a full security boundary | Known limit | Claude Code docs: Bash rules match the command text Claude writes, not every form of the program. They stop the usual command. For a hard boundary, turn on Claude Code sandboxing. | |
 | 14 | `LEFTHOOK=0 git commit ...` slips past the deny rule | Known limit, backstopped | Claude Code strips a leading `VAR=value` before matching. `Bash(*--no-verify*)` and `export LEFTHOOK=0` are caught; the one-line assignment form may not be. Rule 5 forbids it, and the CI `secrets` job scans full history on every PR, so a skipped hook cannot merge a secret. | |
+| 15 | Two interviews: the gate starts grilling (more than 3 files) and icm-architect starts its own Build interview | Avoided | `MAIN.md` section 2.8: the icm-architect interview counts as the gate interview. | D6 |
+| 16 | ICM makes `CLAUDE.md` a `@AGENTS.md` pointer; `agent-token-audit` fails any `@import` over 2,000 chars and counts it in the PROJECT budget | Avoided | `MAIN.md` section 2.8: with `.agent-stack.json`, `CLAUDE.md` stays the entry; the workspace keeps its own `AGENTS.md` plus one routing row. Standalone workspaces follow ICM as written. | C11 |
+| 17 | icm-architect Restructure moves kit files that rules forbid editing | Avoided | `MAIN.md` section 2.8 lists the files it never moves. ICM itself archives, never deletes, and waits for approval of the migration map. | |
+| 18 | `viz.html` loads cytoscape and marked from jsDelivr with no SRI | Known limit | Only on request; not for private material. Scripts themselves are standard-library Python with no network. | |
+| 19 | icm-architect has no upstream tags, so Renovate cannot track it | Known limit | Pinned by commit SHA (`ICM_REF`); `fetch_src_sha` checks the fetched HEAD. Bump by hand. | |

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # *_SHA_<arch> vars are read through indirect expansion ${!name}
 # agent-stack v4 bootstrap: Claude Code + superpowers, ponytail, RTK OSS, graphify,
-# diagram-design, mattpocock grilling, ECC deploy skills, i-have-adhd,
+# diagram-design, mattpocock grilling, ECC deploy skills, i-have-adhd, icm-architect,
 # Trail of Bits security skills, server security tools, permission guards,
 # and agent-project-init (per-project, only the components a repo needs).
 #
@@ -19,6 +19,7 @@
 #   ADHD_MODE=full     inject the full i-have-adhd skill every session (~1900 tok);
 #                      default 'compact' keeps its rules inside MAIN.md (~250 tok)
 #   WITH_TOB=0         skip Trail of Bits security plugins
+#   WITH_ICM=0         skip the icm-architect skill (ICM workspaces)
 set -euo pipefail
 
 # ---------- pinned versions (reviewed 2026-12-05) ----------
@@ -32,6 +33,7 @@ TOB_REF=""                # no tags upstream; installs main at run time
 MATTPOCOCK_REF="v1.3.2"
 ECC_REF="v2.2.3"
 RTK_REF="v1.3.0"
+ICM_REF="8bc2f5610d3843b3ffa31a142effe6b6337fef3c"  # RinDig/icm-architect: no tags upstream, pinned by commit SHA
 ZIZMOR_PY="1.33.1"
 
 # security tools: version + sha256 per arch (x86_64 | aarch64), checked against upstream checksum files
@@ -51,6 +53,7 @@ LEFTHOOK_SHA_aarch64="7a2d75e0f4a610f4ded7059cd7cfbd1009844906477798eee935f98ee6
 WITH_RETRO="${WITH_RETRO:-1}"
 ADHD_MODE="${ADHD_MODE:-compact}"
 WITH_TOB="${WITH_TOB:-1}"
+WITH_ICM="${WITH_ICM:-1}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -215,6 +218,14 @@ fetch_src() { # fetch_src <owner/repo> <ref> <dir>
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/$1" "$SRC_DIR/$3"
 }
 
+fetch_src_sha() { # fetch_src_sha <owner/repo> <commit-sha> <dir>: for repos with no tags
+  rm -rf "${SRC_DIR:?}/${3:?}"
+  git init -q "$SRC_DIR/$3"
+  git -C "$SRC_DIR/$3" fetch -q --depth 1 "https://github.com/$1" "$2"
+  git -c advice.detachedHead=false -C "$SRC_DIR/$3" checkout -q FETCH_HEAD
+  [ "$(git -C "$SRC_DIR/$3" rev-parse HEAD)" = "$2" ] || die "$1: fetched commit is not $2"
+}
+
 copy_skill() { # copy_skill <src-skill-dir> <origin-label>
   local src="$1" name dest
   name="$(basename "$src")"
@@ -247,6 +258,11 @@ install_skills() {
   fetch_src affaan-m/ECC "$ECC_REF" ecc
   copy_skill "$SRC_DIR/ecc/skills/deployment-patterns" "affaan-m/ECC@$ECC_REF"
   copy_skill "$SRC_DIR/ecc/skills/canary-watch"        "affaan-m/ECC@$ECC_REF"
+  if [ "$WITH_ICM" = "1" ]; then
+    fetch_src_sha RinDig/icm-architect "$ICM_REF" icm-architect
+    copy_skill "$SRC_DIR/icm-architect" "RinDig/icm-architect@${ICM_REF:0:12}"
+    rm -rf "$CLAUDE_DIR/skills/icm-architect/.git"
+  fi
 }
 
 # ---------- permission guards (replace the ECC guard hooks) ----------
@@ -424,6 +440,7 @@ verify() {
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
   local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson)
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
+  [ "$WITH_ICM" = "1" ] && sk+=(icm-architect)
   for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
   chk "global CLAUDE.md v3 core" grep -q "agent-stack: global rules v3 core" "$CLAUDE_DIR/CLAUDE.md"
   chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
