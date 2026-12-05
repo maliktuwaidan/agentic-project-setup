@@ -68,7 +68,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. CI runs the guard and merge tests. |
-| `.github/workflows/distro-install.yml` | Lint + 13 distro container jobs on PRs that touch the scripts |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, guard and settings-merge tests) + 12 distro container jobs, on PRs that touch the scripts |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
@@ -122,4 +122,4 @@ any gotcha or small decision along the way -> lesson inbox -> /retro promotes it
 
 ## Update
 
-Change a pin at the top of `bootstrap.sh` or `project-init.sh` (gh, Node and opengrep have one sha256 per CPU; opengrep also per libc), wait for `distro-install` to pass, merge the PR, then run `~/agent-stack/install.sh` on each server. For a Python tool, check wheels exist for every libc and CPU in CI. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
+Change a pin at the top of `bootstrap.sh` or `project-init.sh` (gh, Node, opengrep and fnox have one sha256 per CPU; opengrep and fnox also per libc), wait for `distro-install` to pass, merge the PR, then run `~/agent-stack/install.sh` on each server. For a Python tool, check wheels exist for every libc and CPU in CI. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
