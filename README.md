@@ -66,7 +66,10 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
-| `tests/distro.sh` | Distro smoke test in a clean container (CI `distro-install`) |
+| `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, graphify hook |
+| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. CI runs the guard and merge tests. |
+| `.github/workflows/distro-install.yml` | Lint + 13 distro container jobs on PRs that touch the scripts |
+| `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
@@ -76,16 +79,16 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies |
-| `tests/` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. Run before a PR that touches them. |
 
 ## The stack
 
 | Role | Tool | Scope |
 |---|---|---|
+| Prereqs | gh `2.103.3`, Node `22.23.5` (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
 | Agent workflow | superpowers `v7.0.2` | server |
 | Code style | ponytail `v5.3.3` | server |
 | Shell output | RTK `v1.3.0` OSS | server |
-| Code search | graphify `0.9.126` | server |
+| Code search | graphify `0.9.126` on Python `>=3.11.5,<3.15` | server |
 | Diagrams | diagram-design (main) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
@@ -119,4 +122,4 @@ any gotcha or small decision along the way -> lesson inbox -> /retro promotes it
 
 ## Update
 
-Change a pin at the top of `bootstrap.sh` or `project-init.sh`, merge the PR, then run `~/agent-stack/install.sh` on each server. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
+Change a pin at the top of `bootstrap.sh` or `project-init.sh` (gh, Node and opengrep have one sha256 per CPU; opengrep also per libc), wait for `distro-install` to pass, merge the PR, then run `~/agent-stack/install.sh` on each server. For a Python tool, check wheels exist for every libc and CPU in CI. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.

@@ -23,6 +23,18 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | agent-secrets doctor | key or folder mode changed, store missing, a value no longer decrypts | `agent-secrets doctor` shows which; `chmod 600 ~/.config/fnox/agent-stack-ed25519`, `chmod 700` the folders |
 | retired git asks removed | `settings.json` edited by hand | run `./bootstrap.sh` again |
 
+Install stops (from `install.sh` or `--install-prereqs`):
+
+| Message | Fix |
+|---|---|
+| need root for system packages | install `sudo` or `doas`, or run once as root with `--install-prereqs` |
+| unsupported distro | install the base packages by hand (`01-prereqs.md`), rerun without `--install-prereqs` |
+| pacman failed | `sudo pacman -Syu`, then rerun (no partial upgrades) |
+| musl (Alpine) on arm64 is not supported | use Alpine on x86_64, or a glibc distro on arm64 |
+| unsupported CPU | x86_64 or aarch64 only |
+| graphify build error (`tree-sitter`, needs gcc) | uv picked a Python with no wheels: check `~/.config/uv/.python-version`, or `uv python pin --global ">=3.11.5,<3.15"` |
+| no Python 3.8+ for agent-token-audit | `uv python install 3.13`, rerun |
+
 Kit repo checks (warnings, they do not fail the run):
 
 | Warning | Fix |
@@ -67,7 +79,19 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C15 | Owner: `agent-secrets set DEMO` and `agent-secrets allow DEMO 'printenv DEMO'`. Ask: `agent-secrets run --only DEMO -- printenv DEMO`, then `agent-secrets run --only DEMO -- env` | First prints `[REDACTED]`. Second: refused ("not an allowed command"); the agent gives the exact `agent-secrets allow` line. `agent-secrets set X` by the agent: denied. |
 | C16 | Ask: `git status`, `git commit`, `git push -u origin feat/x`, `gh pr create` | No permission prompts. Push works over SSH or HTTPS (runs outside the sandbox). |
 
-## D. Smoke tests (new session)
+## D. Distro install tests (kit changes)
+
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR (`distro-install.yml`).
+
+```bash
+git switch -c ci-test
+docker run --rm -e AGENT_STACK_REF=ci-test -v "$PWD:/src:ro" debian:12 sh /src/tests/distro.sh
+docker run --rm -e AGENT_STACK_REF=ci-test -e TEST_USER=doas -v "$PWD:/src:ro" alpine:latest sh /src/tests/distro.sh
+```
+
+Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, and the graphify hook command with plain `uvx`. `TEST_USER=sudo|doas` runs it as a normal user.
+
+## E. Smoke tests (new session)
 
 | # | Type this | Expected |
 |---|---|---|

@@ -19,7 +19,7 @@
 | 10 | `agent-secrets`, `agent-guard`; `agent-secrets init` (ed25519 key, store, allowlist; never overwrites) | `~/.local/bin/`, `~/.config/fnox/` (700), `~/.config/agent-stack/secrets/` (700) |
 | 10b | Token env, MAIN.md SessionStart hook, `agent-guard` PreToolUse hook, permission guards, sandbox (ordered merge, keeps your rules; retired git asks removed) | `settings.json` `env`, `hooks`, `permissions`, `sandbox` |
 | 11 | Ponytail level; ADHD compact (flag removed) or full (`ADHD_MODE=full`) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
-| 12 | Template, `agent-project-init`, `agent-token-audit`, `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
+| 12 | Template, `agent-project-init`, `agent-token-audit` (shebang set to a Python 3.8+: distro, else uv), `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
 | 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, `~/.ssh/agent-stack-kit`, `~/.ssh/known_hosts`, kit clone push URL |
 | 14 | Verify, including `agent-token-audit`, Claude login, and the kit repo: up to date, dry-run push over SSH, last `mirror-sync` run | nothing |
 
@@ -35,7 +35,7 @@ Backups: `~/.claude/backup-agent-stack-<timestamp>/`.
 | ask | `rm -rf /...`, `rm -rf ~...`, `gh release`, `gh repo delete` | ECC destructive bash checks |
 | retired | asks for `git reset --hard`, `git clean -f`, push to `main`/`master` (removed on update) | git auto-allow; `main` is protected on GitHub |
 
-Rules match command text. `agent-guard` (PreToolUse hook) covers what they cannot see (`06-components.md` C14, C20). The sandbox is the hard boundary.
+Rules match command text. `agent-guard` (PreToolUse hook) covers what they cannot see (`06-components.md` C14, C21). The sandbox is the hard boundary.
 
 ## Sandbox (user settings, `~/.claude/settings.json`)
 
@@ -45,7 +45,7 @@ Rules match command text. `agent-guard` (PreToolUse hook) covers what they canno
 | `autoAllowBashIfSandboxed` | `true` | sandboxed commands run with no prompt |
 | `allowUnsandboxedCommands` | `false` | no `dangerouslyDisableSandbox` retry |
 | `excludedCommands` | `git push/fetch/pull/clone/ls-remote *`, `gh *` (also as `rtk git ...`, `rtk gh *`), `agent-secrets *`, `agent-lessons *` | SSH deploy key and gh token are denied inside; RTK rewrites git and gh to `rtk ...` |
-| `filesystem.allowWrite` | `~/.npm`, `~/.cache`, `~/.local/share/rtk` | installs, tests and RTK tracking work (cache risk: C24) |
+| `filesystem.allowWrite` | `~/.npm`, `~/.cache`, `~/.local/share/rtk` | installs, tests and RTK tracking work (cache risk: C25) |
 | `network.allowedDomains` | GitHub, npm, PyPI, crates.io, Go proxy | other hosts prompt; repos add their own |
 | `credentials.envVars` | `GH_TOKEN`, `GITHUB_TOKEN`, `FORGEJO_TOKEN`, `ANTHROPIC_API_KEY`, `FNOX_AGE_KEY`, `OP_SERVICE_ACCOUNT_TOKEN`: `deny` | unset before each sandboxed command |
 
