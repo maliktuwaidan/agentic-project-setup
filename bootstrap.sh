@@ -142,6 +142,8 @@ in_container() { # docker, podman, CI images: no user namespaces for bubblewrap
 # sandboxing docs give this AppArmor profile for /usr/bin/bwrap.
 setup_bwrap_apparmor() {
   bwrap_works && return 0
+  in_container && return 0                 # sysctl shows the host; the container has no AppArmor
+  [ -d /etc/apparmor.d ] && have apparmor_parser || return 0
   [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ] || return 0
   [ -x /usr/bin/bwrap ] && [ ! -e /etc/apparmor.d/bwrap ] || return 0
   log "AppArmor: adding the bwrap profile (Claude Code sandbox docs)"
