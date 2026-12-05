@@ -5,10 +5,14 @@
 # Trail of Bits security skills, server security tools, permission guards,
 # and agent-project-init (per-project, only the components a repo needs).
 #
-# Usage:
+# Usage (install.sh clones or updates the kit, then runs this):
 #   ./bootstrap.sh                    install or update (idempotent)
 #   ./bootstrap.sh --install-prereqs  also apt-install git, curl, jq, gh, Node 22, uv, Claude Code
+#   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --verify           run the checks only
+#
+# GitHub access step: gh login (GH_TOKEN, or device code when a terminal is open), then
+# 'agent-lessons push-key' (adds the key itself when gh is repo admin). Never blocks without a terminal.
 #
 # Options (env):
 #   WITH_RETRO=0       skip /retro + writing-for-agents
@@ -98,7 +102,6 @@ check_prereqs() {
   case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
-  have gh && ! gh auth status >/dev/null 2>&1 && warn "gh not logged in: run 'gh auth login'"
   git config --global user.email >/dev/null || warn "git user.email not set: commits will fail"
 }
 
@@ -346,7 +349,52 @@ install_config() {
   log "template -> $CLAUDE_DIR/templates/product-brand-project, initializer -> $BIN_DIR/agent-project-init"
 }
 
+# ---------- GitHub access: gh login + kit deploy key ----------
+setup_github() {
+  if have gh && ! gh auth status >/dev/null 2>&1; then
+    if [ -t 0 ] && [ -t 1 ]; then
+      log "gh login (device code: open the URL it prints on any machine)"
+      gh auth login --hostname github.com --git-protocol https --web || warn "gh login skipped"
+    else
+      warn "gh not logged in and no terminal: set GH_TOKEN or run 'gh auth login' later"
+    fi
+  fi
+  [ "$PUSH_KEY" = "1" ] || { log "kit deploy key skipped (--no-push-key)"; return 0; }
+  git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || { warn "kit is not a git clone: no deploy key"; return 0; }
+  log "kit deploy key"
+  local rc=0
+  "$BIN_DIR/agent-lessons" push-key --repo "$HERE" || rc=$?
+  case "$rc" in
+    0) ;;
+    3) warn "add the deploy key shown above, then run: agent-lessons check-push" ;;
+    *) warn "deploy key step failed (rc=$rc): see output above" ;;
+  esac
+}
+
 # ---------- verify ----------
+verify_kit() { # C: kit clone current, push access, mirror workflow
+  local slug behind conc
+  if ! git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then warn "kit is not a git clone: update with install.sh is off"; return 0; fi
+  ok "kit is a git clone"
+  if git -C "$HERE" fetch -q origin 2>/dev/null; then
+    behind="$(git -C "$HERE" rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)"
+    if [ "$behind" = "0" ]; then ok "kit up to date with origin"; else warn "kit is $behind commit(s) behind: run $HERE/install.sh"; fi
+  else warn "cannot reach kit origin (offline?)"; fi
+  if [ "$PUSH_KEY" = "1" ]; then
+    if "$BIN_DIR/agent-lessons" check-push --repo "$HERE" >/dev/null 2>&1; then ok "kit push over SSH (dry run)"
+    else warn "kit push not ready: agent-lessons check-push"; fi
+  fi
+  slug="$(git -C "$HERE" remote get-url origin | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')"
+  if have gh && gh auth status >/dev/null 2>&1; then
+    conc="$(gh run list -R "$slug" --workflow mirror-sync.yml -L 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)"
+    case "$conc" in
+      success) ok "mirror-sync workflow: last run success" ;;
+      "") warn "mirror-sync workflow: no run found" ;;
+      *) warn "mirror-sync workflow: last run $conc (check FORGEJO_TOKEN)" ;;
+    esac
+  fi
+}
+
 verify() {
   local fail=0 plugins
   ok()  { printf '  \033[32mPASS\033[0m %s\n' "$*"; }
@@ -394,16 +442,26 @@ verify() {
   if "$BIN_DIR/agent-token-audit" --global; then ok "token budgets"; else bad "token budgets (see agent-token-audit output)"; fi
   chk "project template"       test -f "$CLAUDE_DIR/templates/product-brand-project/CLAUDE.md"
   if have gh && gh auth status >/dev/null 2>&1; then ok "gh logged in"; else warn "gh not logged in (PRs from the agent will fail)"; fi
+  if [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -s "$CLAUDE_DIR/.credentials.json" ]; then ok "claude login found"
+  else warn "claude not logged in yet: run 'claude' once"; fi
+  log "kit repo"
+  verify_kit
   [ "$fail" -eq 0 ] && log "all checks passed" || die "some checks failed (see 04-verify.md)"
 }
 
 main() {
-  case "${1:-}" in
-    --verify) verify; exit ;;
-    --install-prereqs) install_prereqs ;;
-    "") ;;
-    *) die "unknown option: $1" ;;
-  esac
+  local only_verify=0 prereqs=0
+  PUSH_KEY="${PUSH_KEY:-1}"
+  for a in "$@"; do
+    case "$a" in
+      --verify) only_verify=1 ;;
+      --install-prereqs) prereqs=1 ;;
+      --no-push-key) PUSH_KEY=0 ;;
+      *) die "unknown option: $a" ;;
+    esac
+  done
+  [ "$only_verify" = "1" ] && { verify; exit; }
+  [ "$prereqs" = "1" ] && install_prereqs
   check_prereqs
   install_rtk
   install_graphify_cli
@@ -411,6 +469,7 @@ main() {
   install_plugins
   install_skills
   install_config
+  setup_github
   verify
   log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
 }

@@ -8,8 +8,10 @@
 #                                      It never pushes: pushing is your call.
 #   agent-lessons push-key [--repo PATH]
 #                                      make this server's SSH deploy key for the kit repo (once),
-#                                      set the kit clone to push over SSH with it, print the
-#                                      public key to add on GitHub with "Allow write access".
+#                                      set the kit clone to push over SSH with it, add the key on
+#                                      GitHub with write access (gh, repo admin) or print it to add.
+#   agent-lessons check-push [--repo PATH]
+#                                      test SSH auth and a dry-run push to the kit repo
 set -euo pipefail
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -71,35 +73,80 @@ stack_sync() {
   echo "  git -C '$repo' push -u origin '$branch'"
 }
 
-push_key() {
-  local repo="${1:-}" key="$HOME/.ssh/agent-stack-kit" url slug host
+KEY="$HOME/.ssh/agent-stack-kit"
+
+kit_repo() { # kit_repo [path] -> prints the kit clone path or exits
+  local repo="${1:-}"
   [ -n "$repo" ] || repo="${AGENT_STACK_REPO:-$(cat "$KIT_PATH_FILE" 2>/dev/null || true)}"
   [ -n "$repo" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || {
-    echo "kit repo not found. Clone it, then: agent-lessons push-key --repo <path>" >&2; exit 1; }
-  url="$(git -C "$repo" remote get-url origin)"
+    echo "kit repo not found. Clone it, then pass --repo <path>" >&2; exit 1; }
+  printf '%s\n' "$repo"
+}
+
+kit_slug() { # kit_slug <repo> -> owner/name from the GitHub origin URL
+  local url slug
+  url="$(git -C "$1" remote get-url origin)"
   slug="$(printf '%s\n' "$url" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')"
   [ "$slug" != "$url" ] || { echo "origin is not a GitHub URL: $url" >&2; exit 1; }
+  printf '%s\n' "$slug"
+}
+
+gh_ok() { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; }
+
+known_hosts() { # GitHub host keys from the HTTPS meta API, so the first SSH connect is verified
+  local kh="$HOME/.ssh/known_hosts" keys
+  grep -q '^github\.com ' "$kh" 2>/dev/null && return 0
+  command -v gh >/dev/null 2>&1 && keys="$(gh api meta --jq '.ssh_keys[]' 2>/dev/null)" && [ -n "$keys" ] || {
+    echo "could not read GitHub host keys; first SSH connect will ask" >&2; return 0; }
+  while IFS= read -r k; do printf 'github.com %s\n' "$k"; done <<<"$keys" >> "$kh"
+  chmod 600 "$kh"
+}
+
+push_key() {
+  local repo slug host pub
+  repo="$(kit_repo "${1:-}")"; slug="$(kit_slug "$repo")"
   host="$(hostname -s 2>/dev/null || hostname)"
   command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found: install openssh-client" >&2; exit 1; }
 
   mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-  [ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -C "agent-stack-kit@$host" -f "$key"
+  [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "agent-stack-kit@$host" -f "$KEY"
+  known_hosts
   # fetch stays on HTTPS (no key needed); only push uses SSH with this key
   git -C "$repo" remote set-url --push origin "git@github.com:$slug.git"
-  git -C "$repo" config core.sshCommand "ssh -i $key -o IdentitiesOnly=yes"
+  git -C "$repo" config core.sshCommand "ssh -i $KEY -o IdentitiesOnly=yes"
 
-  echo "Add this key at https://github.com/$slug/settings/keys/new"
-  echo "Title: $host   Tick: Allow write access"
-  echo
-  cat "$key.pub"
-  echo
-  echo "Then test: ssh -i $key -o IdentitiesOnly=yes -T git@github.com   (expects: Hi $slug!)"
+  pub="$(cut -d' ' -f1,2 "$KEY.pub")"
+  if gh_ok && gh api "repos/$slug/keys" --jq '.[].key' 2>/dev/null | grep -qxF "$pub"; then
+    echo "deploy key already on GitHub ($slug)"
+  elif gh_ok && gh api -X POST "repos/$slug/keys" -f title="agent-stack $host" -f key="$pub" -F read_only=false >/dev/null 2>&1; then
+    echo "deploy key added on GitHub ($slug, write access, title 'agent-stack $host')"
+  else
+    echo "Add this key by hand (gh is not logged in, or not admin on $slug):"
+    echo "  https://github.com/$slug/settings/keys/new"
+    echo "  Title: agent-stack $host   Tick: Allow write access"
+    echo "  $(cat "$KEY.pub")"
+    echo "Then run: agent-lessons check-push"
+    return 3
+  fi
+  check_push "$repo"
+}
+
+check_push() { # SSH auth + dry-run push of a throwaway ref; sends nothing
+  local repo out
+  repo="$(kit_repo "${1:-}")"
+  [ -f "$KEY" ] || { echo "no deploy key: run agent-lessons push-key" >&2; return 1; }
+  out="$(ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -T git@github.com 2>&1 || true)"
+  grep -q "successfully authenticated" <<<"$out" || { echo "SSH auth failed: $out" >&2; return 1; }
+  git -C "$repo" push -q --dry-run origin "HEAD:refs/heads/agent-stack-push-check" >/dev/null 2>&1 \
+    || { echo "SSH works but push is refused: tick 'Allow write access' on the deploy key" >&2; return 1; }
+  echo "push to kit repo OK"
 }
 
 case "${1:-status}" in
   status) status ;;
   stack-sync) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; stack_sync "$r" ;;
   push-key) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; push_key "$r" ;;
-  -h|--help) sed -n 2,13p "$0" ;;
+  check-push) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; check_push "$r" ;;
+  -h|--help) sed -n 2,14p "$0" ;;
   *) echo "unknown command: $1" >&2; exit 2 ;;
 esac

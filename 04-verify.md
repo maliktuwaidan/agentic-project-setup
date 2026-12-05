@@ -19,6 +19,15 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | deny/ask guards | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
 | token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
 
+Kit repo checks (warnings, they do not fail the run):
+
+| Warning | Fix |
+|---|---|
+| kit is N commit(s) behind | `~/agent-stack/install.sh` |
+| kit push not ready | `agent-lessons check-push`. Key not on GitHub: `agent-lessons push-key` (with `gh` logged in as repo admin it adds the key), or add it by hand with "Allow write access". |
+| mirror-sync last run failure | GitHub repo secret `FORGEJO_TOKEN` missing or expired (Forgejo token, `write:repository`) |
+| claude not logged in | run `claude` once |
+
 ## B. Repo checks
 
 ```bash

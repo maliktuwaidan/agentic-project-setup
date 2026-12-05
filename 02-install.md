@@ -2,9 +2,12 @@
 
 ## Server: `bootstrap.sh` step order
 
+`install.sh` runs first: it clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags.
+
 | # | Step | Writes to |
 |---|---|---|
-| 1 | Check prereqs (warns if `gh` or git identity is missing) | nothing |
+| 0 | `--install-prereqs` only: apt packages, gh, Node 22, uv, Claude Code | system packages, `~/.local/bin/` |
+| 1 | Check prereqs (warns if git identity is missing) | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
 | 3 | graphify CLI `0.9.126` | `uv tool`, `~/.local/bin/graphify` |
 | 4 | gitleaks, osv-scanner, opengrep, lefthook: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
@@ -16,7 +19,8 @@
 | 10 | Token env, MAIN.md SessionStart hook, permission guards (ordered merge, keeps your rules) | `settings.json` `env`, `hooks.SessionStart`, `permissions` |
 | 11 | Ponytail level; ADHD compact (flag removed) or full (`ADHD_MODE=full`) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
 | 12 | Template, `agent-project-init`, `agent-token-audit`, `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
-| 13 | Verify, including `agent-token-audit` | nothing |
+| 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, `~/.ssh/agent-stack-kit`, `~/.ssh/known_hosts`, kit clone push URL |
+| 14 | Verify, including `agent-token-audit`, Claude login, and the kit repo: up to date, dry-run push over SSH, last `mirror-sync` run | nothing |
 
 Backups: `~/.claude/backup-agent-stack-<timestamp>/`.
 
