@@ -4,14 +4,25 @@ One script sets up the server. One command per repo adds only the parts that rep
 
 ## Quick start
 
-```bash
-git clone https://github.com/maliktuwaidan/agentic-project-setup.git ~/agent-stack
-cd ~/agent-stack
-./bootstrap.sh --install-prereqs   # Debian/Ubuntu. Use ./bootstrap.sh if prereqs exist.
-gh auth login                      # once, so the agent can open PRs
-agent-lessons push-key             # once: prints a deploy key, add it on GitHub with write access
-claude                             # log in once, then start a NEW session
+New server (Debian/Ubuntu, normal user):
 
+```bash
+curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup/main/install.sh \
+  | bash -s -- --install-prereqs
+claude                             # log in once, then start a NEW session
+```
+
+Update an installed server:
+
+```bash
+~/agent-stack/install.sh           # fast-forward the kit, re-run bootstrap (idempotent)
+```
+
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+
+Per repo:
+
+```bash
 cd <some-repo>
 agent-project-init --dry-run       # see what it detects
 agent-project-init                 # write only the missing files
@@ -28,7 +39,7 @@ Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commi
 | `github.com/maliktuwaidan/agentic-project-setup` | Source. Push and open PRs here. |
 | `git.nexus-interdata.com/nazgrel/agentic-project-setup` | Read-only pull mirror. Syncs within seconds of a push to `main` (workflow `mirror-sync.yml`), and every 10 minutes as a fallback. Pushes to it fail. |
 
-Servers push lessons over SSH with a per-server deploy key: `agent-lessons push-key`. `main` is protected: changes land through a PR.
+Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-key`, run by bootstrap). `main` is protected: changes land through a PR.
 
 ## Files
 
@@ -41,10 +52,11 @@ Servers push lessons over SSH with a per-server deploy key: `agent-lessons push-
 | `04-verify.md` | Checks, smoke tests, deadlock tests |
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
-| `bootstrap.sh` | Server install, idempotent, with backups |
+| `install.sh` | Entry point: clone or update the kit, then run `bootstrap.sh` |
+| `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
-| `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo |
+| `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies |
@@ -87,4 +99,4 @@ any gotcha or small decision along the way -> lesson inbox -> /retro promotes it
 
 ## Update
 
-Change a pin at the top of `bootstrap.sh` or `project-init.sh`, then run `./bootstrap.sh` again. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
+Change a pin at the top of `bootstrap.sh` or `project-init.sh`, merge the PR, then run `~/agent-stack/install.sh` on each server. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
