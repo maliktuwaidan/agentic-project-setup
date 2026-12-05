@@ -5,10 +5,10 @@ name: distro-install
 
 on:
   pull_request:
-    paths: [install.sh, bootstrap.sh, lessons.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lessons.sh, secrets.sh, guard.sh, project-init.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lessons.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lessons.sh, secrets.sh, guard.sh, project-init.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
   workflow_dispatch:
 
 permissions:
@@ -29,8 +29,12 @@ jobs:
       - name: sh -n, bash -n, shellcheck
         run: |
           sh -n install.sh tests/distro.sh
-          bash -n bootstrap.sh lessons.sh project-init.sh
-          shellcheck -S warning -x install.sh bootstrap.sh lessons.sh project-init.sh tests/distro.sh
+          bash -n bootstrap.sh lessons.sh project-init.sh secrets.sh guard.sh tests/*-test.sh
+          shellcheck -S warning -x install.sh bootstrap.sh lessons.sh project-init.sh secrets.sh guard.sh tests/distro.sh tests/*-test.sh
+      - name: agent-guard and settings merge tests
+        run: |
+          bash tests/guard-test.sh "$PWD/guard.sh"
+          bash tests/settings-merge-test.sh "$PWD"
 
   install:
     needs: lint

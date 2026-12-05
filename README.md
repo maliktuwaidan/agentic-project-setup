@@ -21,7 +21,7 @@ Update an installed server:
 ~/agent-stack/install.sh           # fast-forward the kit, re-run bootstrap (idempotent)
 ```
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, turns on the Bash sandbox, sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -32,6 +32,16 @@ agent-project-init                 # write only the missing files
 agent-token-audit                  # check token budgets
 agent-lessons status               # lessons waiting for /retro
 ```
+
+Secrets (owner, in your own terminal; agents can only use them):
+
+```bash
+agent-secrets set DATABASE_URL                       # hidden prompt, stored age-encrypted on this server
+agent-secrets allow DATABASE_URL 'npm run migrate'   # the only commands that may get it
+agent-secrets set CONTEXT7_API_KEY --global          # kit tokens and MCP keys: --global
+```
+
+The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The value goes to that process only, and its output is redacted. See `02-install.md` (secrets and sandbox).
 
 Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commit stack lessons back to it.
 
@@ -57,11 +67,14 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, graphify hook |
+| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. CI runs the guard and merge tests. |
 | `.github/workflows/distro-install.yml` | Lint + 13 distro container jobs on PRs that touch the scripts |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
+| `secrets.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction |
+| `guard.sh` | Installed as `agent-guard`: PreToolUse hook that blocks git/gh shapes permission rules cannot see |
 | `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
@@ -82,7 +95,9 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
 | Reply shape | i-have-adhd `v0.4.1` | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (main) | server |
-| Guards | Claude Code `permissions.deny` / `ask` | server |
+| Guards | Claude Code `permissions.deny` / `allow` / `ask`, `agent-guard` hook | server |
+| Bash sandbox | Claude Code sandbox (bubblewrap), auto-allow, strict | server, + per-repo domains |
+| Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
 | Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
 | Release, updates | release-please action `v5.0.0`, Renovate app | repo |
