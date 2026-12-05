@@ -33,7 +33,7 @@ session gotcha / correction / small decision
 ```bash
 agent-lessons status                  # counts in both inboxes
 agent-lessons stack-sync              # commit stack lessons to the kit repo on a new branch (no push)
-git -C <kit> push -u origin lessons/<host>-<date>   # then open the PR in Forgejo
+git -C <kit> push -u origin lessons/<host>-<date>   # origin = GitHub; then open the PR there
 ```
 
 In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move the entry to `LESSONS-LOG.md`. The log already holds the 14 stack lessons from building this kit.
