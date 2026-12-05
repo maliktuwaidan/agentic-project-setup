@@ -14,8 +14,9 @@ J
 source "$KIT/bootstrap.sh"
 merge_settings "$s" >/dev/null; cp "$s" "$T/1.json"
 merge_settings "$s" >/dev/null
-cmp -s "$s" "$T/1.json" && echo "PASS idempotent" || { echo "FAIL not idempotent"; diff <(jq -S . "$T/1.json") <(jq -S . "$s"); }
-chk() { if jq -e "$2" "$s" >/dev/null; then echo "PASS $1"; else echo "FAIL $1"; fi; }
+fails=0
+cmp -s "$s" "$T/1.json" && echo "PASS idempotent" || { echo "FAIL not idempotent"; fails=1; diff <(jq -S . "$T/1.json") <(jq -S . "$s"); }
+chk() { if jq -e "$2" "$s" >/dev/null; then echo "PASS $1"; else echo "FAIL $1"; fails=1; fi; }
 chk "user deny kept"        '.permissions.deny | index(["Bash(curl *)"]) != null'
 chk "user ask kept"         '.permissions.ask | index(["Bash(docker *)"]) != null'
 chk "retired asks gone"     '(.permissions.ask | index(["Bash(git reset --hard*)"])) == null and (.permissions.ask | index(["Bash(git push * main)"])) == null'
@@ -33,3 +34,4 @@ chk "FORGEJO_TOKEN denied"  'any(.sandbox.credentials.envVars[]; .name=="FORGEJO
 chk "env merged"            '.env.MY == "1" and .env.PONYTAIL_MAP == "0"'
 chk "valid ask/deny no dup" '(.permissions.deny | length) == (.permissions.deny | unique | length)'
 rm -rf "$T"
+[ "$fails" -eq 0 ]

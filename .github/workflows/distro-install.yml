@@ -1,0 +1,75 @@
+# Install the kit on clean distro containers, like a new server (install.sh --install-prereqs),
+# then run the bootstrap checks. Claude login, gh login and the deploy key are skipped.
+# Local run: docker run --rm -e AGENT_STACK_REF=<branch> -v "$PWD:/src:ro" <image> sh /src/tests/distro.sh
+name: distro-install
+
+on:
+  pull_request:
+    paths: [install.sh, bootstrap.sh, lessons.sh, secrets.sh, guard.sh, project-init.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
+  push:
+    branches: [main]
+    paths: [install.sh, bootstrap.sh, lessons.sh, secrets.sh, guard.sh, project-init.sh, token-audit.py, tests/**, .github/workflows/distro-install.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distro-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: sh -n, bash -n, shellcheck
+        run: |
+          sh -n install.sh tests/distro.sh
+          bash -n bootstrap.sh lessons.sh project-init.sh secrets.sh guard.sh tests/*-test.sh
+          shellcheck -S warning -x install.sh bootstrap.sh lessons.sh project-init.sh secrets.sh guard.sh tests/distro.sh tests/*-test.sh
+      - name: agent-guard and settings merge tests
+        run: |
+          bash tests/guard-test.sh "$PWD/guard.sh"
+          bash tests/settings-merge-test.sh "$PWD"
+
+  install:
+    needs: lint
+    name: ${{ matrix.image }} ${{ matrix.user || 'root' }} ${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'x64' }}
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:12
+          - image: debian:12
+            user: sudo
+          - image: ubuntu:24.04
+          - image: ubuntu:24.04
+            runner: ubuntu-24.04-arm
+          - image: fedora:latest
+          - image: rockylinux/rockylinux:9
+          - image: amazonlinux:2023
+          - image: opensuse/leap:15.6
+          - image: opensuse/tumbleweed
+          - image: archlinux:latest
+          - image: alpine:3.19
+          - image: alpine:latest
+            user: doas
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Branch for install.sh (it clones a branch)
+        run: git switch -c ci-test
+      - name: Install in ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+          TEST_USER: ${{ matrix.user }}
+        run: |
+          docker run --rm -e AGENT_STACK_REF=ci-test -e TEST_USER \
+            -v "$PWD:/src:ro" "$IMAGE" sh /src/tests/distro.sh

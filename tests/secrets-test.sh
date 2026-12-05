@@ -12,7 +12,7 @@ no()  { echo "FAIL $*"; fail=$((fail+1)); }
 tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null; }   # run with a pseudo terminal (owner); $2 = typed input
 
 agent-secrets init 2>/dev/null && ok init || no init
-[ "$(stat -c %a "$T/.config/fnox/age.txt")" = 600 ] && ok "key 600" || no "key mode"
+[ "$(stat -c %a "$T/.config/fnox/agent-stack-ed25519")" = 600 ] && ok "key 600" || no "key mode"
 [ "$(stat -c %a "$T/.config/agent-stack/secrets")" = 700 ] && ok "dir 700" || no "dir mode"
 
 # repo with origin

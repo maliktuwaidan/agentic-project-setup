@@ -4,7 +4,7 @@
 # 'run' puts them in the child process only and redacts piped output.
 #
 # Owner commands (need a terminal, denied to the agent by permission rules):
-#   agent-secrets init                          create the age key and store (bootstrap runs it)
+#   agent-secrets init                          create the key and store (bootstrap runs it)
 #   agent-secrets set NAME [--global|--repo]    store a value (hidden prompt)
 #   agent-secrets rm NAME [--global|--repo]     remove a value
 #   agent-secrets allow NAME 'CMD' [--global|--repo]   let CMD use NAME (exact, or a glob pattern)
@@ -22,7 +22,7 @@ shopt -u extglob nocasematch
 
 FNOX_DIR="${FNOX_CONFIG_DIR:-$HOME/.config/fnox}"
 SECRETS_DIR="${AGENT_SECRETS_DIR:-$HOME/.config/agent-stack/secrets}"
-KEY="$FNOX_DIR/age.txt"
+KEY="$FNOX_DIR/agent-stack-ed25519"   # ed25519 (ssh-keygen): age accepts it as identity and recipient
 GLOBAL_CFG="$FNOX_DIR/config.toml"
 EMPTY_CFG="$SECRETS_DIR/empty.toml"
 ALLOW="$SECRETS_DIR/allow.json"
@@ -70,12 +70,13 @@ cmd_init() {
   chmod 700 "$FNOX_DIR" "$SECRETS_DIR" "$SECRETS_DIR/repos" "$(dirname "$SECRETS_DIR")"
   local recipient
   if [ ! -s "$KEY" ]; then
-    have age-keygen || die "age-keygen not found (apt-get install age, or run bootstrap.sh --install-prereqs)"
-    (umask 077; age-keygen -o "$KEY" 2>/dev/null)
-    info "created age key $KEY (back it up offline: without it the stored values are lost)"
+    have ssh-keygen || die "ssh-keygen not found (run ~/agent-stack/install.sh --install-prereqs)"
+    (umask 077; ssh-keygen -q -t ed25519 -N '' -C "agent-stack-secrets@$(uname -n)" -f "$KEY")
+    info "created key $KEY (back it up offline: without it the stored values are lost)"
   fi
   chmod 600 "$KEY"
-  recipient="$(age-keygen -y "$KEY")"
+  [ -s "$KEY.pub" ] || (umask 077; ssh-keygen -y -f "$KEY" > "$KEY.pub")
+  recipient="$(cut -d' ' -f1,2 "$KEY.pub")"
   if [ ! -f "$GLOBAL_CFG" ]; then
     (umask 077; cat > "$GLOBAL_CFG" <<EOF
 # agent-stack secrets store (fnox global config). Values are age-encrypted.
@@ -87,7 +88,7 @@ redact_exec = true
 [providers.age]
 type = "age"
 recipients = ["$recipient"]
-key_file = "~/.config/fnox/age.txt"
+key_file = "~/.config/fnox/agent-stack-ed25519"
 EOF
 )
     info "created $GLOBAL_CFG"
@@ -223,8 +224,8 @@ cmd_doctor() {
   bad()  { printf '  FAIL %s\n' "$*"; fail=1; }
   mode() { stat -c '%a' "$1" 2>/dev/null; }
   if have fnox; then pass "fnox $(fnox --version 2>/dev/null | awk '{print $2}')"; else bad "fnox not found"; fi
-  if [ -s "$KEY" ]; then [ "$(mode "$KEY")" = 600 ] && pass "age key 600" || bad "age key mode $(mode "$KEY") (want 600)"
-  else bad "no age key: agent-secrets init"; fi
+  if [ -s "$KEY" ]; then [ "$(mode "$KEY")" = 600 ] && pass "key 600" || bad "key mode $(mode "$KEY") (want 600)"
+  else bad "no key: agent-secrets init"; fi
   for d in "$FNOX_DIR" "$SECRETS_DIR"; do
     [ "$(mode "$d")" = 700 ] && pass "$d 700" || bad "$d mode $(mode "$d") (want 700)"
   done

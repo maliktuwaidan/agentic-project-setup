@@ -1,0 +1,39 @@
+#!/bin/sh
+# Distro smoke test: run inside a clean distro container, as root, with the kit clone mounted at /src.
+# Installs the kit like a new server (install.sh piped to sh, --install-prereqs) and runs the checks.
+#   docker run --rm -e AGENT_STACK_REF=<branch> -v "$PWD:/src:ro" <image> sh /src/tests/distro.sh
+# AGENT_STACK_REF must be a branch in /src. Claude login, gh login and the deploy key are skipped.
+# TEST_USER=sudo|doas: install that tool, then run as a normal user "agent" (password-less rule).
+set -eu
+
+if [ "$(id -u)" -eq 0 ]; then
+  # Arch images ship without a synced package database; a real server has one.
+  case "$(. /etc/os-release && echo "$ID")" in arch*) pacman -Sy --noconfirm >/dev/null ;; esac
+  if [ -n "${TEST_USER:-}" ]; then
+    # shellcheck source=../install.sh
+    AGENT_STACK_LIB=1 . /src/install.sh
+    pkg_install "$TEST_USER"
+    if have useradd; then useradd -m -s /bin/sh agent; else adduser -D -s /bin/sh agent; fi
+    case "$TEST_USER" in
+      sudo) echo 'agent ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/agent ;;
+      doas) mkdir -p /etc/doas.d && echo 'permit nopass agent' > /etc/doas.d/agent.conf ;;
+    esac
+    exec su -p agent -c 'HOME=/home/agent TEST_USER= sh /src/tests/distro.sh'
+  fi
+fi
+
+export AGENT_STACK_REPO_URL=/src AGENT_STACK_REF="${AGENT_STACK_REF:-ci-test}"
+cd "$HOME"
+# /src has another owner; safe.directory is read from global config only
+printf '[safe]\n\tdirectory = *\n' >> "$HOME/.gitconfig"
+
+sh -s -- --install-prereqs --no-push-key </src/install.sh
+
+# second run: update path, nothing to install, no root needed
+"$HOME/agent-stack/install.sh" --no-push-key </dev/null
+
+# graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
+export PATH="$HOME/.local/bin:$PATH"
+v="$(sed -n 's/^GRAPHIFY_PY="\(.*\)"/\1/p' "$HOME/agent-stack/bootstrap.sh")"
+uvx -q --from "graphifyy[sql,mcp]==$v" graphify --help >/dev/null
+echo "[distro-test] PASS $(. /etc/os-release && echo "$PRETTY_NAME") $(uname -m) user=$(id -un)"

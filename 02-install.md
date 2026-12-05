@@ -2,21 +2,21 @@
 
 ## Server: `bootstrap.sh` step order
 
-`install.sh` runs first: it clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags.
+`install.sh` runs first (POSIX sh, so `curl | sh` works before bash exists): with `--install-prereqs` it installs the missing base packages for the distro (`/etc/os-release` `ID`, `ID_LIKE` to apt, dnf, yum, zypper, pacman or apk; root, else `sudo`, else `doas`), clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags. `bootstrap.sh` sources the same package helpers from `install.sh` (`AGENT_STACK_LIB=1`).
 
 | # | Step | Writes to |
 |---|---|---|
-| 0 | `--install-prereqs` only: apt packages (with bubblewrap, socat, age), gh, Node 22, uv, Claude Code; AppArmor profile for bwrap when Ubuntu blocks it | system packages, `~/.local/bin/`, `/etc/apparmor.d/bwrap` |
-| 1 | Check prereqs: stops if bubblewrap cannot sandbox, socat or age is missing, or Claude Code is older than 2.1.285 (warns if git identity is missing) | nothing |
+| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.103.3` and Node `22.23.5` tarballs (sha256 pinned; musl: distro `nodejs`), uv, Claude Code, `bubblewrap socat` (+ AppArmor profile for bwrap when Ubuntu blocks it) | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
+| 1 | Check prereqs: stops if bubblewrap cannot sandbox, socat or ssh-keygen is missing, or Claude Code is older than 2.1.285 (in a container: warns only); warns if git identity is missing | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
-| 3 | graphify CLI `0.9.126` | `uv tool`, `~/.local/bin/graphify` |
-| 4 | gitleaks, osv-scanner, opengrep, lefthook, fnox `1.51.0`: release binaries, sha256 pinned per CPU | `~/.local/bin/` |
+| 3 | graphify CLI `0.9.126` on Python `>=3.11.5,<3.15`; pins uv's global default to that range only if the default is outside it and you have no pin | `uv tool`, `~/.local/bin/graphify`, maybe `~/.config/uv/.python-version` |
+| 4 | gitleaks, osv-scanner, opengrep, lefthook, fnox `1.51.0`: release binaries, sha256 pinned per CPU (opengrep, fnox: glibc or musl build by libc) | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
 | 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor | `~/.claude/plugins`, `settings.json` |
 | 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
 | 8 | Core rules (all agents) + main-session rules | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json`, `~/.claude/RTK.md` |
-| 10 | `agent-secrets`, `agent-guard`; `agent-secrets init` (age key, store, allowlist; never overwrites) | `~/.local/bin/`, `~/.config/fnox/` (700), `~/.config/agent-stack/secrets/` (700) |
+| 10 | `agent-secrets`, `agent-guard`; `agent-secrets init` (ed25519 key, store, allowlist; never overwrites) | `~/.local/bin/`, `~/.config/fnox/` (700), `~/.config/agent-stack/secrets/` (700) |
 | 10b | Token env, MAIN.md SessionStart hook, `agent-guard` PreToolUse hook, permission guards, sandbox (ordered merge, keeps your rules; retired git asks removed) | `settings.json` `env`, `hooks`, `permissions`, `sandbox` |
 | 11 | Ponytail level; ADHD compact (flag removed) or full (`ADHD_MODE=full`) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
 | 12 | Template, `agent-project-init`, `agent-token-audit`, `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
@@ -56,7 +56,7 @@ Per repo, `agent-project-init` adds `.claude/settings.json` `sandbox.network.all
 | Item | Where |
 |---|---|
 | Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<owner>__<repo>.toml`. Values are age-encrypted. |
-| Key | `~/.config/fnox/age.txt`, mode 600. Back it up offline: without it the values are lost. |
+| Key | `~/.config/fnox/agent-stack-ed25519` (ed25519 from `ssh-keygen`, used by age as identity and recipient), mode 600. Back it up offline: without it the values are lost. |
 | Allowlist | `~/.config/agent-stack/secrets/allow.json`: per secret, the commands that may get it (exact or glob) |
 | Owner (terminal only, denied to agents) | `agent-secrets set NAME [--global]`, `rm`, `allow NAME 'CMD'`, `revoke` |
 | Agent | `agent-secrets run --only NAME -- CMD`, `list`, `doctor`, `ci-check` |
