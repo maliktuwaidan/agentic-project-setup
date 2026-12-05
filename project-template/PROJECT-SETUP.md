@@ -1,0 +1,55 @@
+# Project setup
+
+One command adds only what the repo needs. Safe to run again: it never overwrites a file.
+
+```bash
+cd <repo>
+agent-project-init --dry-run     # see what it detects
+agent-project-init               # write (asks first)
+```
+
+## What it adds
+
+| Always (any repo) | Purpose |
+|---|---|
+| Docs: `CLAUDE.md`, `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
+| `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented) | Review flow |
+| `lefthook.yml` + `scripts/check-commit-msg.sh` | pre-commit gitleaks, Conventional Commits check |
+| `.github/workflows/ci.yml` | secrets, SAST, dependency advisories, workflow audit |
+| `.github/workflows/release.yml` + release-please config | versions and changelog |
+| `renovate.json` | dependency and action SHA updates, 3-day wait on new releases |
+| `.opengrep/rules/` | home for project SAST rules |
+| `.graphifyrc` | `query_budget=1200`: smaller graph answers |
+| `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
+| `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*` |
+| `.agent-stack.json` | which components are on. The agent reads it. |
+
+| Component | Turns on when | Adds |
+|---|---|---|
+| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `e2e` CI job, Playwright MCP in `.mcp.json` |
+| `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
+| `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
+| `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |
+| `brands` | a folder `brands/<slug>/` (not `_template`) | Style Dictionary config per brand, `scripts/build-tokens.sh`, `tokens` CI job |
+| `fastlane` | `--with fastlane` (needs `mobile`) | `Gemfile`, `fastlane/README.md` |
+| `mobsf` | `--with mobsf` (needs `mobile`) | `docs/security/MOBSF.md` runbook |
+| `context7` | `--with context7` | context7 MCP in `.mcp.json` |
+
+## After the script
+
+1. Fill in the docs: `CLAUDE.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.
+2. Per brand: `cp -r brands/_template brands/<slug>`, fill `BRAND.md`, then run `agent-project-init` again.
+3. Do the manual steps the script prints (Renovate app, branch protection, dev dependencies).
+4. Build the code graph in Claude Code: `/graphify . --no-viz`
+5. Brands on: `sh scripts/build-tokens.sh`, then in Claude Code:
+   `Set up the diagram-design style from brands/<slug>/tokens/build/css/ (onboarding option c) and save it as profile <slug>.`
+   Then `printf 'profile: <house-slug>\n' > .diagram-design`
+6. Commit everything except `graphify-out/`.
+
+## Upkeep
+
+| When | Do |
+|---|---|
+| First Dockerfile, OpenAPI file, mobile app or brand appears | Run `agent-project-init` again |
+| After a gate-hit branch | Accept the `/retro` offer |
+| Monthly | Decision health check (`05-self-improvement-and-tokens.md`, part A) |

@@ -1,0 +1,142 @@
+# 05. Self-improvement and token efficiency
+
+Recommendation: use what the stack already has. Do not add a new learning plugin. ECC "continuous learning" was left out because it needs ECC hooks on every tool call.
+
+## A. Lessons and self-improvement
+
+Every gotcha or decision in a session becomes a lesson. A lesson is only done when it lives where it acts: a check, an ADR, a rule or a pointer.
+
+```text
+session gotcha / correction / small decision
+  -> capture now: 3-line entry, footer "Lesson:"        (agent, automatic; or /lesson <text>)
+       project -> docs/lessons/inbox.md (committed)
+       stack   -> ~/.claude/agent-stack/lessons-inbox.md
+  -> /retro at branch finish (or inbox > 15): pick the first rung that fits, you approve
+       1 check  2 ADR  3 GLOSSARY  4 CODING_STANDARDS  5 CLAUDE.md pointer  6 drop
+  -> retire: project entry -> docs/lessons/LOG.md
+             stack entries -> agent-lessons stack-sync -> kit repo branch -> you push -> PR
+```
+
+| # | Part | Owner | When | Output |
+|---|---|---|---|---|
+| 1 | Capture | the agent (`MAIN.md` section 8) or `/lesson` | the moment it happens | inbox entry + `Lesson:` footer line |
+| 2 | Architecture decisions | `domain-modeling` (during the grill) | gate-hit work | `docs/adr/`, `GLOSSARY.md` |
+| 3 | Review | `superpowers:requesting-code-review` | end of each plan task | findings against plan and `CODING_STANDARDS.md` |
+| 4 | Triage + promote | `/retro`, reading the session log and both inboxes | branch finish on gate-hit work, or inbox > 15 | ranked proposals, one rung each |
+| 5 | Apply + retire | the agent, after your approval | after retro | the check/ADR/rule, plus a `LOG.md` row |
+| 6 | Share stack lessons | `agent-lessons stack-sync`, then you push | weekly, or when the stack inbox has entries | `lessons/<host>-<date>` branch in the kit repo |
+
+**Capture triggers:** the same fix failed twice, you corrected the agent, a tool or hook surprised it, a decision too small for an ADR, an approved ignore, or a subagent returned `Lesson candidate:`.
+
+**Commands:**
+
+```bash
+agent-lessons status                  # counts in both inboxes
+agent-lessons stack-sync              # commit stack lessons to the kit repo on a new branch (no push)
+git -C <kit> push -u origin lessons/<host>-<date>   # then open the PR in Forgejo
+```
+
+In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move the entry to `LESSONS-LOG.md`. The log already holds the 14 stack lessons from building this kit.
+
+### Where a learning goes (routing)
+
+| Learning type | Goes to | Why |
+|---|---|---|
+| Mechanical rule (banned API, import shape, file location) | `.opengrep/rules/*.yml` rule, lint rule, or CI job (keep lefthook to secrets and commit message) | A check never forgets and costs 0 tokens |
+| Judgment rule (consistency, style of the area) | `CODING_STANDARDS.md` | Read by the reviewer only, not loaded every turn |
+| "Where is X" | one pointer line in project `CLAUDE.md` | Saves search tokens next time |
+| Decision changed | new ADR that replaces the old one | domain-modeling rule: code says what, ADR says why |
+| New term or term conflict | `GLOSSARY.md` | Shared language for the next grill |
+| Product or brand fact | `PRODUCTS.md` or `BRANDS.md` | Read on demand |
+
+### Decision health (monthly, 10 minutes)
+
+1. Ask the agent: `List ADRs in docs/adr/ that the code no longer follows. Use graphify. Do not edit.`
+2. For each one it finds, run `/grill-with-docs` on that decision only.
+3. The grill writes the replacing ADR.
+
+## B. Token efficiency
+
+### How each component is kept lean (v3)
+
+| Component | Token rule | Setting |
+|---|---|---|
+| Global rules | Split in two. Core (~470 tok) goes to every agent. Main-session rules (~1700 tok) are injected only into the main session, by a SessionStart hook. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
+| i-have-adhd | Its rules live in compact form in `MAIN.md` (~250 tok) instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
+| ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
+| graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200` |
+| RTK | Trims command output. | PreToolUse hook |
+| MCP tools | Deferred until used (tool search on). Loaded only in repos where the component is on. | no `ENABLE_TOOL_SEARCH=false` |
+| Playwright MCP | No screenshot images in replies, errors-only console, no generated code, no page tools. | `--image-responses omit --console-level error --codegen none --no-webmcp` |
+| Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
+| Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
+| Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
+| Heavy scans | CI only, never in the agent's context. | `ci.yml` |
+| Skills | 7 copied skills + 3 ToB plugins, not 328 + 38 + 47. | bootstrap |
+
+### Measured (estimates: characters / 3.6, same repo, real plugin hooks)
+
+| Context | v2 | v3 | Change |
+|---|---|---|---|
+| Main session start, before skill descriptions | 7,194 | 4,252 | -41% |
+| Skill descriptions (main only) | 2,516 | 2,516 | same |
+| Each general-purpose subagent start | 3,939 | 1,628 | -59% |
+| Each Explore / Plan subagent (ponytail part) | 794 | 0 | -100% |
+| 10-task plan with subagent-driven development (~30 subagents) | ~118,000 | ~49,000 | about -69,000 |
+
+### Enforce: `agent-token-audit`
+
+It runs every enabled plugin's start hooks the way Claude Code does, measures what each injects, and checks the settings above. It fails (exit 1) when a budget or a setting fails.
+
+```bash
+agent-token-audit                # server + the repo you are in
+agent-token-audit --repo <path>
+agent-token-audit --json
+```
+
+| Budget (est. tok) | Default | Why |
+|---|---|---|
+| Core rules | 600 | paid again by every subagent |
+| Main rules | 2,200 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
+| Project `CLAUDE.md` | 700 | paid again by every subagent |
+| General-purpose subagent start | 2,000 | multiplied by plan size |
+| Main session start | 7,500 | before skill descriptions |
+| Skill descriptions | 3,500 | grows with every plugin |
+
+Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`). `bootstrap.sh --verify` runs it.
+
+Run it after: adding a plugin, editing any `CLAUDE.md` or `MAIN.md`, upgrading a plugin, or `agent-project-init`.
+
+### Measure real use (weekly, 5 minutes)
+
+| Command | Shows | Act when |
+|---|---|---|
+| `npx ccusage@20.1.2 daily` / `session` | real token use and cost | one session type costs far more: run `diagnosing-superpowers` on one |
+| `rtk gain` | tokens RTK saved | savings drop: check the hook is in `settings.json` |
+| `rtk discover --all --since 7` | commands RTK missed | a frequent one: add it to `.rtk/filters.toml` |
+| `/context` in a session | what fills the context now | something large and unexpected: run `agent-token-audit` |
+
+### Diagnose an expensive session
+
+1. Say: `This session was too expensive. Diagnose it.` (runs `superpowers:diagnosing-superpowers`).
+2. Run `/retro` and approve the "tool economy" proposals.
+
+### Known costs not changed
+
+| Cost | Why it stays |
+|---|---|
+| superpowers start text (~950 tok) | It is the workflow itself. |
+| ponytail and i-have-adhd hooks also run on `resume` | Plugin hook matchers. Not changeable without forking the plugin. |
+| Skill descriptions (~2,500 tok) | Main session only. Removing a plugin is the only way to cut them. |
+| Thinking tokens | Set per task with `/effort`. A lower default saves the most, but changes quality, so it is your choice. |
+
+## C. Optional: a weekly report with no manual work
+
+Not installed by `bootstrap.sh`.
+
+```bash
+# crontab -e
+0 2 * * 1 { date; agent-token-audit; agent-lessons status; rtk gain; rtk discover --all --since 7; npx --yes ccusage@20.1.2 weekly; } >> ~/.local/share/agent-stack/token-report.log 2>&1
+```
+
+Anything that repeats 2 weeks in a row goes into `/retro`.

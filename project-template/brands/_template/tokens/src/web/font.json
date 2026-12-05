@@ -1,0 +1,7 @@
+{
+  "font": {
+    "family": {
+      "base": { "$type": "fontFamily", "$value": "Inter, system-ui, sans-serif" }
+    }
+  }
+}

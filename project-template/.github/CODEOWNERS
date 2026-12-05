@@ -1,0 +1,9 @@
+# Uncomment and replace <owner> with a GitHub user or team, e.g. @org/team.
+# Left commented so GitHub shows no "unknown owner" errors before you fill it in.
+# *                       <owner>
+# /.github/               <owner>
+# /lefthook.yml           <owner>
+# /.agent-stack.json      <owner>
+# /SECURITY.md            <owner>
+# /brands/                <owner>
+# /docs/adr/              <owner>

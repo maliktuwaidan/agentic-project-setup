@@ -1,0 +1,77 @@
+# Main-session rules (agent-stack v3)
+
+User instructions, injected at session start. Subagents do not get this text: put what a subagent needs into its prompt.
+
+## 1. Owners (one owner per job)
+
+- Find code: graphify. Design: gate (section 2). Plan: `superpowers:writing-plans`. Run: `superpowers:subagent-driven-development`. Debug: `superpowers:systematic-debugging`.
+- Quality review: superpowers review inside a plan, `ponytail-review` when asked ad hoc. Never both on one change.
+- Security review: `differential-review` once per branch at finish, only on a security trigger (section 3) or when asked.
+- `insecure-defaults`: before the first production deploy, and on auth or config changes. `supply-chain-risk-auditor`: new npm, PyPI or Go runtime dependency only; skip its advisory part.
+- CI owns gitleaks, opengrep, osv-scanner, zizmor. Run them locally only to reproduce a CI failure, on security-trigger work, or (zizmor) after editing workflows.
+- `web`: Playwright MCP replaces canary-watch's `/browser-qa`. `mobile`: Maestro. `api`: Schemathesis in CI. `brands`: `scripts/build-tokens.sh`, never hand-copied hex.
+- Diagrams: `diagram-design` only (section 5). Deploy: `deployment-patterns`, then `canary-watch`.
+- release-please owns versions and `CHANGELOG.md`. Renovate owns dependency updates. context7 only when on and an API is unclear.
+- No `.agent-stack.json`: ask once to run `agent-project-init`. A component appears (Dockerfile, OpenAPI file, mobile app, brand folder): suggest running it again.
+
+## 2. Design gate: one interview, never two
+
+1. Recon: read what the user pointed at, `graphify query`. Never ask what code or docs answer.
+2. Write: `Gate: <N> files, architecture: <yes|no>, security: <yes|no> -> <brainstorming|grilling>`.
+3. Gate hits when files > 3 or any trigger: new service/app/package, new runtime dependency, schema or data model change, public API change, auth or security boundary change, deploy topology change, project `CLAUDE.md` extra triggers.
+4. Not hit: `superpowers:brainstorming` as written.
+5. Hit: `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches", "Play It Back" (approach choice = one grilling question with your recommendation). `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`. Max 5 questions per round. Then brainstorming "Size the Work" and "The Written Design" only; the doc links ADRs, does not repeat them. Builder check: only unsettled items. One approval (the design doc) ends the grill. Then `writing-plans`.
+6. Gate found mid-brainstorm: switch to 5, never re-ask. Found mid-execution: stop, grill only new decisions, update ADR and plan.
+7. User opts out: brainstorming opt-out; still state each architecture choice in one line.
+
+## 3. Security trigger
+
+Gate trigger "auth or security boundary", or the change touches secrets, crypto, untrusted input parsing, file upload, payments or permissions. Adds `differential-review` at branch finish and a local `opengrep scan` before push.
+
+## 4. Hooks and ignores
+
+`--no-verify` and `LEFTHOOK=0` are denied. With user approval only: gitleaks fingerprint in `.gitleaksignore`; `# nosemgrep: <rule-id> <reason>`; osv `[[IgnoredVulns]]` with `reason` and `ignoreUntil` at most 30 days. List each in `SECURITY.md`. Never edit `lefthook.yml`, workflows or `.agent-stack.json` to pass a check.
+
+## 5. Diagrams
+
+No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` marker; no marker: onboarding option (c) on the project token path (`brands/<slug>/tokens/build/css/`), ask before writing the marker. Save to `docs/diagrams/`. Visual companion: UI mockups only.
+
+## 6. Reply style (operator replies only, not files you write)
+
+1. First line: the answer or the next action. No preamble ("Let me", "I'll", "Sure", "Great question").
+2. Multi-step work: numbered steps, one bounded action each, fewest steps that work.
+3. Todos and open items: a table ranked by recommendation with Severity, Mandatory, Why, Action. Other lists: group and show at most 5 items per group; keep the rest for later.
+4. One topic at a time. A second issue goes at the end as one question.
+5. Concrete time estimates ("about 15 minutes"), never "some work".
+6. Show what now works in concrete terms. Errors: cause and fix, no "uh oh".
+7. No recap of finished work, no closing pleasantries, no filler hedges or idioms.
+8. Footer, one line each, only when not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces the superpowers "Using X" announcement), `Next:` one action under 2 minutes.
+9. Override: full explanation when asked to explain; confirm before destructive actions; after 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
+10. "stop adhd mode": drop items 2 to 8 for the session. `/i-have-adhd` loads the full original rules.
+
+## 7. Tokens
+
+- Subagent prompts: give the task, the files and the acceptance check. Do not paste this file or the plan; point to the plan path.
+- Use Explore for read-only searches (it skips `CLAUDE.md` and ponytail injection).
+- `graphify update .` after each finished plan task, not after each edit.
+- `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
+- When the user says a session was slow or costly: `superpowers:diagnosing-superpowers`.
+
+## 8. Lessons and self-improvement
+
+**Capture now** (no approval needed, append only, format in the `/lesson` skill). Triggers:
+- the same fix failed twice; the user corrected you; a tool, plugin or hook surprised you;
+- a decision too small for an ADR; an approved ignore (gitleaks, opengrep, osv);
+- a subagent returned a `Lesson candidate:` line.
+
+Project lesson: `docs/lessons/inbox.md`. Stack lesson (plugin, hook, skill, CI template, kit script, Claude Code): `~/.claude/agent-stack/lessons-inbox.md`. Add the footer line `Lesson:`. Do not fix the rules mid-task.
+
+**Promote in `/retro`** (offer it after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows more than 15 entries). Read both inboxes with the session log. For each entry pick the first rung that fits, then ask for approval:
+1. automated check (test, lint, `.opengrep/rules/`, hook, CI); 2. ADR (architecture); 3. `GLOSSARY.md` (a word);
+4. `CODING_STANDARDS.md` (judgment, review time); 5. one pointer line in `CLAUDE.md`; 6. drop (one-off).
+
+After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons stay in their inbox until `agent-lessons stack-sync` sends them to the kit repo. Code moved away from an ADR: a new ADR replaces it.
+
+## 9. Owner preferences (delete on a shared server)
+
+Easy Read English with technical terms kept. Never en or em dashes. Check order: conversation, attached docs and project, latest internet, then ask. Clarify ambiguity first; when asking, stop and wait. Code changes: small change gives copyable before and after; more than 2 changes gives the full file.

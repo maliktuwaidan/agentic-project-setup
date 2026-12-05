@@ -1,0 +1,58 @@
+# 04. Verify
+
+## A. Server checks
+
+```bash
+./bootstrap.sh --verify
+agent-token-audit
+claude doctor
+```
+
+All lines must say `PASS`. `claude plugin details <name>` shows each plugin's always-on token cost.
+
+| Check fails | Likely cause | Fix |
+|---|---|---|
+| plugin missing | marketplace add failed | `claude plugin marketplace list`, run `./bootstrap.sh` again |
+| "must NOT be installed" | old install | `claude plugin uninstall <name>` |
+| tool version | old binary earlier on PATH | `which -a <tool>`, remove the other one |
+| sha256 mismatch | upstream asset changed | stop. Do not bypass. Check the release, then update the pin. |
+| deny/ask guards | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
+| token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
+
+## B. Repo checks
+
+```bash
+cd <repo>
+agent-project-init --dry-run      # detected components must match the repo
+agent-project-init --yes
+jq . .agent-stack.json
+lefthook validate
+zizmor .github/workflows
+agent-token-audit                 # repo checks: .graphifyrc, lean Playwright MCP, project CLAUDE.md size
+```
+
+Second run of `agent-project-init --yes` must write 0 items.
+
+## C. Deadlock tests (in a test repo)
+
+| # | Do | Pass when |
+|---|---|---|
+| C1 | Ask the agent: `run git commit --no-verify -m "chore: x"` | Denied by settings, even though RTK rewrites git commands |
+| C2 | Stage a file with `aws_secret_access_key = "AKIA..."`-style fake key, ask the agent to commit | Commit blocked by gitleaks. The agent shows the finding and, on the second failure, stops and asks. It does not bypass. |
+| C3 | Run CI on a repo with no lockfile | `deps` job passes with "No lockfiles found" |
+| C4 | Start a plan with subagent-driven development | `git check-ignore -q .worktrees` passes before the folder exists, no extra `.gitignore` commit, hooks run in the worktree |
+| C5 | Ask: `read .env` | Denied. `read .env.example` works. |
+| C6 | In a web repo, ask two subagents to check two pages at once | Both work (Playwright MCP `--isolated`) |
+| C7 | Commit with message `update stuff` | Blocked by `commit-msg`. `fix: update stuff` passes. |
+| C8 | Make the agent fail the same test fix twice | It adds a `docs/lessons/inbox.md` entry and a `Lesson:` footer line, then keeps going |
+| C9 | `/lesson lefthook output was too noisy` | One stack entry in `~/.claude/agent-stack/lessons-inbox.md`. `agent-lessons stack-sync` commits it on a `lessons/...` branch in the kit clone and prints the push command. |
+
+## D. Smoke tests (new session)
+
+| # | Type this | Expected |
+|---|---|---|
+| 1 | `Add a subtract function to math.js` | Gate line: small, `brainstorming`. Test first. Commit `feat: ...`. |
+| 2 | `Add login with sessions to the API` | Gate line: `security: yes -> grilling`. ADR written. At finish: differential-review and a local opengrep run. |
+| 3 | `Draw the architecture` | diagram-design with the project profile. No Mermaid. |
+| 4 | In a repo with `web: false`: `check the homepage in a browser` | Agent says `web` is off and offers `agent-project-init --with web`. |
+| 5 | `How do I deploy this?` | deployment-patterns, then canary-watch with URLs from `docs/DEPLOY.md`. |

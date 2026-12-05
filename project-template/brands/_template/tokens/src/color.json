@@ -1,0 +1,17 @@
+{
+  "color": {
+    "brand": {
+      "primary": { "$type": "color", "$value": "#1F4FFF" },
+      "secondary": { "$type": "color", "$value": "#0B1B3F" },
+      "accent": { "$type": "color", "$value": "#FFB020" }
+    },
+    "text": {
+      "default": { "$type": "color", "$value": "#111111" },
+      "muted": { "$type": "color", "$value": "#5C6370" }
+    },
+    "surface": {
+      "default": { "$type": "color", "$value": "#FFFFFF" },
+      "subtle": { "$type": "color", "$value": "#F4F6FA" }
+    }
+  }
+}

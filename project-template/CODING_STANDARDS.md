@@ -1,0 +1,23 @@
+# Coding standards
+
+Read at review time by `superpowers:requesting-code-review` and `ponytail-review`. Not loaded during implementation.
+
+Only judgment rules go here. A rule a tool can check becomes a lint rule, pre-commit hook or CI job instead (see `/retro`).
+
+## Brand and product
+
+1. Shared code takes the brand as input. A brand name in shared code is a finding.
+2. Colors, fonts and spacing come from brand tokens. A hard-coded hex value in UI code is a finding.
+3. A change that touches two brands has an ADR linked in the PR.
+4. Customer-facing copy matches the brand voice in `brands/<brand>/BRAND.md`.
+
+## General
+
+5. Matches the patterns of the code around it.
+6. <add rules here only after /retro proposes them and you approve>
+
+## Log
+
+| Date | Rule # | Added because | Source |
+|---|---|---|---|
+| <YYYY-MM-DD> | <n> | <what went wrong> | <retro session or PR> |

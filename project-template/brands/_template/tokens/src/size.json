@@ -1,0 +1,12 @@
+{
+  "size": {
+    "space": {
+      "sm": { "$type": "dimension", "$value": "0.5rem" },
+      "md": { "$type": "dimension", "$value": "1rem" },
+      "lg": { "$type": "dimension", "$value": "1.5rem" }
+    },
+    "radius": {
+      "md": { "$type": "dimension", "$value": "0.5rem" }
+    }
+  }
+}

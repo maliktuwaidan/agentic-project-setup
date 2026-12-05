@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034  # *_SHA_<arch> vars are read through indirect expansion ${!name}
+# agent-stack v4 bootstrap: Claude Code + superpowers, ponytail, RTK OSS, graphify,
+# diagram-design, mattpocock grilling, ECC deploy skills, i-have-adhd,
+# Trail of Bits security skills, server security tools, permission guards,
+# and agent-project-init (per-project, only the components a repo needs).
+#
+# Usage:
+#   ./bootstrap.sh                    install or update (idempotent)
+#   ./bootstrap.sh --install-prereqs  also apt-install git, curl, jq, gh, Node 22, uv, Claude Code
+#   ./bootstrap.sh --verify           run the checks only
+#
+# Options (env):
+#   WITH_RETRO=0       skip /retro + writing-for-agents
+#   ADHD_MODE=full     inject the full i-have-adhd skill every session (~1900 tok);
+#                      default 'compact' keeps its rules inside MAIN.md (~250 tok)
+#   WITH_TOB=0         skip Trail of Bits security plugins
+set -euo pipefail
+
+# ---------- pinned versions (reviewed 2026-12-05) ----------
+SUPERPOWERS_REF="v7.0.2"
+PONYTAIL_REF="v5.3.3"
+GRAPHIFY_REF="v0.9.126"
+GRAPHIFY_PY="0.9.126"
+ADHD_REF="v0.4.1"
+DIAGRAM_REF=""            # no tags upstream; installs main at run time
+TOB_REF=""                # no tags upstream; installs main at run time
+MATTPOCOCK_REF="v1.3.2"
+ECC_REF="v2.2.3"
+RTK_REF="v1.3.0"
+ZIZMOR_PY="1.33.1"
+
+# security tools: version + sha256 per arch (x86_64 | aarch64), checked against upstream checksum files
+GITLEAKS_V="8.30.1"
+GITLEAKS_SHA_x86_64="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+GITLEAKS_SHA_aarch64="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+OSV_V="2.7.1"
+OSV_SHA_x86_64="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+OSV_SHA_aarch64="983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81"
+OPENGREP_V="1.33.1"       # v2.x tags exist upstream but have no release binaries yet
+OPENGREP_SHA_x86_64="46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808"
+OPENGREP_SHA_aarch64="d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf"
+LEFTHOOK_V="2.3.1"
+LEFTHOOK_SHA_x86_64="985c0bfedb3f9b255dae7fa89fdccadd1983c7bf90a9f0f878bf43e235e3ea31"
+LEFTHOOK_SHA_aarch64="7a2d75e0f4a610f4ded7059cd7cfbd1009844906477798eee935f98ee6bc7bdb"
+
+WITH_RETRO="${WITH_RETRO:-1}"
+ADHD_MODE="${ADHD_MODE:-compact}"
+WITH_TOB="${WITH_TOB:-1}"
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+BIN_DIR="$HOME/.local/bin"
+SRC_DIR="$HOME/.local/share/agent-stack/src"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR="$CLAUDE_DIR/backup-agent-stack-$STAMP"
+ARCH="$(uname -m)"; [ "$ARCH" = "arm64" ] && ARCH="aarch64"
+export PATH="$BIN_DIR:$PATH"
+
+log()  { printf '\033[1;34m[agent-stack]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+backup() { # backup <path>
+  [ -e "$1" ] || return 0
+  mkdir -p "$BACKUP_DIR"
+  cp -a "$1" "$BACKUP_DIR/"
+  log "backed up $1 -> $BACKUP_DIR/"
+}
+
+# ---------- prerequisites ----------
+install_prereqs() {
+  have apt-get || die "--install-prereqs supports Debian/Ubuntu only. Install manually (see 01-prereqs.md)."
+  sudo apt-get update -y
+  sudo apt-get install -y git curl jq ca-certificates gnupg
+  if ! have gh; then
+    sudo mkdir -p -m 755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
+    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+    sudo apt-get update -y && sudo apt-get install -y gh
+  fi
+  if ! have node || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+  fi
+  have uv || curl -LsSf https://astral.sh/uv/install.sh | sh
+  have claude || curl -fsSL https://claude.ai/install.sh | bash -s stable
+}
+
+check_prereqs() {
+  local missing=()
+  for c in git curl jq node uv claude sha256sum python3; do have "$c" || missing+=("$c"); done
+  [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
+  [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || die "Node 20+ required."
+  case "$ARCH" in x86_64|aarch64) ;; *) die "unsupported CPU: $ARCH (x86_64 or aarch64 only)";; esac
+  [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
+  have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
+  have gh && ! gh auth status >/dev/null 2>&1 && warn "gh not logged in: run 'gh auth login'"
+  git config --global user.email >/dev/null || warn "git user.email not set: commits will fail"
+}
+
+# ---------- downloads with pinned sha256 ----------
+fetch_verified() { # fetch_verified <url> <sha256> <out>
+  local tmp; tmp="$(mktemp)"
+  curl -fsSL -o "$tmp" "$1"
+  echo "$2  $tmp" | sha256sum -c - >/dev/null || { rm -f "$tmp"; die "sha256 mismatch for $1"; }
+  mv "$tmp" "$3"
+}
+
+tool_is() { # tool_is <bin> <version> [version-flag]
+  # capture first: "cmd | grep -q" under pipefail fails at random when grep exits early (SIGPIPE)
+  local out
+  have "$1" || return 1
+  out="$("$1" "${3:-version}" 2>&1)" || true
+  grep -q -- "$2" <<<"$out"
+}
+
+install_security_tools() {
+  mkdir -p "$BIN_DIR"
+  local sha a
+  if tool_is gitleaks "$GITLEAKS_V"; then log "gitleaks $GITLEAKS_V present"; else
+    a=x64; [ "$ARCH" = aarch64 ] && a=arm64
+    sha="GITLEAKS_SHA_$ARCH"
+    fetch_verified "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_V/gitleaks_${GITLEAKS_V}_linux_$a.tar.gz" "${!sha}" /tmp/gitleaks.tgz
+    tar -xzf /tmp/gitleaks.tgz -C "$BIN_DIR" gitleaks && rm -f /tmp/gitleaks.tgz
+    log "gitleaks $GITLEAKS_V installed"
+  fi
+  if tool_is osv-scanner "$OSV_V" --version; then log "osv-scanner $OSV_V present"; else
+    a=amd64; [ "$ARCH" = aarch64 ] && a=arm64
+    sha="OSV_SHA_$ARCH"
+    fetch_verified "https://github.com/google/osv-scanner/releases/download/v$OSV_V/osv-scanner_linux_$a" "${!sha}" "$BIN_DIR/osv-scanner"
+    chmod +x "$BIN_DIR/osv-scanner"; log "osv-scanner $OSV_V installed"
+  fi
+  if tool_is opengrep "$OPENGREP_V" --version; then log "opengrep $OPENGREP_V present"; else
+    a=x86; [ "$ARCH" = aarch64 ] && a=aarch64
+    sha="OPENGREP_SHA_$ARCH"
+    fetch_verified "https://github.com/opengrep/opengrep/releases/download/v$OPENGREP_V/opengrep_manylinux_$a" "${!sha}" "$BIN_DIR/opengrep"
+    chmod +x "$BIN_DIR/opengrep"; log "opengrep $OPENGREP_V installed"
+  fi
+  if tool_is lefthook "$LEFTHOOK_V"; then log "lefthook $LEFTHOOK_V present"; else
+    a=x86_64; [ "$ARCH" = aarch64 ] && a=arm64
+    sha="LEFTHOOK_SHA_$ARCH"
+    fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" /tmp/lefthook.gz
+    gunzip -c /tmp/lefthook.gz > "$BIN_DIR/lefthook" && rm -f /tmp/lefthook.gz
+    chmod +x "$BIN_DIR/lefthook"; log "lefthook $LEFTHOOK_V installed"
+  fi
+  log "installing zizmor $ZIZMOR_PY"
+  uv tool install --force "zizmor==${ZIZMOR_PY}" >/dev/null
+}
+
+# ---------- RTK (Apache-2.0 OSS edition) ----------
+install_rtk() {
+  if tool_is rtk "${RTK_REF#v}" --version; then
+    log "rtk ${RTK_REF} already installed"
+  else
+    log "installing rtk ${RTK_REF} (oss edition)"
+    curl -fsSL "https://raw.githubusercontent.com/rtk-ai/rtk/refs/tags/${RTK_REF}/install.sh" \
+      | RTK_EDITION=oss RTK_VERSION="$RTK_REF" sh
+  fi
+  rtk gain >/dev/null 2>&1 || die "wrong 'rtk' on PATH (crates.io Rust Type Kit?). 'rtk gain' must work."
+}
+
+# ---------- graphify CLI ----------
+install_graphify_cli() {
+  log "installing graphify CLI ${GRAPHIFY_PY}"
+  uv tool install --force "graphifyy==${GRAPHIFY_PY}" >/dev/null
+}
+
+# ---------- Claude Code plugins ----------
+add_plugin() { # add_plugin <marketplace-source> <marketplace-name> <plugin>
+  local src="$1" market="$2" plugin="$3"
+  local markets plugins
+  markets="$(claude plugin marketplace list 2>/dev/null || true)"
+  plugins="$(claude plugin list 2>/dev/null || true)"
+  if ! grep -qw -- "$market" <<<"$markets"; then
+    log "adding marketplace $src"
+    claude plugin marketplace add "$src"
+  fi
+  if grep -q -- "${plugin}@${market}" <<<"$plugins"; then
+    log "plugin ${plugin}@${market} already installed"
+  else
+    log "installing ${plugin}@${market}"
+    claude plugin install "${plugin}@${market}"
+  fi
+}
+
+install_plugins() {
+  local list; list="$(claude plugin list 2>/dev/null || true)"
+  grep -q "ecc@" <<<"$list" && die "ECC plugin is installed. Remove it first: claude plugin uninstall ecc@ecc"
+  grep -q "mattpocock-skills@" <<<"$list" && die "mattpocock-skills plugin is installed. Remove it first: it duplicates superpowers skills."
+  grep -q "superpowers@claude-plugins-official" <<<"$list" && die "superpowers@claude-plugins-official is installed. Remove it first: it would load twice."
+  grep -qE "(static-analysis|gh-cli|semgrep-rule-creator)@trailofbits" <<<"$list" && \
+    die "Trail of Bits static-analysis / gh-cli / semgrep-rule-creator overlap with this stack (see 06-components.md). Uninstall them."
+  add_plugin "obra/superpowers#${SUPERPOWERS_REF}"          superpowers-dev superpowers
+  add_plugin "DietrichGebert/ponytail#${PONYTAIL_REF}"       ponytail        ponytail
+  add_plugin "Graphify-Labs/graphify#${GRAPHIFY_REF}"        graphify        graphify
+  add_plugin "ayghri/i-have-adhd#${ADHD_REF}"                i-have-adhd     i-have-adhd
+  add_plugin "cathrynlavery/diagram-design${DIAGRAM_REF:+#$DIAGRAM_REF}" diagram-design diagram-design
+  if [ "$WITH_TOB" = "1" ]; then
+    for p in differential-review insecure-defaults supply-chain-risk-auditor; do
+      add_plugin "trailofbits/skills${TOB_REF:+#$TOB_REF}" trailofbits "$p"
+    done
+  fi
+}
+
+# ---------- hand-picked skills (copied, not plugins) ----------
+fetch_src() { # fetch_src <owner/repo> <ref> <dir>
+  rm -rf "${SRC_DIR:?}/${3:?}"
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/$1" "$SRC_DIR/$3"
+}
+
+copy_skill() { # copy_skill <src-skill-dir> <origin-label>
+  local src="$1" name dest
+  name="$(basename "$src")"
+  dest="$CLAUDE_DIR/skills/$name"
+  [ -f "$src/SKILL.md" ] || die "skill not found: $src"
+  if [ -d "$dest" ] && [ ! -f "$dest/.agent-stack" ]; then
+    mkdir -p "$BACKUP_DIR/skills"
+    mv "$dest" "$BACKUP_DIR/skills/"
+    warn "moved user-owned skill $name to $BACKUP_DIR/skills/"
+  fi
+  rm -rf "$dest"
+  mkdir -p "$CLAUDE_DIR/skills"
+  cp -a "$src" "$dest"
+  printf '%s\n' "$2" > "$dest/.agent-stack"
+  log "skill $name <- $2"
+}
+
+install_skills() {
+  mkdir -p "$SRC_DIR"
+  fetch_src mattpocock/skills "$MATTPOCOCK_REF" mattpocock
+  local mp="$SRC_DIR/mattpocock/skills"
+  copy_skill "$mp/productivity/grilling"         "mattpocock/skills@$MATTPOCOCK_REF"
+  copy_skill "$mp/engineering/domain-modeling"   "mattpocock/skills@$MATTPOCOCK_REF"
+  copy_skill "$mp/engineering/grill-with-docs"   "mattpocock/skills@$MATTPOCOCK_REF"
+  if [ "$WITH_RETRO" = "1" ]; then
+    copy_skill "$mp/engineering/retro"               "mattpocock/skills@$MATTPOCOCK_REF"
+    copy_skill "$mp/productivity/writing-for-agents" "mattpocock/skills@$MATTPOCOCK_REF"
+  fi
+  copy_skill "$HERE/skills/lesson"                 "agent-stack"
+  fetch_src affaan-m/ECC "$ECC_REF" ecc
+  copy_skill "$SRC_DIR/ecc/skills/deployment-patterns" "affaan-m/ECC@$ECC_REF"
+  copy_skill "$SRC_DIR/ecc/skills/canary-watch"        "affaan-m/ECC@$ECC_REF"
+}
+
+# ---------- permission guards (replace the ECC guard hooks) ----------
+PERM_DENY='[
+  "Bash(*--no-verify*)",
+  "Bash(*LEFTHOOK=0*)",
+  "Bash(git push *--force*)",
+  "Bash(git push -f *)",
+  "Bash(git push * -f)",
+  "Bash(git push * -f *)",
+  "Read(**/.env)",
+  "Read(**/.env.*)",
+  "Read(!**/.env.example)",
+  "Edit(**/.env)",
+  "Edit(**/.env.*)",
+  "Edit(!**/.env.example)",
+  "Read(**/*.pem)",
+  "Read(**/*.key)"
+]'
+PERM_ASK='[
+  "Bash(git reset --hard*)",
+  "Bash(git clean -f*)",
+  "Bash(rm -rf /*)",
+  "Bash(rm -rf ~*)",
+  "Bash(git push * main)",
+  "Bash(git push * master)",
+  "Bash(gh release *)",
+  "Bash(gh repo delete *)"
+]'
+
+# ---------- token settings ----------
+# PONYTAIL_MAP=0: graphify is the code map, ponytail's own map would add ~600 tok per session.
+# PONYTAIL_SUBAGENT_MATCHER: no ponytail rules (~830 tok) for read-only subagents.
+# GRAPHIFY_HOOK_NUDGE_CAP=1: the rules already say "graphify first"; one reminder per agent is enough.
+ENV_ADD='{
+  "PONYTAIL_QUIET_STARTUP": "1",
+  "PONYTAIL_MAP": "0",
+  "PONYTAIL_SUBAGENT_MATCHER": "^(?!(explore|plan|statusline-setup|claude-code-guide)$)",
+  "GRAPHIFY_HOOK_NUDGE_CAP": "1",
+  "RTK_TELEMETRY_DISABLED": "1"
+}'
+MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
+
+# ---------- config ----------
+install_config() {
+  mkdir -p "$CLAUDE_DIR"
+  if [ -f "$CLAUDE_DIR/CLAUDE.md" ] && ! cmp -s "$HERE/03-CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"; then
+    backup "$CLAUDE_DIR/CLAUDE.md"
+  fi
+  cp "$HERE/03-CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
+  mkdir -p "$CLAUDE_DIR/agent-stack"
+  cp "$HERE/03b-MAIN.md" "$CLAUDE_DIR/agent-stack/MAIN.md"
+  log "wrote $CLAUDE_DIR/CLAUDE.md (core, all agents) and agent-stack/MAIN.md (main session only)"
+
+  # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)
+  RTK_TELEMETRY_DISABLED=1 rtk init -g --auto-patch </dev/null
+
+  # settings.json: env + permission guards. Ordered union keeps "!" carve-outs after their rules.
+  local s="$CLAUDE_DIR/settings.json"
+  [ -f "$s" ] || echo '{}' > "$s"
+  backup "$s"
+  jq --argjson deny "$PERM_DENY" --argjson ask "$PERM_ASK" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" '
+    def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
+    .env = ((.env // {}) + $ENV_ADD)
+    | .hooks = (.hooks // {})
+    | .hooks.SessionStart = (
+        ((.hooks.SessionStart // []) | map(select((.hooks // []) | map(.command // "") | any(contains("agent-stack/MAIN.md")) | not)))
+        + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
+    | .permissions = (.permissions // {})
+    | .permissions.deny = ounion(.permissions.deny // []; $deny)
+    | .permissions.ask  = ounion(.permissions.ask  // []; $ask)
+  ' "$s" > "$s.tmp"
+  mv "$s.tmp" "$s"
+  log "merged env and permission guards into $s"
+
+  # ponytail default level
+  local p="$HOME/.config/ponytail/config.json"
+  mkdir -p "$(dirname "$p")"
+  [ -f "$p" ] || echo '{}' > "$p"
+  jq '.defaultMode = "full"' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
+
+  # i-have-adhd: compact rules in MAIN.md (default) or the full skill every session
+  if [ "$ADHD_MODE" = "full" ]; then touch "$CLAUDE_DIR/.i-have-adhd-always"
+  else rm -f "$CLAUDE_DIR/.i-have-adhd-always"; fi
+
+  # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
+  install -m 755 "$HERE/token-audit.py" "$BIN_DIR/agent-token-audit"
+  install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
+  [ -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md" ] || \
+    printf '# Stack lessons inbox\n\nStack lessons from this server. Format: /lesson skill. Send with: agent-lessons stack-sync\n\n<!-- entries below -->\n' \
+    > "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
+  if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then printf '%s\n' "$HERE" > "$CLAUDE_DIR/agent-stack/kit-path"
+  else warn "kit folder is not a git clone: 'agent-lessons stack-sync' will need --repo <clone>"; fi
+
+  # project template + per-project initializer
+  rm -rf "$CLAUDE_DIR/templates/product-brand-project"
+  mkdir -p "$CLAUDE_DIR/templates"
+  cp -a "$HERE/project-template" "$CLAUDE_DIR/templates/product-brand-project"
+  install -m 755 "$HERE/project-init.sh" "$BIN_DIR/agent-project-init"
+  log "template -> $CLAUDE_DIR/templates/product-brand-project, initializer -> $BIN_DIR/agent-project-init"
+}
+
+# ---------- verify ----------
+verify() {
+  local fail=0 plugins
+  ok()  { printf '  \033[32mPASS\033[0m %s\n' "$*"; }
+  bad() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; fail=1; }
+  chk() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+
+  log "verify"
+  plugins="$(claude plugin list 2>/dev/null || true)"
+  chk "claude runs" claude --version
+  local want=(superpowers@superpowers-dev ponytail@ponytail graphify@graphify i-have-adhd@i-have-adhd diagram-design@diagram-design)
+  [ "$WITH_TOB" = "1" ] && want+=(differential-review@trailofbits insecure-defaults@trailofbits supply-chain-risk-auditor@trailofbits)
+  for p in "${want[@]}"; do
+    if grep -q "$p" <<<"$plugins"; then ok "plugin $p"; else bad "plugin $p"; fi
+  done
+  for p in "ecc@" "mattpocock-skills@" "superpowers@claude-plugins-official" "static-analysis@trailofbits" "gh-cli@trailofbits"; do
+    if grep -q "$p" <<<"$plugins"; then bad "must NOT be installed: $p"; else ok "absent: $p"; fi
+  done
+  chk "rtk works (rtk gain)"   rtk gain
+  chk "graphify CLI"           graphify --help
+  chk "gitleaks $GITLEAKS_V"   tool_is gitleaks "$GITLEAKS_V"
+  chk "osv-scanner $OSV_V"     tool_is osv-scanner "$OSV_V" --version
+  chk "opengrep $OPENGREP_V"   tool_is opengrep "$OPENGREP_V" --version
+  chk "lefthook $LEFTHOOK_V"   tool_is lefthook "$LEFTHOOK_V"
+  chk "zizmor $ZIZMOR_PY"      tool_is zizmor "$ZIZMOR_PY" --version
+  chk "agent-project-init"     test -x "$BIN_DIR/agent-project-init"
+  chk "agent-lessons"          test -x "$BIN_DIR/agent-lessons"
+  chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
+  local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson)
+  [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
+  for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
+  chk "global CLAUDE.md v3 core" grep -q "agent-stack: global rules v3 core" "$CLAUDE_DIR/CLAUDE.md"
+  chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
+  chk "MAIN.md hook once"      jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
+  chk "CLAUDE.md imports RTK.md" grep -q "^@RTK.md" "$CLAUDE_DIR/CLAUDE.md"
+  chk "settings env"           jq -e '.env.PONYTAIL_QUIET_STARTUP == "1"' "$CLAUDE_DIR/settings.json"
+  chk "deny guards"            jq -e --argjson d "$PERM_DENY" '[$d[] as $x | (.permissions.deny | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
+  chk "ask guards"             jq -e --argjson a "$PERM_ASK"  '[$a[] as $x | (.permissions.ask  | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
+  chk "carve-out after rule"   jq -e '(.permissions.deny | index(["Read(!**/.env.example)"])) > (.permissions.deny | index(["Read(**/.env.*)"]))' "$CLAUDE_DIR/settings.json"
+  local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
+  if [ "$n" -eq 1 ]; then ok "rtk hook appears once"; else bad "rtk hook appears $n times (want 1)"; fi
+  if [ "$ADHD_MODE" = "full" ]; then chk "adhd full mode flag" test -f "$CLAUDE_DIR/.i-have-adhd-always"
+  else chk "adhd compact mode (no flag)" test ! -e "$CLAUDE_DIR/.i-have-adhd-always"; fi
+  log "token audit"
+  if "$BIN_DIR/agent-token-audit" --global; then ok "token budgets"; else bad "token budgets (see agent-token-audit output)"; fi
+  chk "project template"       test -f "$CLAUDE_DIR/templates/product-brand-project/CLAUDE.md"
+  if have gh && gh auth status >/dev/null 2>&1; then ok "gh logged in"; else warn "gh not logged in (PRs from the agent will fail)"; fi
+  [ "$fail" -eq 0 ] && log "all checks passed" || die "some checks failed (see 04-verify.md)"
+}
+
+main() {
+  case "${1:-}" in
+    --verify) verify; exit ;;
+    --install-prereqs) install_prereqs ;;
+    "") ;;
+    *) die "unknown option: $1" ;;
+  esac
+  check_prereqs
+  install_rtk
+  install_graphify_cli
+  install_security_tools
+  install_plugins
+  install_skills
+  install_config
+  verify
+  log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
+}
+main "$@"
