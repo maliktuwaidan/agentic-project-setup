@@ -46,6 +46,7 @@
 | 19 | ICM `_meta/schema.md` and name collisions vs `GLOSSARY.md`, ADRs (domain-modeling) | In a kit repo the workspace links `GLOSSARY.md` and `docs/adr/`. One home per fact. |
 | 20 | ICM `viz.py` graph vs diagram-design | `viz.py` is a link browser, run only when asked. Pictures and architecture diagrams stay with diagram-design. ICM folder trees in contracts are listings, not diagrams. |
 | 21 | icm-architect vs writing-for-agents (both touch `AGENTS.md`) | icm-architect owns structure and contracts. writing-for-agents owns pointer wording. Complementary, no double work. |
+| 22 | distro packages vs pinned tarballs (gh, Node) | Distro package manager only for missing base tools. gh and Node come as pinned tarballs in `~/.local`, but only when missing: a gh or Node 20+ already on the server is kept. musl uses distro Node (no official musl tarball). |
 
 ## C. Deadlock and interference checks
 
@@ -65,8 +66,9 @@
 | 12 | Token build output drifts from source | Guarded | The `tokens` CI job rebuilds and fails on any diff. | |
 | 13 | Deny rules seen as a full security boundary | Known limit | Claude Code docs: Bash rules match the command text Claude writes, not every form of the program. They stop the usual command. For a hard boundary, turn on Claude Code sandboxing. | |
 | 14 | `LEFTHOOK=0 git commit ...` slips past the deny rule | Known limit, backstopped | Claude Code strips a leading `VAR=value` before matching. `Bash(*--no-verify*)` and `export LEFTHOOK=0` are caught; the one-line assignment form may not be. Rule 5 forbids it, and the CI `secrets` job scans full history on every PR, so a skipped hook cannot merge a secret. | |
-| 15 | Two interviews: the gate starts grilling (more than 3 files) and icm-architect starts its own Build interview | Avoided | `MAIN.md` section 2.8: the icm-architect interview counts as the gate interview. | D6 |
+| 15 | Two interviews: the gate starts grilling (more than 3 files) and icm-architect starts its own Build interview | Avoided | `MAIN.md` section 2.8: the icm-architect interview counts as the gate interview. | E6 |
 | 16 | ICM makes `CLAUDE.md` a `@AGENTS.md` pointer; `agent-token-audit` fails any `@import` over 2,000 chars and counts it in the PROJECT budget | Avoided | `MAIN.md` section 2.8: with `.agent-stack.json`, `CLAUDE.md` stays the entry; the workspace keeps its own `AGENTS.md` plus one routing row. Standalone workspaces follow ICM as written. | C11 |
 | 17 | icm-architect Restructure moves kit files that rules forbid editing | Avoided | `MAIN.md` section 2.8 lists the files it never moves. ICM itself archives, never deletes, and waits for approval of the migration map. | |
 | 18 | `viz.html` loads cytoscape and marked from jsDelivr with no SRI | Known limit | Only on request; not for private material. Scripts themselves are standard-library Python with no network. | |
 | 19 | icm-architect has no upstream tags, so Renovate cannot track it | Known limit | Pinned by commit SHA (`ICM_REF`); `fetch_src_sha` checks the fetched HEAD. Bump by hand. | |
+| 20 | uv global Python pin (for graphify hooks) clashes with the user's own uv projects | Guarded | Pinned only when uv's default Python is outside `>=3.11.5,<3.15` and `~/.config/uv/.python-version` does not exist. A project `.python-version` still wins over the global pin; a project whose `requires-python` needs 3.15+ must add its own `.python-version`. | `tests/distro.sh` runs the hook with plain `uvx` |

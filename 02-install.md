@@ -18,7 +18,7 @@
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json`, `~/.claude/RTK.md` |
 | 10 | Token env, MAIN.md SessionStart hook, permission guards (ordered merge, keeps your rules) | `settings.json` `env`, `hooks.SessionStart`, `permissions` |
 | 11 | Ponytail level; ADHD compact (flag removed) or full (`ADHD_MODE=full`) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
-| 12 | Template, `agent-project-init`, `agent-token-audit`, `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
+| 12 | Template, `agent-project-init`, `agent-token-audit` (shebang set to a Python 3.8+: distro, else uv), `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
 | 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, `~/.ssh/agent-stack-kit`, `~/.ssh/known_hosts`, kit clone push URL |
 | 14 | Verify, including `agent-token-audit`, Claude login, and the kit repo: up to date, dry-run push over SSH, last `mirror-sync` run | nothing |
 
