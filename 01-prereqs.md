@@ -29,7 +29,7 @@
 
 ## Manual install (any distro)
 
-1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`.
+1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`, and on arm64 `build-base python3-dev` (tree-sitter has no musl arm64 wheels).
 2. Then run the user-space part (no root):
 
 ```bash

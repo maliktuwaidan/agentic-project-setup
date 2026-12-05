@@ -108,8 +108,11 @@ sys_install_base() { # install only the base commands that are missing; no root 
     case " $_pkgs " in *" $_n "*) ;; *) _pkgs="$_pkgs $_n" ;; esac
   done
   # Claude Code native binary on musl links libgcc and libstdc++
+  # tree-sitter (graphify) has no musllinux aarch64 wheels: Alpine arm64 builds it, so it needs a compiler
   if [ "$_t" = apk ]; then
-    for _l in libgcc libstdc++; do apk info -e "$_l" >/dev/null 2>&1 || _pkgs="$_pkgs $_l"; done
+    _need="libgcc libstdc++"
+    [ "$(uname -m)" = aarch64 ] && _need="$_need build-base python3-dev"
+    for _l in $_need; do apk info -e "$_l" >/dev/null 2>&1 || _pkgs="$_pkgs $_l"; done
   fi
   # --no-install-recommends drops ca-certificates: name it whenever something is installed
   if [ -n "$_pkgs" ] || ! has_ca_bundle; then _pkgs="$_pkgs ca-certificates"; else return 0; fi
