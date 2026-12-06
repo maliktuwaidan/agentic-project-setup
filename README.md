@@ -90,7 +90,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Agent workflow | superpowers `v7.0.2` | server |
 | Code style | ponytail `v5.3.3` | server |
 | Shell output | RTK `v1.3.0` OSS | server |
-| Code search | graphify `0.9.127` on Python `>=3.11.5,<3.15` | server |
+| Code search | graphify `0.9.127` CLI on Python `>=3.11.5,<3.15` (plugin MCP tools denied) | server |
 | Diagrams | diagram-design (commit `d493a68`, no tags upstream) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |

@@ -53,6 +53,7 @@
 | 23 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`. `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
 | 24 | Sandbox `credentials` vs `permissions.deny` Read rules | Read deny rules already feed the sandbox `denyRead` list, so credential files are in one place (bootstrap `PERM_DENY`). `sandbox.credentials` is used only for env vars (`deny`). `mask` is not used: it needs the experimental `tlsTerminate`, and nothing inside the sandbox needs a token. |
 | 25 | `agent-guard` vs deny rules | Deny rules stay for the plain forms (and feed the sandbox). The hook adds what rules cannot see: leading `VAR=value`, and file arguments of commands that run outside the sandbox. |
+| 26 | graphify CLI vs graphify MCP (same plugin) | The CLI owns code search (core rule 2). The MCP tools are denied: same graph, bigger default answers, fewer lookups. The plugin still starts the server (Claude Code has no global switch for one plugin server). |
 
 ## C. Deadlock and interference checks
 
