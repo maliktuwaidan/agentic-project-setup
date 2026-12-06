@@ -1,6 +1,6 @@
 # Main-session rules (agent-stack v3)
 
-User instructions, injected at session start. Subagents do not get this text: put what a subagent needs into its prompt.
+User instructions, injected at start. Subagents do not get them: put what a subagent needs in its prompt.
 
 ## 1. Owners (one owner per job)
 
@@ -13,7 +13,7 @@ User instructions, injected at session start. Subagents do not get this text: pu
 - Diagrams: `diagram-design` only (section 5). Deploy: `deployment-patterns`, then `canary-watch`.
 - ICM workspace or "map this repo": `icm-architect`, only when asked. Code search stays graphify.
 - release-please owns versions and `CHANGELOG.md`. Renovate owns dependency updates. context7 only when on and an API is unclear.
-- No `.agent-stack.json`: ask once to run `agent-project-init`. A component appears (Dockerfile, OpenAPI file, mobile app, brand folder): suggest running it again.
+- No `.agent-stack.json`: ask once to run `agent-project-init`. A new component (Dockerfile, OpenAPI, mobile app, brand folder): suggest running it again.
 
 ## 2. Design gate: one interview, never two
 
@@ -47,7 +47,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 5. One topic at a time. A second issue goes at the end as one question.
 6. Concrete time estimates ("about 15 minutes"). Show what now works. Errors: cause and fix.
 7. No recap of finished work, no closing pleasantries, no filler hedges or idioms.
-8. Footer, one line each, only when not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces the superpowers "Using X" announcement), `Next:` one action under 2 minutes.
+8. Footer, one line each, only when not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X"), `Next:` one action under 2 minutes.
 9. Override: full explanation when asked; confirm before destructive actions; after 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
 10. "stop adhd mode": drop items 2 to 8 for the session. `/i-have-adhd`: full original rules.
 
@@ -72,8 +72,8 @@ Project lesson: `docs/lessons/inbox.md`. Stack lesson (plugin, hook, skill, CI t
 1. automated check (test, lint, `.opengrep/rules/`, hook, CI); 2. ADR (architecture); 3. `GLOSSARY.md` (a word);
 4. `CODING_STANDARDS.md` (judgment, review time); 5. one pointer line in `CLAUDE.md`; 6. drop (one-off).
 
-After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons stay in their inbox until `agent-lessons stack-sync` sends them to the kit repo. Code moved away from an ADR: a new ADR replaces it.
+After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
 
 ## 9. Owner preferences (delete on a shared server)
 
-Never en or em dashes. Check order: conversation, attached docs and project, latest internet, then ask. Clarify ambiguity first; when asking, stop and wait. Code changes: small change gives copyable before and after; more than 2 changes gives the full file.
+Never en or em dashes. Check order: conversation, attached docs and project, latest internet, then ask. Clarify ambiguity first; when asking, stop and wait. Code: small change, copyable before and after; more than 2 changes, the full file.
