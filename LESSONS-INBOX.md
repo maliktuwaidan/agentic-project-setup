@@ -10,6 +10,3 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-06 | gotcha | distro CI
   What: A production server runs Rocky Linux 10.2, but CI tested only Rocky 9.
   Rule: Add a CI job for every distro major version that a real server runs.
-- 2026-12-06 | gotcha | `agent-project-init`, `.claude/settings.json` merge
-  What: The sandbox merge also rewrote the layout of the repo's existing hook entries (about 35 changed lines for a small addition).
-  Rule: The merge must leave existing entries byte for byte and only add; test with a hand-formatted settings file.
