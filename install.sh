@@ -9,12 +9,16 @@
 # Update:
 #   ~/agent-stack/install.sh
 #
-# Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify, --auto-update, --no-auto-update.
+# Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify, --auto-update, --no-auto-update,
+# --report, --no-report.
 # How to upgrade a server, and the daily auto-update: UPGRADE.md.
+# A failed run saves a short summary (no logs) and sends it as a GitHub issue on the kit repo
+# when gh is logged in (report.sh). --no-report turns this off (kept until --report).
 # Env:
 #   AGENT_STACK_DIR       kit folder (default ~/agent-stack)
 #   AGENT_STACK_REPO_URL  clone URL (default the GitHub repo below)
 #   AGENT_STACK_REF       branch (default main)
+#   AGENT_STACK_REPORT    0 or 1: failure reports off or on for this run only
 #   GH_TOKEN              optional: no prompt for gh login; with repo admin it also adds the deploy key
 #
 # bootstrap.sh sources this file with AGENT_STACK_LIB=1 to reuse the system package helpers.
@@ -24,7 +28,7 @@
 set -eu
 
 log() { printf '\033[1;34m[agent-stack]\033[0m %s\n' "$*"; }
-die() { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
+die() { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; FAIL_MSG="$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # ---------- system packages (shared with bootstrap.sh) ----------
@@ -129,18 +133,92 @@ sys_install_base() { # install only the base commands that are missing; no root 
   pkg_install $_pkgs
 }
 
+# ---------- failure reports (shared with bootstrap.sh; report.sh sends them) ----------
+# Variables here start with _r: is_musl and the package helpers use _f, _c and others.
+# A failed run keeps a summary in REPORT_DIR, one file per fingerprint (step + distro + kit commit).
+# Summary only: step, exit code, message, distro, CPU, kit commit, tool versions. No logs, no host name.
+REPORT_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/report"
+REPORT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/reports"
+
+report_on() { # AGENT_STACK_REPORT=0|1 wins for one run, else the remembered choice (default on)
+  case "${AGENT_STACK_REPORT:-}" in 0|off|no) return 1 ;; 1|on|yes) return 0 ;; esac
+  [ "$(cat "$REPORT_CONF" 2>/dev/null || true)" != off ]
+}
+
+report_choice() { # --report / --no-report: remember the choice, kept until changed
+  for _a in "$@"; do
+    case "$_a" in --report) _r=on ;; --no-report) _r=off ;; *) continue ;; esac
+    [ "$(cat "$REPORT_CONF" 2>/dev/null || true)" = "$_r" ] && continue
+    mkdir -p "${REPORT_CONF%/*}" && echo "$_r" > "$REPORT_CONF"
+    log "failure reports: $_r (kept until changed)"
+  done
+}
+
+report_redact() { # stdin -> one line: no home path, user or host name, token-like values; max 300 chars
+  _r_h="$(uname -n 2>/dev/null || true)"
+  case " $(os_info) localhost " in *" $_r_h "*) _r_h="" ;; esac
+  [ "${#_r_h}" -ge 4 ] || _r_h=""
+  tr '\n\r\t' '   ' | {
+    if [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then sed "s#$HOME#~#g"; else cat; fi
+  } | {
+    if [ -n "$_r_h" ]; then sed "s#$(printf '%s' "$_r_h" | sed 's/[.]/[.]/g')#<host>#g"; else cat; fi
+  } | sed -E \
+    -e 's#/(home|Users)/[^/ ]+#/\1/<user>#g' \
+    -e 's#://[^/ @]+@#://<cred>@#g' \
+    -e 's#(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-ant-)[A-Za-z0-9_-]+#<token>#g' \
+    -e 's#AKIA[0-9A-Z]{16}#<token>#g' \
+    -e 's#([A-Za-z_]*([Tt][Oo][Kk][Ee][Nn]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Kk][Ee][Yy])[A-Za-z_]*)=[^ ]+#\1=<redacted>#g' \
+    | cut -c1-300
+}
+
+report_save() { # report_save <step> <exit code> <message> <where> <kit dir>
+  report_on || return 0
+  mkdir -p "$REPORT_DIR" 2>/dev/null || return 0
+  _r_os="$(os_info | tr -s ' ' | sed 's/ $//')" _r_kit=none _r_libc=glibc _r_ct=no _r_v=""
+  [ ! -d "$5/.git" ] || _r_kit="$(git -C "$5" rev-parse --short HEAD 2>/dev/null || echo none)"
+  _r_fp="$(printf '%s|%s|%s' "$1" "$_r_os" "$_r_kit" | cksum | cut -d' ' -f1)"
+  _r_f="$REPORT_DIR/$_r_fp.report"
+  _r_seen="$(sed -n 's/^seen=//p' "$_r_f" 2>/dev/null || true)"
+  is_musl && _r_libc=musl
+  { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && _r_ct=yes
+  for _r_c in bash git gh node uv claude; do
+    have "$_r_c" || continue
+    _r_v="$_r_v $_r_c $("$_r_c" --version 2>/dev/null | grep -oE '[0-9]+[.][0-9]+([.][0-9]+)?' | head -n 1 || true),"
+  done
+  {
+    printf 'fp=%s\nseen=%s\ntime=%s\n' "$_r_fp" "$(( ${_r_seen:-0} + 1 ))" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'step=%s\nrc=%s\nmsg=%s\n' "$1" "$2" "$(printf '%s' "$3" | report_redact)"
+    printf 'where=%s\nkit=%s (%s)\nos=%s\n' "$4" "$_r_kit" "${AGENT_STACK_REF:-main}" "$_r_os"
+    printf 'cpu=%s %s\npkg=%s\ncontainer=%s\n' "$(uname -m)" "$_r_libc" "$(pkg_type)" "$_r_ct"
+    printf 'run=%s\nflags=%s\nversions=%s\n' "${AGENT_STACK_RUN:-manual}" \
+      "$(printf '%s' "${REPORT_FLAGS:-}" | report_redact)" "${_r_v%,}"
+  } > "$_r_f.tmp" && mv "$_r_f.tmp" "$_r_f"
+  log "failure summary saved: $_r_f"
+}
+
+report_trap() { # EXIT trap of install.sh: a failed run saves a summary and sends it when it can
+  case "$1" in 0|130|143) return 0 ;; esac   # 130, 143: stopped by the owner
+  report_save "${STEP:-install}" "$1" "${FAIL_MSG:-command failed}" "install.sh ($STEP)" "${DIR:-}" || true
+  if [ -f "${DIR:-}/report.sh" ] && have bash; then bash "$DIR/report.sh" send || true; fi
+}
+
 # ---------- installer ----------
 main() {
   DIR="${AGENT_STACK_DIR:-$HOME/agent-stack}"
   URL="${AGENT_STACK_REPO_URL:-https://github.com/maliktuwaidan/agentic-project-setup.git}"
   REF="${AGENT_STACK_REF:-main}"
+  REPORT_FLAGS="$*" STEP=platform
+  report_choice "$@"
+  trap 'report_trap "$?"' EXIT   # the trap keeps the exit code: report_trap ends without exit
 
   check_platform
+  STEP=base-packages
   case " $* " in
     *" --install-prereqs "*) sys_install_base ;;
     *) for c in git bash; do have "$c" || die "$c missing: install it, or run with --install-prereqs"; done ;;
   esac
 
+  STEP=kit
   if [ -d "$DIR/.git" ]; then
     [ -z "$(git -C "$DIR" status --porcelain)" ] || die "$DIR has local changes: commit or stash them first"
     log "update $DIR ($REF)"
@@ -157,6 +235,7 @@ main() {
 
   # keep a terminal for prompts (gh device login) even when piped from curl
   # subshell: in POSIX sh a failed redirect on ":" would exit the script
+  trap - EXIT   # bootstrap.sh reports its own failures
   if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then exec bash "$DIR/bootstrap.sh" "$@" </dev/tty; fi
   exec bash "$DIR/bootstrap.sh" "$@"
 }

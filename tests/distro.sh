@@ -23,6 +23,7 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 
 export AGENT_STACK_REPO_URL=/src AGENT_STACK_REF="${AGENT_STACK_REF:-ci-test}"
+export AGENT_STACK_REPORT=0   # CI never files failure reports; the job log is the report
 cd "$HOME"
 # /src has another owner; safe.directory is read from global config only
 printf '[safe]\n\tdirectory = *\n' >> "$HOME/.gitconfig"
@@ -38,6 +39,13 @@ agent-stack-update --status | grep -qx 'auto-update: off' || { echo "[distro-tes
 mkdir -p "$HOME/.config/agent-stack" && echo --no-push-key > "$HOME/.config/agent-stack/update-args"
 agent-stack-update --run --force || { tail -n 40 "$HOME/.local/state/agent-stack/update.log"; exit 1; }
 grep -q ' ok ' "$HOME/.local/state/agent-stack/last-update"
+
+# failure report summary with this distro's tools (busybox sed, cksum, readlink); never sent from CI
+AGENT_STACK_REPORT=1 AGENT_STACK_LIB=1 sh -c '. "$HOME/agent-stack/install.sh"; report_save distro-test 1 "x $HOME/y" t "$HOME/agent-stack"' >/dev/null
+r="$(ls "$HOME"/.local/state/agent-stack/reports/*.report)"
+grep -qx 'msg=x ~/y' "$r" && grep -q '^kit=[0-9a-f]\{7,\} ' "$r" || { echo "[distro-test] failure report summary wrong"; cat "$r"; exit 1; }
+rm -f "$r"
+agent-stack-report status | grep -qx 'failure reports: off' || { echo "[distro-test] agent-stack-report status"; exit 1; }
 
 # graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
 v="$(sed -n 's/^GRAPHIFY_PY="\(.*\)"/\1/p' "$HOME/agent-stack/bootstrap.sh")"
