@@ -68,6 +68,13 @@ echo
 log "manual steps:"
 n=0; step() { n=$((n+1)); echo "  $n. $*"; }
 step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
+# repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
+if [ -f lefthook.yml ] && ! grep -q check-file-size lefthook.yml; then
+  step "lefthook.yml: under pre-commit commands add 'file-size: {run: sh scripts/check-file-size.sh {staged_files}}'."
+fi
+if [ -f .github/workflows/ci.yml ] && ! grep -q check-file-size .github/workflows/ci.yml; then
+  step "ci.yml: add a job that runs 'sh scripts/check-file-size.sh --ci origin/<base branch>' on pull requests (checkout with fetch-depth: 0)."
+fi
 step "Protect '$DEFAULT_BRANCH': require the ci jobs, block force push."
 step "Fill .github/CODEOWNERS and the contact in SECURITY.md."
 [ "${ON[web]}" = 1 ] && step "In $WEB_DIR: npm i -D @playwright/test@$PLAYWRIGHT_V @axe-core/playwright@$AXE_V ; check the dev command in playwright.config.ts"

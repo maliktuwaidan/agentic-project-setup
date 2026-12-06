@@ -36,6 +36,8 @@ PERM_DENY='[
   "Edit(**/.claude/settings.json)",
   "Edit(**/.claude/settings.local.json)",
   "Edit(**/.mcp.json)",
+  "Edit(**/.file-size-baseline)",
+  "Edit(~/.local/share/agent-stack/**)",
   "Bash(fnox)",
   "Bash(fnox *)",
   "Bash(*agent-secrets init*)",

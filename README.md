@@ -72,15 +72,15 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. CI runs the guard and merge tests. |
 | `.github/workflows/distro-install.yml` | 1 lint job (all scripts, guard, settings-merge and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
-| `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
-| `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
+| `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
+| `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
 | `secrets.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction |
 | `guard.sh` | Installed as `agent-guard`: PreToolUse hook that blocks git/gh shapes permission rules cannot see |
 | `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
-| `project-template/` | Docs and files the initializer copies |
+| `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |
 
 ## The stack
 

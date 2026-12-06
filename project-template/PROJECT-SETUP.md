@@ -14,12 +14,13 @@ agent-project-init               # write (asks first)
 |---|---|
 | Docs: `CLAUDE.md`, `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented) | Review flow |
-| `lefthook.yml` + `scripts/check-commit-msg.sh` | pre-commit gitleaks, Conventional Commits check |
-| `.github/workflows/ci.yml` | secrets, SAST, dependency advisories, workflow audit |
+| `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit gitleaks and file size (code under 5,000 tok), Conventional Commits check |
+| `.github/workflows/ci.yml` | secrets, file size, SAST, dependency advisories, workflow audit |
 | `.github/workflows/release.yml` + release-please config | versions and changelog |
 | `renovate.json` | dependency and action SHA updates, 3-day wait on new releases |
 | `.opengrep/rules/` | home for project SAST rules |
 | `.graphifyrc` | `query_budget=1200`: smaller graph answers |
+| `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed |
 | `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
 | `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
 | `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.sandbox.allowedDomains` (extra hosts for sandboxed commands), `.secrets.ci` (CI secret names for `agent-secrets ci-check`). |

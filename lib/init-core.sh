@@ -12,6 +12,11 @@ if [ -d "$TEMPLATE" ]; then
 else
   warn "template not found at $TEMPLATE (run bootstrap.sh first). Skipping docs."
 fi
+# file size limit: record files already over 5,000 tok once; after that the baseline only shrinks
+if [ -f scripts/check-file-size.sh ] && [ ! -e .file-size-baseline ] && git rev-parse --git-dir >/dev/null 2>&1; then
+  sh scripts/check-file-size.sh --init-baseline >/dev/null 2>&1 || true
+  [ -f .file-size-baseline ] && WROTE+=(".file-size-baseline ($(grep -vc '^#' .file-size-baseline) file(s) over 5,000 tok, split when changed)")
+fi
 
 # ---------- .gitignore ----------
 for l in graphify-out/ .worktrees .env '.env.*' '!.env.example' .claude/settings.local.json; do ignore_line "$l"; done
@@ -45,6 +50,8 @@ pre-commit:
   commands:
     secrets:
       run: gitleaks git --pre-commit --staged --redact --no-banner --log-level warn -v
+    file-size:
+      run: sh scripts/check-file-size.sh {staged_files}
 commit-msg:
   commands:
     conventional:
@@ -70,6 +77,20 @@ add_job "  secrets:
           tar -xzf /tmp/gl.tgz -C /tmp gitleaks
       - name: Scan history
         run: /tmp/gitleaks git --redact --no-banner -v
+"
+add_job "  size:
+    name: File size (code and scripts under 5,000 tok)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $ACT_CHECKOUT
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check (pull requests also check the baseline did not grow)
+        env:
+          BASE_REF: \${{ github.base_ref }}
+        run: |
+          if [ -n \"\$BASE_REF\" ]; then sh scripts/check-file-size.sh --ci \"origin/\$BASE_REF\"; else sh scripts/check-file-size.sh; fi
 "
 add_job "  sast:
     name: SAST (opengrep)

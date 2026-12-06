@@ -32,6 +32,7 @@ Backups: `~/.claude/backup-agent-stack-<timestamp>/`. Bootstrap keeps the newest
 | deny | `Bash(*--no-verify*)`, `Bash(*LEFTHOOK=0*)`, force push forms, `Read`/`Edit` of `.env*` (not `.env.example`), `Read(**/*.pem)`, `Read(**/*.key)` | ECC `block-no-verify`, `config-protection`, GateGuard destructive bash |
 | deny (secrets, steering files) | `Read` of `~/.ssh`, `~/.config/gh`, `~/.config/fnox`, the secrets folder, `~/.claude/.credentials.json`; `Edit` of those plus `~/.claude/settings.json`, `~/.local/bin`, git config, `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`; `fnox`, owner `agent-secrets` commands, `git config`, `git -c`, `gh auth token`, `--show-token` | new |
 | deny (graphify MCP) | `mcp__plugin_graphify_graphify` (all tools of the plugin's MCP server) | agents use the graphify CLI (core rule 2) |
+| deny (file size, kit copies) | `Edit` of `**/.file-size-baseline` and `~/.local/share/agent-stack/**` | the baseline only shrinks (`--shrink-baseline`); installed kit parts stay as installed |
 | allow | `git *`, `gh *`, `agent-secrets run/list/doctor/ci-check`, `agent-lessons status/stack-sync/check-push` | git and gh with no prompt |
 | ask | `rm -rf /...`, `rm -rf ~...`, `gh release`, `gh repo delete` | ECC destructive bash checks |
 | retired | asks for `git reset --hard`, `git clean -f`, push to `main`/`master` (removed on update) | git auto-allow; `main` is protected on GitHub |
@@ -100,6 +101,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 22 | git and gh with no prompts. Local git sandboxed; network git, gh outside (excludedCommands) with allow rules, `agent-guard` checks. Deny rules for `--no-verify`, `LEFTHOOK=0`, force push stay. | SSH deploy key and gh token stay unreadable inside the sandbox. Narrow exclusion: outside the sandbox a command can read any file. |
 | 23 | No `mask` / `tlsTerminate`. | Experimental, and nothing inside the sandbox needs a token. |
 | 24 | graphify through the CLI only; the plugin's MCP tools are denied. | Measured 2026-12-06 on Flask (2,251 nodes): MCP ignores `.graphifyrc` (budget 2000, depth 3: 1,817 vs 1,162 tok for one query), has no `def`/`callers`/`chain` (`callers` found 54 call sites, MCP neighbors none), and loads ~1,165 tok of schemas. The CLI works in the Bash sandbox. |
+| 25 | Code and script files stay under 5,000 tok (bytes / 3.6, about 18 KB): core rule 3, `scripts/check-file-size.sh` in lefthook (staged files) and CI (all files; pull requests also fail when `.file-size-baseline` gains or raises an entry). Files over the limit when the check arrives go in the baseline: they warn, must not grow, and are split when changed. The kit follows it: `bootstrap.sh` and `project-init.sh` are split into `lib/` parts. | Smaller files cost fewer tokens to read and edit, for the main session and every subagent. Docs, data, config, lockfiles, generated and vendored files do not count. |
 
 ## Hook map after install
 
