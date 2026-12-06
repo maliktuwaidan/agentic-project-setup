@@ -99,9 +99,29 @@ fi
 DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 
+# ---------- forge ----------
+# github: Actions CI, release-please, Renovate app, .github/CODEOWNERS. forgejo: .forgejo/CODEOWNERS and PR
+# template, no GitHub-only files (Forgejo reads .github/workflows only without .forgejo/workflows, runner labels
+# and action sources differ per instance). other: no forge files. Order: --forge, .agent-stack.json, .forgejo/
+# folder, origin host. The result is kept in .agent-stack.json.
+ORIGIN_HOST="$(git remote get-url origin 2>/dev/null | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##' || true)"
+FORGE_PREV="$(jq -r '.forge // empty' .agent-stack.json 2>/dev/null || true)"
+if [ -n "$FORGE_ARG" ]; then FORGE="$FORGE_ARG"; FORGE_WHY="--forge"
+elif [ -n "$FORGE_PREV" ]; then FORGE="$FORGE_PREV"; FORGE_WHY="kept in .agent-stack.json (change: --forge)"
+elif [ -d .forgejo ]; then FORGE=forgejo; FORGE_WHY=".forgejo/ folder"
+else
+  case "$ORIGIN_HOST" in
+    "") FORGE=github; FORGE_WHY="no origin remote (default; change: --forge)" ;;
+    github.com) FORGE=github; FORGE_WHY="origin on github.com" ;;
+    codeberg.org) FORGE=forgejo; FORGE_WHY="origin on codeberg.org" ;;
+    *) FORGE=other; FORGE_WHY="origin on $ORIGIN_HOST, not GitHub: no forge files (Forgejo: --forge forgejo)" ;;
+  esac
+fi
+
 # ---------- plan ----------
 echo
 echo "Repo: $ROOT  (default branch: $DEFAULT_BRANCH, release type: $RELEASE_TYPE)"
+echo "Forge: $FORGE ($FORGE_WHY)"
 printf '%-10s %-4s %s\n' COMPONENT ON REASON
 for c in "${ALL[@]}"; do
   tag=""; [[ " ${OPT_IN[*]} " == *" $c "* ]] && tag=" (opt-in)"

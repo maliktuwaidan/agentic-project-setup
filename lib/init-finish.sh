@@ -7,14 +7,14 @@
 # ('sandbox', 'secrets', and any key the owner added).
 OWNER_KEYS='{"sandbox":{"allowedDomains":[]},"secrets":{"ci":[]}}'
 if [ -f .agent-stack.json ]; then
-  OWNER_KEYS="$(jq -c --argjson d "$OWNER_KEYS" '$d * del(.version, .updated, .components, .forced, .disabled, .paths, .release_type, .files)' .agent-stack.json)"
+  OWNER_KEYS="$(jq -c --argjson d "$OWNER_KEYS" '$d * del(.version, .updated, .components, .forced, .disabled, .paths, .release_type, .files, .forge)' .agent-stack.json)"
 fi
 # generated files this run or earlier that still exist (an owner-deleted file stays listed, so it is not re-created)
 FILES_JSON="$( { for f in "${!PREV_FILE[@]}"; do echo "$f"; done; for f in "${GEN[@]}"; do [ ! -e "$f" ] || echo "$f"; done; } | sort -u | jq -R . | jq -sc .)"
 state="$(jq -n --argjson v "$INIT_VERSION" --arg d "$(date -u +%F)" \
   --arg web "${ON[web]}" --arg api "${ON[api]}" --arg mobile "${ON[mobile]}" --arg container "${ON[container]}" \
   --arg brands "${ON[brands]}" --arg fastlane "${ON[fastlane]}" --arg mobsf "${ON[mobsf]}" --arg context7 "${ON[context7]}" \
-  --arg web_dir "$WEB_DIR" --arg openapi "$OPENAPI" --arg dockerfile "$DOCKERFILE" --arg rt "$RELEASE_TYPE" \
+  --arg web_dir "$WEB_DIR" --arg openapi "$OPENAPI" --arg dockerfile "$DOCKERFILE" --arg rt "$RELEASE_TYPE" --arg forge "$FORGE" \
   --arg forced "$(for c in $(echo "$WITH" | tr ',' ' '); do [ "${ON[$c]:-0}" = 1 ] && printf '%s,' "$c"; done)" \
   --arg disabled "$WITHOUT" --argjson files "$FILES_JSON" \
   '{version:$v, updated:$d,
@@ -22,7 +22,7 @@ state="$(jq -n --argjson v "$INIT_VERSION" --arg d "$(date -u +%F)" \
                 brands:($brands=="1"),fastlane:($fastlane=="1"),mobsf:($mobsf=="1"),context7:($context7=="1")},
     forced:($forced | split(",") | map(select(length > 0)) | unique),
     disabled:($disabled | split(",") | map(select(length > 0)) | unique), files:$files,
-    paths:{web_dir:$web_dir,openapi:$openapi,dockerfile:$dockerfile}, release_type:$rt}' | jq --argjson o "$OWNER_KEYS" '. + $o')"
+    paths:{web_dir:$web_dir,openapi:$openapi,dockerfile:$dockerfile}, release_type:$rt, forge:$forge}' | jq --argjson o "$OWNER_KEYS" '. + $o')"
 if [ ! -f .agent-stack.json ] || [ "$(jq -S 'del(.updated)' .agent-stack.json)" != "$(jq -S 'del(.updated)' <<<"$state")" ]; then
   echo "$state" > .agent-stack.json; WROTE+=(".agent-stack.json")
 fi
@@ -112,19 +112,32 @@ log "wrote ${#WROTE[@]} item(s)"; for w in "${WROTE[@]}"; do echo "  + $w"; done
 echo
 log "manual steps:"
 n=0; step() { n=$((n+1)); echo "  $n. $*"; }
-step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
+if [ "$FORGE" = github ]; then
+  step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
+else
+  gh_only=""
+  for f in .github/workflows/ci.yml .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS; do
+    [ -n "${PREV_FILE[$f]:-}" ] && [ -e "$f" ] && gh_only="$gh_only $f"
+  done
+  [ -z "$gh_only" ] || step "GitHub-only files from an earlier run, unused on $FORGE: delete them unless you need them:$gh_only"
+  step "CI: add these checks to your own workflow$([ "$FORGE" = forgejo ] && echo ' in .forgejo/workflows/'): gitleaks, 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0), osv-scanner, opengrep. The kit writes no workflow here: runner labels and action sources differ per instance."
+fi
 [ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
 # repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
 if [ -f lefthook.yml ] && ! grep -q check-file-size lefthook.yml; then
   step "lefthook.yml: under pre-commit commands add 'file-size: {run: sh scripts/check-file-size.sh {staged_files}}'."
 fi
-if [ -f .github/workflows/ci.yml ] && ! grep -q check-file-size .github/workflows/ci.yml; then
+if [ "$FORGE" = github ] && [ -f .github/workflows/ci.yml ] && ! grep -q check-file-size .github/workflows/ci.yml; then
   step "ci.yml: add a job that runs 'sh scripts/check-file-size.sh --ci origin/<base branch>' on pull requests (checkout with fetch-depth: 0)."
 fi
-step "Protect '$DEFAULT_BRANCH': require the ci jobs, block force push."
-step "Fill .github/CODEOWNERS and the contact in SECURITY.md."
+step "Protect '$DEFAULT_BRANCH': require the CI checks, block force push."
+case "$FORGE" in
+  github) step "Fill .github/CODEOWNERS and the contact in SECURITY.md." ;;
+  forgejo) step "Fill .forgejo/CODEOWNERS (path regex, then @owner) and the contact in SECURITY.md." ;;
+  *) step "Fill the contact in SECURITY.md; add CODEOWNERS where your forge reads it." ;;
+esac
 [ "${ON[web]}" = 1 ] && step "In $WEB_DIR: npm i -D @playwright/test@$PLAYWRIGHT_V @axe-core/playwright@$AXE_V ; check the dev command in playwright.config.ts"
-[ "${ON[api]}" = 1 ] && step "Set repo variable STAGING_URL to turn on contract tests."
+[ "${ON[api]}" = 1 ] && [ "$FORGE" = github ] && step "Set repo variable STAGING_URL to turn on contract tests."
 [ "${ON[mobile]}" = 1 ] && step "Install Maestro on the dev machine and set APP_ID; see .maestro/smoke.yaml."
 [ "${ON[brands]}" = 1 ] && step "Run 'sh scripts/build-tokens.sh', commit tokens/build/, then set up diagram style from brands/<slug>/tokens/build/css/."
 step "Secrets (owner, in your terminal): 'agent-secrets set NAME', then 'agent-secrets allow NAME \"<exact command>\"'. CI secret names go in .agent-stack.json (.secrets.ci); check with 'agent-secrets ci-check'."
