@@ -27,8 +27,8 @@ Running `agent-project-init` again keeps your work: it never overwrites a file, 
 Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` folder or a `codeberg.org` origin means `forgejo`, a `github.com` origin or no origin means `github`, any other host means `other` (no forge files). Change it with `--forge github|forgejo|other`. A switch away from GitHub never deletes files; the plan lists GitHub-only files from an earlier run.
 | `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
 | `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
-| `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.sandbox.allowedDomains` (extra hosts for sandboxed commands), `.secrets.ci` (CI secret names for `agent-secrets ci-check`). |
-| `.claude/settings.json` | sandbox: component hosts + owner extras in `allowedDomains`; `denyWrite` for `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`. Merged, never overwritten. The agent cannot change it: run `agent-project-init` yourself after editing `.agent-stack.json`. |
+| `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.secrets.ci` (CI secret names for `agent-secrets ci-check`), and any key you add (an old `.sandbox` key too). |
+| `.claude/settings.json` | not written by the kit (no sandbox, decision 31). An old kit `sandbox` block does nothing; delete it if you want. |
 
 | Component | Turns on when | Adds |
 |---|---|---|

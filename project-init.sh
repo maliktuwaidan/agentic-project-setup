@@ -14,7 +14,7 @@
 #
 # Safe to run again: it never overwrites a file and never re-creates a file you deleted. It only adds
 # what is missing. Owner keys and paths in .agent-stack.json, --with and --without choices, owner
-# entries in .claude/settings.json and .mcp.json, and your own git hooks are kept.
+# entries in .mcp.json, your .claude/settings.json, and your own git hooks are kept.
 set -euo pipefail
 
 INIT_VERSION=2

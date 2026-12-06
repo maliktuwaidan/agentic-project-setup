@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# agent-project-init part: state file, project sandbox settings, hook install, report. Sourced by project-init.sh in order; not run on its own.
+# agent-project-init part: state file, hook install, report. Sourced by project-init.sh in order; not run on its own.
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in project-init.sh and the earlier parts
 
 # ---------- state file ----------
 # Every key agent-project-init does not manage is the owner's and is carried over as it is
-# ('sandbox', 'secrets', and any key the owner added).
-OWNER_KEYS='{"sandbox":{"allowedDomains":[]},"secrets":{"ci":[]}}'
+# ('secrets', an old 'sandbox' key, and any key the owner added).
+OWNER_KEYS='{"secrets":{"ci":[]}}'
 if [ -f .agent-stack.json ]; then
   OWNER_KEYS="$(jq -c --argjson d "$OWNER_KEYS" '$d * del(.version, .updated, .components, .forced, .disabled, .paths, .release_type, .files, .forge)' .agent-stack.json)"
 fi
@@ -27,63 +27,11 @@ if [ ! -f .agent-stack.json ] || [ "$(jq -S 'del(.updated)' .agent-stack.json)" 
   echo "$state" > .agent-stack.json; WROTE+=(".agent-stack.json")
 fi
 
-# ---------- project sandbox settings (.claude/settings.json) ----------
-json_fmt() { # json_fmt <file>: jq flags for the file's own indent (tab or 1 to 7 spaces, default 2)
-  local ind; ind="$(grep -m1 -oE '^[[:space:]]+"' "$1" 2>/dev/null | tr -d '"' || true)"
-  case "$ind" in
-    "") echo "--indent 2" ;;
-    *$'\t'*) echo "--tab" ;;
-    *) if [ "${#ind}" -le 7 ]; then echo "--indent ${#ind}"; else echo "--indent 2"; fi ;;
-  esac
-}
-json_add_key() { # json_add_key <file> <key> <json>: the file plus one top-level key, as text; every existing byte kept
-  local txt body head ind blk sep fmt
-  txt="$(cat "$1")"; body="${txt%"${txt##*[![:space:]]}"}"
-  [ "${body: -1}" = "}" ] || return 1
-  head="${body%\}}"; head="${head%"${head##*[![:space:]]}"}"
-  ind="$(grep -m1 -oE '^[[:space:]]+"' "$1" | tr -d '"' || true)"; [ -n "$ind" ] || ind="  "
-  fmt="$(json_fmt "$1")"
-  # shellcheck disable=SC2086  # $fmt is one or two jq flags
-  blk="$(jq $fmt . <<<"$3" | sed "2,\$s/^/$ind/")"
-  sep=","; [ "${head: -1}" = "{" ] && sep=""
-  printf '%s%s\n%s"%s": %s\n}\n' "$head" "$sep" "$ind" "$2" "$blk"
-}
-
-# Domains: component needs + owner extras in .agent-stack.json (.sandbox.allowedDomains).
-# denyWrite: sandboxed commands must not change git hooks/config or Claude/MCP settings
-# (git network commands and gh run outside the sandbox; these files would steer them).
-# On Linux a denyWrite path must exist, so settings.local.json is created empty.
-DOMAINS='[]'
-[ "${ON[web]}" = 1 ] && DOMAINS="$(jq -c '. + ["cdn.playwright.dev","playwright.download.prss.microsoft.com"]' <<<"$DOMAINS")"
-[ "${ON[mobile]}" = 1 ] && DOMAINS="$(jq -c '. + ["services.gradle.org","plugins.gradle.org","dl.google.com","maven.google.com","repo.maven.apache.org","repo1.maven.org","pub.dev","storage.googleapis.com"]' <<<"$DOMAINS")"
-[ "${ON[fastlane]}" = 1 ] && DOMAINS="$(jq -c '. + ["rubygems.org","index.rubygems.org"]' <<<"$DOMAINS")"
-DOMAINS="$(jq -c --argjson o "$OWNER_KEYS" '. + ($o.sandbox.allowedDomains // []) | unique' <<<"$DOMAINS")"
-SB_ADD="$(jq -cn --argjson d "$DOMAINS" '{sandbox:{
-  network:{allowedDomains:$d},
-  filesystem:{denyWrite:["./.git/hooks","./.git/config","./.claude/settings.json","./.claude/settings.local.json","./.mcp.json"]}}}')"
-mkdir -p .claude
-[ -e .claude/settings.local.json ] || { echo '{}' > .claude/settings.local.json 2>/dev/null && WROTE+=(".claude/settings.local.json (empty)"); }
-if [ -f .claude/settings.json ]; then
-  cur="$(jq -S . .claude/settings.json)"
-  new="$(jq --argjson a "$SB_ADD" '
-    def ounion($x; $y): reduce $y[] as $i ($x; if index([$i]) then . else . + [$i] end);
-    .sandbox.network.allowedDomains = ounion(.sandbox.network.allowedDomains // []; $a.sandbox.network.allowedDomains)
-    | .sandbox.filesystem.denyWrite = ounion(.sandbox.filesystem.denyWrite // []; $a.sandbox.filesystem.denyWrite)' .claude/settings.json)"
-  if [ "$cur" != "$(jq -S . <<<"$new")" ]; then
-    # no sandbox block yet: add it as text, the owner's lines stay byte for byte; else rewrite in the file's own indent
-    out=""
-    if jq -e 'has("sandbox") | not' .claude/settings.json >/dev/null; then
-      out="$(json_add_key .claude/settings.json sandbox "$(jq -c .sandbox <<<"$SB_ADD")")" || out=""
-      [ -n "$out" ] && [ "$(jq -S . <<<"$out" 2>/dev/null)" = "$(jq -S . <<<"$new")" ] || out=""
-    fi
-    # shellcheck disable=SC2046  # json_fmt prints jq flags
-    [ -n "$out" ] || out="$(jq $(json_fmt .claude/settings.json) . <<<"$new")"
-    if printf '%s\n' "$out" > .claude/settings.json 2>/dev/null; then WROTE+=(".claude/settings.json (sandbox merged)")
-    else OWNER_TODO+=(".claude/settings.json"); fi
-  fi
-else
-  put .claude/settings.json < <(jq -S . <<<"$SB_ADD")
-fi
+# ---------- no project sandbox block (decision 31) ----------
+# The kit no longer writes .claude/settings.json. An old kit sandbox block is left as it is: with no
+# "enabled": true it does nothing; the report says so once.
+OLD_SB=0
+[ -f .claude/settings.json ] && jq -e 'has("sandbox")' .claude/settings.json >/dev/null 2>&1 && OLD_SB=1
 
 # ---------- install hooks ----------
 if git rev-parse --git-dir >/dev/null 2>&1; then
@@ -108,7 +56,7 @@ echo
 log "wrote ${#WROTE[@]} item(s)"; for w in "${WROTE[@]}"; do echo "  + $w"; done
 [ ${#SKIPPED[@]} -gt 0 ] && { log "kept ${#SKIPPED[@]} existing file(s)"; for s in "${SKIPPED[@]}"; do echo "  = $s"; done; }
 [ ${#REMOVED[@]} -gt 0 ] && { log "not re-created (you deleted them): ${#REMOVED[@]}"; for s in "${REMOVED[@]}"; do echo "  - $s"; done; }
-[ ${#OWNER_TODO[@]} -gt 0 ] && warn "not writable here (sandbox protects them): ${OWNER_TODO[*]}. Owner: run 'agent-project-init' in your own terminal to update them."
+[ ${#OWNER_TODO[@]} -gt 0 ] && warn "not writable here: ${OWNER_TODO[*]}. Owner: run 'agent-project-init' in your own terminal to update them."
 echo
 log "manual steps:"
 n=0; step() { n=$((n+1)); echo "  $n. $*"; }
@@ -141,5 +89,5 @@ esac
 [ "${ON[mobile]}" = 1 ] && step "Install Maestro on the dev machine and set APP_ID; see .maestro/smoke.yaml."
 [ "${ON[brands]}" = 1 ] && step "Run 'sh scripts/build-tokens.sh', commit tokens/build/, then set up diagram style from brands/<slug>/tokens/build/css/."
 step "Secrets (owner, in your terminal): 'agent-secrets set NAME', then 'agent-secrets allow NAME \"<exact command>\"'. CI secret names go in .agent-stack.json (.secrets.ci); check with 'agent-secrets ci-check'."
-step "Sandbox domains: add extra hosts to .agent-stack.json (.sandbox.allowedDomains) and run agent-project-init again."
+[ "$OLD_SB" = 1 ] && step "The 'sandbox' block in .claude/settings.json is from an older kit and does nothing now (no sandbox): delete it if you want."
 exit 0
