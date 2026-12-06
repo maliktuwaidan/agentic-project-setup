@@ -50,7 +50,7 @@
 | 20 | ICM `viz.py` graph vs diagram-design | `viz.py` is a link browser, run only when asked. Pictures and architecture diagrams stay with diagram-design. ICM folder trees in contracts are listings, not diagrams. |
 | 21 | icm-architect vs writing-for-agents (both touch `AGENTS.md`) | icm-architect owns structure and contracts. writing-for-agents owns pointer wording. Complementary, no double work. |
 | 22 | distro packages vs pinned tarballs (gh, Node) | Distro package manager only for missing base tools. gh and Node come as pinned tarballs in `~/.local`, but only when missing: a gh or Node 20+ already on the server is kept. The kit's own Node moves to the pin with `--install-prereqs`. musl uses distro Node (no official musl tarball). |
-| 23 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`. `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
+| 23 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` vs plain `~/.ssh` keys | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`, SSH keys served by ssh-agent (decision 32). `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
 | 24 | Retired by decision 31 (was: sandbox `credentials` vs Read deny rules) | |
 | 25 | Retired by decision 31 (was: `agent-guard` vs deny rules) | |
 | 26 | graphify CLI vs graphify MCP (same plugin) | The CLI owns code search (core rule 2). The MCP tools are denied: same graph, bigger default answers, fewer lookups. The plugin still starts the server (Claude Code has no global switch for one plugin server). |

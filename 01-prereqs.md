@@ -17,7 +17,7 @@
 | RAM | 4 GB+ | Claude Code | `free -h` |
 | Normal user (not root) | | Config lives in `~/.claude`; root works but warns | `id -u` is not 0 |
 | git, curl, jq, bash, tar, gzip, ca-certificates | any recent | clone, downloads, settings merge, checksum checks | distro package, only if missing |
-| ssh, ssh-keygen | any | `agent-lessons push-key` makes the kit deploy key; `agent-secrets init` makes the secrets key | distro package (`openssh-client`, `openssh-clients`, `openssh`, Alpine `openssh-keygen`) |
+| ssh, ssh-keygen, ssh-agent | any | `agent-lessons push-key` makes the kit deploy key; `agent-secrets init` makes the secrets key; ssh-agent serves SSH keys from the store | distro package (`openssh-client`, `openssh-clients`, `openssh`, Alpine `openssh-keygen`, `openssh-client-common`) |
 | python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
 | GitHub CLI `gh` | `2.106.0` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh`; `--install-prereqs` replaces an older one there |
 | Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
@@ -29,7 +29,7 @@
 
 ## Manual install (any distro)
 
-1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen`). Alpine also: `libgcc libstdc++ nodejs npm`.
+1. Install with your package manager: `git curl jq bash tar gzip ca-certificates python3` and the OpenSSH client (with `ssh-keygen` and `ssh-agent`). Alpine also: `libgcc libstdc++ nodejs npm`.
 2. Then run the user-space part (no root):
 
 ```bash

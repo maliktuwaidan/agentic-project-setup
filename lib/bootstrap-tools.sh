@@ -81,6 +81,7 @@ check_prereqs() {
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
   have ssh-keygen || warn "ssh-keygen not installed: no kit deploy key (rerun with --install-prereqs)"
+  have ssh-agent || warn "ssh-agent not installed: SSH keys in the store cannot be used (rerun with --install-prereqs)"
   git config --global user.email >/dev/null || warn "git user.email not set: commits will fail"
 }
 
