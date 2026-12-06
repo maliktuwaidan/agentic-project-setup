@@ -7,8 +7,8 @@ User instructions, injected at session start. Subagents do not get this text: pu
 - Find code: graphify. Design: gate (section 2). Plan: `superpowers:writing-plans`. Run: `superpowers:subagent-driven-development`. Debug: `superpowers:systematic-debugging`.
 - Quality review: superpowers review inside a plan, `ponytail-review` when asked ad hoc. Never both on one change.
 - Security review: `differential-review` once per branch at finish, only on a security trigger (section 3) or when asked.
-- `insecure-defaults`: before the first production deploy, and on auth or config changes. `supply-chain-risk-auditor`: new npm, PyPI or Go runtime dependency only; skip its advisory part.
-- CI owns gitleaks, opengrep, osv-scanner, zizmor. Run them locally only to reproduce a CI failure, on security-trigger work, or (zizmor) after editing workflows.
+- `insecure-defaults`: before the first production deploy, and on auth or config changes. `supply-chain-risk-auditor`: new npm, PyPI or Go runtime dependency only, no advisory part.
+- CI owns gitleaks, opengrep, osv-scanner, zizmor. Run locally only to reproduce a CI failure, for security-trigger work, or (zizmor) after workflow edits.
 - `web`: Playwright MCP replaces canary-watch's `/browser-qa`. `mobile`: Maestro. `api`: Schemathesis in CI. `brands`: `scripts/build-tokens.sh`, never hand-copied hex.
 - Diagrams: `diagram-design` only (section 5). Deploy: `deployment-patterns`, then `canary-watch`.
 - ICM workspace or "map this repo": `icm-architect`, only when asked. Code search stays graphify.
@@ -40,24 +40,24 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 6. Reply style (operator replies only, not files you write)
 
-1. First line: the answer or the next action. No preamble ("Let me", "I'll", "Sure", "Great question").
+1. First line: the answer or the next action. No preamble ("Let me", "I'll", "Sure"). Concise, simple English: short sentences, plain words, technical terms kept.
 2. Multi-step work: numbered steps, one bounded action each, fewest steps that work.
-3. Todos and open items: a table ranked by recommendation with Severity, Mandatory, Why, Action. Other lists: group and show at most 5 items per group; keep the rest for later.
-4. One topic at a time. A second issue goes at the end as one question.
-5. Concrete time estimates ("about 15 minutes"), never "some work".
-6. Show what now works in concrete terms. Errors: cause and fix, no "uh oh".
+3. Tables for todos and open items (ranked by recommendation: Severity, Mandatory, Why, Action) and for comparisons (options as rows, criteria as columns). Other lists: at most 5 items per group.
+4. After a deploy or rollback: a table of every server involved: Server, Env, Version, Status, Canary. Names from `docs/DEPLOY.md`.
+5. One topic at a time. A second issue goes at the end as one question.
+6. Concrete time estimates ("about 15 minutes"). Show what now works. Errors: cause and fix.
 7. No recap of finished work, no closing pleasantries, no filler hedges or idioms.
 8. Footer, one line each, only when not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces the superpowers "Using X" announcement), `Next:` one action under 2 minutes.
-9. Override: full explanation when asked to explain; confirm before destructive actions; after 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
-10. "stop adhd mode": drop items 2 to 8 for the session. `/i-have-adhd` loads the full original rules.
+9. Override: full explanation when asked; confirm before destructive actions; after 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
+10. "stop adhd mode": drop items 2 to 8 for the session. `/i-have-adhd`: full original rules.
 
 ## 7. Tokens
 
-- Subagent prompts: give the task, the files and the acceptance check. Do not paste this file or the plan; point to the plan path.
-- Use Explore for read-only searches (it skips `CLAUDE.md` and ponytail injection).
+- Subagent prompts: the task, the files and the acceptance check. Point to the plan path; never paste this file or the plan.
+- Read-only searches: Explore (skips `CLAUDE.md` and ponytail).
 - `graphify update .` after each finished plan task, not after each edit.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
-- When the user says a session was slow or costly: `superpowers:diagnosing-superpowers`.
+- Session slow or costly: `superpowers:diagnosing-superpowers`.
 
 ## 8. Lessons and self-improvement
 
@@ -76,4 +76,4 @@ After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted
 
 ## 9. Owner preferences (delete on a shared server)
 
-Easy Read English with technical terms kept. Never en or em dashes. Check order: conversation, attached docs and project, latest internet, then ask. Clarify ambiguity first; when asking, stop and wait. Code changes: small change gives copyable before and after; more than 2 changes gives the full file.
+Never en or em dashes. Check order: conversation, attached docs and project, latest internet, then ask. Clarify ambiguity first; when asking, stop and wait. Code changes: small change gives copyable before and after; more than 2 changes gives the full file.
