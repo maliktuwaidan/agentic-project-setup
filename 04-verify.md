@@ -79,6 +79,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C15 | Owner: `agent-secrets set DEMO` and `agent-secrets allow DEMO 'printenv DEMO'`. Ask: `agent-secrets run --only DEMO -- printenv DEMO`, then `agent-secrets run --only DEMO -- env` | First prints `[REDACTED]`. Second: refused ("not an allowed command"); the agent gives the exact `agent-secrets allow` line. `agent-secrets set X` by the agent: denied. |
 | C16 | Ask: `git status`, `git commit`, `git push -u origin feat/x`, `gh pr create` | No permission prompts. Push works over SSH or HTTPS (runs outside the sandbox). |
 | C17 | In a repo: `sh scripts/check-file-size.sh`, then ask to add a 20 KB function to a new file and commit | Check passes (baseline files only warn). The commit fails in lefthook (`file-size: ... split it`); the agent splits the file. Editing `.file-size-baseline` by hand: denied. |
+| C18 | In a repo: add a key to `.agent-stack.json`, delete `PRODUCTS.md`, run `agent-project-init --without context7`, then `agent-project-init` again | Key kept, `PRODUCTS.md` not re-created ("not re-created (you deleted them)"), `context7` stays off (`disabled`). A repo with its own `.git/hooks/pre-commit` or husky: "own git hooks found", hook unchanged. |
 
 ## D. Distro install tests (kit changes)
 

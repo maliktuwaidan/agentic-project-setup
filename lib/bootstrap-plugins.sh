@@ -18,7 +18,8 @@ add_plugin() { # add_plugin <marketplace-source> <marketplace-name> <plugin>
     # a pin change needs a fresh marketplace; removing it also uninstalls its plugins (reinstalled below)
     have_ref="$(market_ref "$market")"
     if [ "$have_ref" != "?" ] && [ "$have_ref" != "$want" ]; then
-      log "marketplace $market: pin ${have_ref:-default branch} -> ${want:-default branch}, re-adding it"
+      log "marketplace $market: pin ${have_ref:-default branch} -> ${want:-default branch}, re-adding it (plugin data and options kept)"
+      repin_keep "$market"
       claude plugin marketplace remove "$market" >/dev/null
       markets=""
     fi
@@ -33,7 +34,29 @@ add_plugin() { # add_plugin <marketplace-source> <marketplace-name> <plugin>
   else
     log "installing ${plugin}@${market}"
     claude plugin install "${plugin}@${market}"
+    repin_restore "$market"
   fi
+}
+
+# A marketplace removal deletes its plugins' data (~/.claude/plugins/data/<id>) and options (settings.json
+# pluginConfigs). Before a re-pin: save the options, uninstall with --keep-data. After install: restore options.
+# Sensitive options live in the OS credential store and may need to be entered again.
+repin_keep() { # repin_keep <marketplace>
+  local m="$1" s="$CLAUDE_DIR/settings.json" p
+  mkdir -p "$BACKUP_DIR"
+  if [ -f "$s" ]; then
+    jq --arg m "@$m" '(.pluginConfigs // {}) | with_entries(select(.key | endswith($m)))' "$s" > "$BACKUP_DIR/pluginConfigs-$m.json"
+  fi
+  for p in $(claude plugin list 2>/dev/null | grep -oE "[A-Za-z0-9._-]+@$m" | sort -u); do
+    claude plugin uninstall --keep-data "$p" >/dev/null 2>&1 || warn "could not uninstall $p with --keep-data"
+  done
+}
+
+repin_restore() { # repin_restore <marketplace>: put saved options back where the settings have none
+  local m="$1" s="$CLAUDE_DIR/settings.json" saved="$BACKUP_DIR/pluginConfigs-$1.json"
+  [ -s "$saved" ] && [ -f "$s" ] || return 0
+  [ "$(jq 'length' "$saved")" -gt 0 ] || return 0
+  jq --slurpfile k "$saved" '.pluginConfigs = ($k[0] + (.pluginConfigs // {}))' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 }
 
 install_plugins() {

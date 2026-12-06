@@ -3,20 +3,25 @@
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in project-init.sh and the earlier parts
 
 # ---------- state file ----------
-# 'sandbox' and 'secrets' are owner-kept keys: carried over as they are.
+# Every key agent-project-init does not manage is the owner's and is carried over as it is
+# ('sandbox', 'secrets', and any key the owner added).
 OWNER_KEYS='{"sandbox":{"allowedDomains":[]},"secrets":{"ci":[]}}'
 if [ -f .agent-stack.json ]; then
-  OWNER_KEYS="$(jq -c --argjson d "$OWNER_KEYS" '$d * {sandbox: (.sandbox // {}), secrets: (.secrets // {})}' .agent-stack.json)"
+  OWNER_KEYS="$(jq -c --argjson d "$OWNER_KEYS" '$d * del(.version, .updated, .components, .forced, .disabled, .paths, .release_type, .files)' .agent-stack.json)"
 fi
+# generated files this run or earlier that still exist (an owner-deleted file stays listed, so it is not re-created)
+FILES_JSON="$( { for f in "${!PREV_FILE[@]}"; do echo "$f"; done; for f in "${GEN[@]}"; do [ ! -e "$f" ] || echo "$f"; done; } | sort -u | jq -R . | jq -sc .)"
 state="$(jq -n --argjson v "$INIT_VERSION" --arg d "$(date -u +%F)" \
   --arg web "${ON[web]}" --arg api "${ON[api]}" --arg mobile "${ON[mobile]}" --arg container "${ON[container]}" \
   --arg brands "${ON[brands]}" --arg fastlane "${ON[fastlane]}" --arg mobsf "${ON[mobsf]}" --arg context7 "${ON[context7]}" \
   --arg web_dir "$WEB_DIR" --arg openapi "$OPENAPI" --arg dockerfile "$DOCKERFILE" --arg rt "$RELEASE_TYPE" \
   --arg forced "$(for c in $(echo "$WITH" | tr ',' ' '); do [ "${ON[$c]:-0}" = 1 ] && printf '%s,' "$c"; done)" \
+  --arg disabled "$WITHOUT" --argjson files "$FILES_JSON" \
   '{version:$v, updated:$d,
     components:{web:($web=="1"),api:($api=="1"),mobile:($mobile=="1"),container:($container=="1"),
                 brands:($brands=="1"),fastlane:($fastlane=="1"),mobsf:($mobsf=="1"),context7:($context7=="1")},
     forced:($forced | split(",") | map(select(length > 0)) | unique),
+    disabled:($disabled | split(",") | map(select(length > 0)) | unique), files:$files,
     paths:{web_dir:$web_dir,openapi:$openapi,dockerfile:$dockerfile}, release_type:$rt}' | jq --argjson o "$OWNER_KEYS" '. + $o')"
 if [ ! -f .agent-stack.json ] || [ "$(jq -S 'del(.updated)' .agent-stack.json)" != "$(jq -S 'del(.updated)' <<<"$state")" ]; then
   echo "$state" > .agent-stack.json; WROTE+=(".agent-stack.json")
@@ -39,11 +44,11 @@ mkdir -p .claude
 [ -e .claude/settings.local.json ] || { echo '{}' > .claude/settings.local.json 2>/dev/null && WROTE+=(".claude/settings.local.json (empty)"); }
 if [ -f .claude/settings.json ]; then
   cur="$(jq -S . .claude/settings.json)"
-  new="$(jq -S --argjson a "$SB_ADD" '
+  new="$(jq --argjson a "$SB_ADD" '
     def ounion($x; $y): reduce $y[] as $i ($x; if index([$i]) then . else . + [$i] end);
     .sandbox.network.allowedDomains = ounion(.sandbox.network.allowedDomains // []; $a.sandbox.network.allowedDomains)
     | .sandbox.filesystem.denyWrite = ounion(.sandbox.filesystem.denyWrite // []; $a.sandbox.filesystem.denyWrite)' .claude/settings.json)"
-  if [ "$cur" != "$new" ]; then
+  if [ "$cur" != "$(jq -S . <<<"$new")" ]; then
     if printf '%s\n' "$new" > .claude/settings.json 2>/dev/null; then WROTE+=(".claude/settings.json (sandbox merged)")
     else OWNER_TODO+=(".claude/settings.json"); fi
   fi
@@ -53,8 +58,18 @@ fi
 
 # ---------- install hooks ----------
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  if have lefthook; then lefthook install >/dev/null && log "lefthook hooks installed"
-  else warn "lefthook not on PATH: run bootstrap.sh, then 'lefthook install'"; fi
+  hooks_dir="$(git rev-parse --git-path hooks)"; own=""
+  for h in pre-commit commit-msg; do
+    [ -f "$hooks_dir/$h" ] && ! grep -q lefthook "$hooks_dir/$h" && own="$own $h"
+  done
+  # another hook manager (husky and the like) sets core.hooksPath: leave it alone unless lefthook owns it
+  hp="$(git config --get core.hooksPath || true)"
+  if [ -n "$hp" ] && ! grep -qs lefthook "$hp/pre-commit"; then own="$own core.hooksPath=$hp"; hp=""; fi
+  if ! have lefthook; then warn "lefthook not on PATH: run bootstrap.sh, then 'lefthook install'"
+  elif [ -n "$own" ]; then
+    warn "own git hooks found (${own# }): lefthook not installed, so they keep running"
+    OWN_HOOKS=1
+  else lefthook install >/dev/null && log "lefthook hooks installed"; fi
 else
   warn "not a git repo: run 'git init' and 'lefthook install' later"
 fi
@@ -63,11 +78,13 @@ fi
 echo
 log "wrote ${#WROTE[@]} item(s)"; for w in "${WROTE[@]}"; do echo "  + $w"; done
 [ ${#SKIPPED[@]} -gt 0 ] && { log "kept ${#SKIPPED[@]} existing file(s)"; for s in "${SKIPPED[@]}"; do echo "  = $s"; done; }
+[ ${#REMOVED[@]} -gt 0 ] && { log "not re-created (you deleted them): ${#REMOVED[@]}"; for s in "${REMOVED[@]}"; do echo "  - $s"; done; }
 [ ${#OWNER_TODO[@]} -gt 0 ] && warn "not writable here (sandbox protects them): ${OWNER_TODO[*]}. Owner: run 'agent-project-init' in your own terminal to update them."
 echo
 log "manual steps:"
 n=0; step() { n=$((n+1)); echo "  $n. $*"; }
 step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
+[ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
 # repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
 if [ -f lefthook.yml ] && ! grep -q check-file-size lefthook.yml; then
   step "lefthook.yml: under pre-commit commands add 'file-size: {run: sh scripts/check-file-size.sh {staged_files}}'."

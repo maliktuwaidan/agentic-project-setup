@@ -21,6 +21,8 @@ agent-project-init               # write (asks first)
 | `.opengrep/rules/` | home for project SAST rules |
 | `.graphifyrc` | `query_budget=1200`: smaller graph answers |
 | `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed |
+
+Running `agent-project-init` again keeps your work: it never overwrites a file, never re-creates one you deleted, keeps your keys in `.agent-stack.json` and your entries in `.claude/settings.json` and `.mcp.json`, and leaves your own git hooks alone. Turn a detected component off with `--without <name>`; it stays off.
 | `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
 | `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
 | `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.sandbox.allowedDomains` (extra hosts for sandboxed commands), `.secrets.ci` (CI secret names for `agent-secrets ci-check`). |
