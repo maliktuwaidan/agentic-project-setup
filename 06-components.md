@@ -34,7 +34,7 @@
 | 4 | ToB `semgrep-rule-creator` | Not installed: it calls `semgrep --test`, which is not in this stack. Project rules go in `.opengrep/rules/` via `/retro`. |
 | 5 | ToB `gh-cli` | Not installed: its hooks catch WebFetch and curl calls, which would collide with RTK and graphify hooks. |
 | 6 | insecure-defaults vs gitleaks vs opengrep | gitleaks: secrets in code. opengrep: code patterns. insecure-defaults: config defaults (fail-open, debug, weak crypto), before the first production deploy and on auth or config changes only. |
-| 7 | canary-watch `/browser-qa` (missing) vs Playwright MCP | Playwright MCP does the browser step when `web` is on. |
+| 7 | canary-watch `/browser-qa` (missing) vs Playwright MCP | Playwright MCP does the browser step when `web` is on. The Playwright CLI is not added: same engine, more tokens here, and it breaks in the Bash sandbox. |
 | 8 | Trivy vs osv-scanner for images | osv-scanner scans images too, so Trivy is not added (one tool less, and no `trivy-action` tag risk). |
 | 9 | release-please vs manual versions | The agent never edits versions or `CHANGELOG.md`. |
 | 10 | Renovate vs agent upgrades | Renovate owns updates. The agent upgrades only when asked or to fix a CI finding. |
@@ -49,7 +49,7 @@
 | 19 | ICM `_meta/schema.md` and name collisions vs `GLOSSARY.md`, ADRs (domain-modeling) | In a kit repo the workspace links `GLOSSARY.md` and `docs/adr/`. One home per fact. |
 | 20 | ICM `viz.py` graph vs diagram-design | `viz.py` is a link browser, run only when asked. Pictures and architecture diagrams stay with diagram-design. ICM folder trees in contracts are listings, not diagrams. |
 | 21 | icm-architect vs writing-for-agents (both touch `AGENTS.md`) | icm-architect owns structure and contracts. writing-for-agents owns pointer wording. Complementary, no double work. |
-| 22 | distro packages vs pinned tarballs (gh, Node) | Distro package manager only for missing base tools. gh and Node come as pinned tarballs in `~/.local`, but only when missing: a gh or Node 20+ already on the server is kept. musl uses distro Node (no official musl tarball). |
+| 22 | distro packages vs pinned tarballs (gh, Node) | Distro package manager only for missing base tools. gh and Node come as pinned tarballs in `~/.local`, but only when missing: a gh or Node 20+ already on the server is kept. The kit's own Node moves to the pin with `--install-prereqs`. musl uses distro Node (no official musl tarball). |
 | 23 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`. `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
 | 24 | Sandbox `credentials` vs `permissions.deny` Read rules | Read deny rules already feed the sandbox `denyRead` list, so credential files are in one place (bootstrap `PERM_DENY`). `sandbox.credentials` is used only for env vars (`deny`). `mask` is not used: it needs the experimental `tlsTerminate`, and nothing inside the sandbox needs a token. |
 | 25 | `agent-guard` vs deny rules | Deny rules stay for the plain forms (and feed the sandbox). The hook adds what rules cannot see: leading `VAR=value`, and file arguments of commands that run outside the sandbox. |

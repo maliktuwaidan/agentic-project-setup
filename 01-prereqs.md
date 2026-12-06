@@ -4,11 +4,11 @@
 
 | Distro family | Package manager | Tested in CI |
 |---|---|---|
-| Debian, Ubuntu (and derivatives: `ID_LIKE`) | apt | Debian 12, Ubuntu 24.04 (x64, arm64) |
+| Debian, Ubuntu (and derivatives: `ID_LIKE`) | apt | Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04 |
 | Fedora, RHEL, Rocky, Alma, Amazon Linux 2023 | dnf (yum as fallback) | Fedora latest, Rocky 9, Amazon Linux 2023 |
 | openSUSE, SLES | zypper | Leap 15.6, Tumbleweed |
 | Arch, Manjaro, EndeavourOS | pacman (no `-Sy`: run `pacman -Syu` first if it fails) | Arch latest |
-| Alpine (musl), x86_64 only | apk | Alpine 3.19, latest |
+| Alpine (musl), x86_64 only | apk | Alpine 3.22, latest |
 | Other (Void, Gentoo, NixOS, ...) | none | install the base packages by hand, then run without `--install-prereqs` |
 
 | Need | Version | Why | How `--install-prereqs` gets it |
@@ -21,7 +21,7 @@
 | bubblewrap, socat | any | Claude Code Bash sandbox on Linux (bootstrap turns it on; Claude Code will not start without it) | distro package `bubblewrap socat`; on Ubuntu 23.10+ also the AppArmor profile below |
 | python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
 | GitHub CLI `gh` | `2.103.3` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh` |
-| Node.js | 20+ (installs `22.23.5`, pinned, sha256) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
+| Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
 | uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
 | Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |
 | Claude Code | 2.1.285+ | the agent; the sandbox settings need this version | claude.ai installer (Alpine: needs `bash`, `libgcc`, `libstdc++`, installed as base packages) |

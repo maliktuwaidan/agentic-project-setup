@@ -69,7 +69,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200` |
 | RTK | Trims command output. | PreToolUse hook |
 | MCP tools | Deferred until used (tool search on). Loaded only in repos where the component is on. | no `ENABLE_TOOL_SEARCH=false` |
-| Playwright MCP | No screenshot images in replies, errors-only console, no generated code, no page tools. | `--image-responses omit --console-level error --codegen none --no-webmcp` |
+| Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Errors-only console, no generated code, no page tools. | `.claude/rules/browser.md` (web repos, ~190 tok), `--image-responses allow --console-level error --codegen none --no-webmcp` |
 | Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
