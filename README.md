@@ -71,7 +71,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge, core rules, auto-update. CI runs all of them. |
-| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, guard, settings-merge and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |

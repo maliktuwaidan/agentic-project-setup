@@ -92,7 +92,7 @@ docker run --rm -e AGENT_STACK_REF=ci-test -v "$PWD:/src:ro" debian:12 sh /src/t
 docker run --rm -e AGENT_STACK_REF=ci-test -e TEST_USER=doas -v "$PWD:/src:ro" alpine:latest sh /src/tests/distro.sh
 ```
 
-Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, and the graphify hook command with plain `uvx`. `TEST_USER=sudo|doas` runs it as a normal user.
+Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, one unattended `agent-stack-update --run --force` (must log ` ok `), and the graphify hook command with plain `uvx`. `TEST_USER=sudo|doas` runs it as a normal user.
 
 ## E. Smoke tests (new session)
 
