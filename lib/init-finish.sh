@@ -28,6 +28,27 @@ if [ ! -f .agent-stack.json ] || [ "$(jq -S 'del(.updated)' .agent-stack.json)" 
 fi
 
 # ---------- project sandbox settings (.claude/settings.json) ----------
+json_fmt() { # json_fmt <file>: jq flags for the file's own indent (tab or 1 to 7 spaces, default 2)
+  local ind; ind="$(grep -m1 -oE '^[[:space:]]+"' "$1" 2>/dev/null | tr -d '"' || true)"
+  case "$ind" in
+    "") echo "--indent 2" ;;
+    *$'\t'*) echo "--tab" ;;
+    *) if [ "${#ind}" -le 7 ]; then echo "--indent ${#ind}"; else echo "--indent 2"; fi ;;
+  esac
+}
+json_add_key() { # json_add_key <file> <key> <json>: the file plus one top-level key, as text; every existing byte kept
+  local txt body head ind blk sep fmt
+  txt="$(cat "$1")"; body="${txt%"${txt##*[![:space:]]}"}"
+  [ "${body: -1}" = "}" ] || return 1
+  head="${body%\}}"; head="${head%"${head##*[![:space:]]}"}"
+  ind="$(grep -m1 -oE '^[[:space:]]+"' "$1" | tr -d '"' || true)"; [ -n "$ind" ] || ind="  "
+  fmt="$(json_fmt "$1")"
+  # shellcheck disable=SC2086  # $fmt is one or two jq flags
+  blk="$(jq $fmt . <<<"$3" | sed "2,\$s/^/$ind/")"
+  sep=","; [ "${head: -1}" = "{" ] && sep=""
+  printf '%s%s\n%s"%s": %s\n}\n' "$head" "$sep" "$ind" "$2" "$blk"
+}
+
 # Domains: component needs + owner extras in .agent-stack.json (.sandbox.allowedDomains).
 # denyWrite: sandboxed commands must not change git hooks/config or Claude/MCP settings
 # (git network commands and gh run outside the sandbox; these files would steer them).
@@ -49,7 +70,15 @@ if [ -f .claude/settings.json ]; then
     .sandbox.network.allowedDomains = ounion(.sandbox.network.allowedDomains // []; $a.sandbox.network.allowedDomains)
     | .sandbox.filesystem.denyWrite = ounion(.sandbox.filesystem.denyWrite // []; $a.sandbox.filesystem.denyWrite)' .claude/settings.json)"
   if [ "$cur" != "$(jq -S . <<<"$new")" ]; then
-    if printf '%s\n' "$new" > .claude/settings.json 2>/dev/null; then WROTE+=(".claude/settings.json (sandbox merged)")
+    # no sandbox block yet: add it as text, the owner's lines stay byte for byte; else rewrite in the file's own indent
+    out=""
+    if jq -e 'has("sandbox") | not' .claude/settings.json >/dev/null; then
+      out="$(json_add_key .claude/settings.json sandbox "$(jq -c .sandbox <<<"$SB_ADD")")" || out=""
+      [ -n "$out" ] && [ "$(jq -S . <<<"$out" 2>/dev/null)" = "$(jq -S . <<<"$new")" ] || out=""
+    fi
+    # shellcheck disable=SC2046  # json_fmt prints jq flags
+    [ -n "$out" ] || out="$(jq $(json_fmt .claude/settings.json) . <<<"$new")"
+    if printf '%s\n' "$out" > .claude/settings.json 2>/dev/null; then WROTE+=(".claude/settings.json (sandbox merged)")
     else OWNER_TODO+=(".claude/settings.json"); fi
   fi
 else
