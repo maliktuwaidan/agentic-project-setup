@@ -32,8 +32,14 @@ sh -s -- --install-prereqs --no-push-key </src/install.sh
 # second run: update path, nothing to install, no root needed
 "$HOME/agent-stack/install.sh" --no-push-key </dev/null
 
-# graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
+# unattended update path (what the auto-update timer runs): no terminal, saved args, result file
 export PATH="$HOME/.local/bin:$PATH"
+agent-stack-update --status | grep -qx 'auto-update: off' || { echo "[distro-test] auto-update should be off by default"; exit 1; }
+mkdir -p "$HOME/.config/agent-stack" && echo --no-push-key > "$HOME/.config/agent-stack/update-args"
+agent-stack-update --run --force || { tail -n 40 "$HOME/.local/state/agent-stack/update.log"; exit 1; }
+grep -q ' ok ' "$HOME/.local/state/agent-stack/last-update"
+
+# graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
 v="$(sed -n 's/^GRAPHIFY_PY="\(.*\)"/\1/p' "$HOME/agent-stack/bootstrap.sh")"
 uvx -q --from "graphifyy[sql,mcp]==$v" graphify --help >/dev/null
 echo "[distro-test] PASS $(. /etc/os-release && echo "$PRETTY_NAME") $(uname -m) user=$(id -un)"

@@ -1,0 +1,91 @@
+# Upgrade agent-stack
+
+Two parts: server owners (update a server and its repos) and kit maintainers (bump pins, release).
+
+## Part 1: server owners
+
+### Best way, step by step
+
+| Step | Do | Why |
+|---|---|---|
+| 1 | `cd ~/agent-stack && git fetch -q && git log --oneline HEAD..origin/main` | See what changes before it runs. |
+| 2 | Close your Claude sessions on this server. | Bootstrap changes plugins, hooks and settings. A running session keeps the old ones. |
+| 3 | `~/agent-stack/install.sh` | Fast-forwards the kit, runs bootstrap, then the checks. Safe to run again. |
+| 4 | Read the checks at the end. Each `WARN` line says what to do. | For example "rerun with --install-prereqs" or "add the deploy key". |
+| 5 | Only when a check asks: `~/agent-stack/install.sh --install-prereqs` | Needs root, `sudo` or `doas`. Moves Node and gh to the pins, adds missing base packages (bubblewrap, socat). |
+| 6 | Start a NEW Claude session. | New hooks, skills and rules load only at session start. |
+| 7 | In each repo, on a new branch: `agent-project-init --dry-run`, then `agent-project-init`. Commit, open a PR. | Adds new kit files to the repo. Older repos print lines to add to `lefthook.yml` and `ci.yml` by hand. |
+| 8 | Several servers: update one first, use it for a day, then the rest. | A canary: a problem hits one server, not all. |
+
+Claude Code updates itself. When a check says "Claude Code 2.1.285+ needed", run `claude update`.
+
+### What an update keeps
+
+| Your item | What the update does |
+|---|---|
+| Your lines in `~/.claude/CLAUDE.md` | Kept. The kit owns only its block (from `<!-- agent-stack core` to `<!-- agent-stack: end -->`). |
+| Your `env` values, allow and ask rules in `~/.claude/settings.json` | Kept. Merges only add. Security settings (sandbox, deny rules, guard hook) are set again every run. |
+| Ponytail level, ADHD mode | Kept. ADHD mode changes only when you pass `ADHD_MODE=full` or `compact`. |
+| Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
+| Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |
+| Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
+
+Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
+
+### Automatic update (opt-in)
+
+Turn on: `~/agent-stack/install.sh --auto-update` (or `agent-stack-update --enable`).
+Turn off: `~/agent-stack/install.sh --no-auto-update` (or `agent-stack-update --disable`).
+Status: `agent-stack-update --status`. The checks (`bootstrap.sh --verify`) show it too.
+
+How it works:
+
+| Item | Detail |
+|---|---|
+| When | Daily between 03:00 and 05:00 server time (systemd user timer). No systemd user session: cron at 03:MM, the minute set by the host name. |
+| Steps | Lock, skip while a Claude session runs, fetch the kit, stop when nothing is new, else run `install.sh` with no terminal. |
+| Never | Uses `sudo`. Node, gh and base package bumps stay manual: the checks say when (step 5 above). |
+| Never | Runs local commits: when your `main` in `~/agent-stack` has commits not on GitHub, it stops and logs it. |
+| Never | Touches your repos. Run `agent-project-init` in a repo yourself (step 7 above). |
+| Deploy key | Remembers `--no-push-key` when you turn it on with that flag. |
+| Log | `~/.local/state/agent-stack/update.log` (last 1,000 to 2,000 lines). Last result: `~/.local/state/agent-stack/last-update`. |
+| Alerts | The checks warn when the last run failed, or when no run worked for 8 days (a session always open). Then run `agent-stack-update --run --force` when no session runs. |
+| Logged out | A systemd user timer runs only while you are logged in, unless lingering is on. `--enable` tries `loginctl enable-linger`; if that fails, ask root to run it once for you. |
+
+Trade-off: whatever is merged to `main` reaches your servers the next night. `main` needs a PR and green CI, so the risk is low, but keep auto-update off on a server where you want to read every change first, and use the canary step 8 there.
+
+### Roll back
+
+1. Turn off auto-update: `agent-stack-update --disable`.
+2. Find the last good commit: `git -C ~/agent-stack log --oneline -10`.
+3. Run that version: `cd ~/agent-stack && git switch -q --detach <sha> && bash bootstrap.sh`.
+4. To go back to normal later: `~/agent-stack/install.sh` (it switches back to `main`).
+5. A single settings file: copy it back from the newest `~/.claude/backup-agent-stack-*` folder.
+
+A repo: revert the commit that `agent-project-init` made.
+
+## Part 2: kit maintainers
+
+### Bump pins
+
+1. Check upstream. Tags: `git ls-remote --tags --refs https://github.com/<owner>/<repo>`. Node: `https://nodejs.org/dist/index.json`. npm: `npm view <pkg> version time`. PyPI: `https://pypi.org/pypi/<pkg>/json`. Gems: `https://rubygems.org/api/v1/versions/<gem>/latest.json`. Untagged repos (diagram-design, Trail of Bits, icm-architect): compare `git ls-remote <url> HEAD` with the pinned SHA.
+2. Take a version only when it is at least 3 days old (same rule as Renovate `minimumReleaseAge`). A newer one waits: write the date it can go in, in the pin comment.
+3. Check the release really has the files: binaries for every CPU and libc, a checksum file (fnox has none: hash the assets, check with `gh attestation verify`), Python wheels for every distro in CI.
+4. Read the changes of plugins and skills (hooks run on every session). Look for new hooks, network calls or changed flag files.
+5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
+6. Test: `bash -n` and `shellcheck -S warning` on scripts, `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
+7. Open a PR. Wait for all `distro-install` jobs. Squash-merge. Check the mirror-sync run says "mirror sync requested".
+8. Servers with auto-update take it the next night. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
+
+Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their files): Renovate updates those.
+
+### Pin rules
+
+| Kind | How it is pinned | Who updates it |
+|---|---|---|
+| Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
+| Plugins with tags (superpowers, ponytail, graphify, i-have-adhd) | Tag | You; bootstrap re-pins the marketplace on servers |
+| Plugins and skills without tags (diagram-design, Trail of Bits, icm-architect) | Full 40-char commit SHA | You, by hand |
+| Copied skills (mattpocock, ECC) | Tag | You |
+| Repo tools (`project-init.sh`) | Version | You for new repos; Renovate inside repos |
+| GitHub Actions | Commit SHA | Renovate |
