@@ -13,6 +13,3 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-06 | gotcha | `agent-project-init`, repos on Forgejo
   What: In repos with Forgejo CI and GitHub Actions off, init added GitHub-only files: `.github/workflows/release.yml`, `renovate.json`, `release-please-*`, `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md`.
   Rule: Detect the forge (remote host, `.forgejo/` folder) and skip or adapt GitHub-only components; record the choice in `.agent-stack.json`.
-- 2026-12-06 | gotcha | `agent-project-init`, `.claude/settings.json` merge
-  What: The sandbox merge also rewrote the layout of the repo's existing hook entries (about 35 changed lines for a small addition).
-  Rule: The merge must leave existing entries byte for byte and only add; test with a hand-formatted settings file.
