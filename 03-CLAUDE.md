@@ -1,4 +1,4 @@
-<!-- agent-stack: global rules v3 core (2026-12-06). Loaded by the main session AND every subagent: keep it short. -->
+<!-- agent-stack core v3 (2026-12-06): every agent loads this; keep it short. -->
 # Core rules (all agents)
 
 User instructions: they win over plugin skills, a project `CLAUDE.md` wins over this file, the user's message wins over both.
@@ -14,3 +14,4 @@ Main-session rules (gate, reply style, diagrams, owners) arrive at start from `~
 7. **As a subagent:** return only results, `file:line` refs and blockers. No recap. Hit a gotcha (fix failed twice, tool surprise)? Add one line: `Lesson candidate: <what> -> <rule>`.
 
 @RTK.md
+<!-- agent-stack: end -->

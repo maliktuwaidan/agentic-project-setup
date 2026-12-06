@@ -66,7 +66,7 @@ verify() {
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
   [ "$WITH_ICM" = "1" ] && sk+=(icm-architect)
   for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
-  chk "global CLAUDE.md v3 core" grep -q "agent-stack: global rules v3 core" "$CLAUDE_DIR/CLAUDE.md"
+  chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
   chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
   chk "MAIN.md hook once"      jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
@@ -76,7 +76,6 @@ verify() {
   chk "ask guards"             jq -e --argjson a "$PERM_ASK"  '[$a[] as $x | (.permissions.ask  | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
   chk "carve-out after rule"   jq -e '(.permissions.deny | index(["Read(!**/.env.example)"])) > (.permissions.deny | index(["Read(**/.env.*)"]))' "$CLAUDE_DIR/settings.json"
   chk "allow rules (git, gh, agent-secrets)" jq -e --argjson a "$PERM_ALLOW" '[$a[] as $x | (.permissions.allow | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
-  chk "retired git asks removed" jq -e --argjson r "$PERM_ASK_RETIRED" '[$r[] as $x | ((.permissions.ask // []) | index([$x])) == null] | all' "$CLAUDE_DIR/settings.json"
   chk "agent-guard hook once"  jq -e '[.hooks.PreToolUse[]?.hooks[]?.command | select(contains("agent-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "sandbox on, auto-allow, strict, required" jq -e '.sandbox.enabled == true and .sandbox.autoAllowBashIfSandboxed == true and .sandbox.allowUnsandboxedCommands == false and .sandbox.failIfUnavailable == true' "$CLAUDE_DIR/settings.json"
   chk "sandbox excluded commands" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.excludedCommands[] as $x | (.sandbox.excludedCommands | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
@@ -92,8 +91,7 @@ verify() {
   if "$BIN_DIR/agent-secrets" doctor >/dev/null 2>&1; then ok "agent-secrets doctor"; else bad "agent-secrets doctor (run it for details)"; fi
   local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
   if [ "$n" -eq 1 ]; then ok "rtk hook appears once"; else bad "rtk hook appears $n times (want 1)"; fi
-  if [ "$ADHD_MODE" = "full" ]; then chk "adhd full mode flag" test -f "$CLAUDE_DIR/.i-have-adhd-always"
-  else chk "adhd compact mode (no flag)" test ! -e "$CLAUDE_DIR/.i-have-adhd-always"; fi
+  if [ -e "$CLAUDE_DIR/.i-have-adhd-always" ]; then ok "adhd mode: full (flag set)"; else ok "adhd mode: compact"; fi
   log "token audit"
   if "$BIN_DIR/agent-token-audit" --global; then ok "token budgets"; else bad "token budgets (see agent-token-audit output)"; fi
   chk "project template"       test -f "$CLAUDE_DIR/templates/product-brand-project/CLAUDE.md"

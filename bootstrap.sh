@@ -18,7 +18,7 @@
 #
 # Options (env):
 #   WITH_RETRO=0       skip /retro + writing-for-agents
-#   ADHD_MODE=full     inject the full i-have-adhd skill every session (~1900 tok);
+#   ADHD_MODE=full     inject the full i-have-adhd skill every session (~1900 tok); kept on later updates;
 #                      default 'compact' keeps its rules inside MAIN.md (~250 tok)
 #   WITH_TOB=0         skip Trail of Bits security plugins
 #   WITH_ICM=0         skip the icm-architect skill (ICM workspaces)
@@ -71,7 +71,7 @@ FNOX_MUSL_SHA_aarch64="a0f772d47161c885ca19ba143b3273ccea2dc9390668fc85a4fd9d708
 CLAUDE_MIN="2.1.285"      # sandbox: user allowUnsandboxedCommands=false holds against a project's true
 
 WITH_RETRO="${WITH_RETRO:-1}"
-ADHD_MODE="${ADHD_MODE:-compact}"
+ADHD_MODE="${ADHD_MODE:-}"   # empty: keep the mode the server has
 WITH_TOB="${WITH_TOB:-1}"
 WITH_ICM="${WITH_ICM:-1}"
 

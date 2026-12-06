@@ -40,6 +40,7 @@ jobs:
         run: |
           bash tests/guard-test.sh "$PWD/guard.sh"
           bash tests/settings-merge-test.sh "$PWD"
+          bash tests/core-rules-test.sh "$PWD"
       - name: agent-secrets test (fnox from the bootstrap pin, sha256 checked)
         run: |
           v="$(sed -n 's/^FNOX_V="\([^"]*\)".*/\1/p' bootstrap.sh)"
