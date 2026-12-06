@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# agent-stack bootstrap part: Claude Code plugins and copied skills. Sourced by bootstrap.sh; not run on its own.
+# shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
+
+# ---------- Claude Code plugins ----------
+market_ref() { # market_ref <marketplace>: the ref it was added with ("" = default branch, "?" = unknown)
+  local f="$CLAUDE_DIR/plugins/known_marketplaces.json"
+  [ -f "$f" ] || { echo "?"; return 0; }
+  jq -r --arg m "$1" 'if has($m) then (.[$m].source.ref // "") else "?" end' "$f" 2>/dev/null || echo "?"
+}
+
+add_plugin() { # add_plugin <marketplace-source> <marketplace-name> <plugin>
+  local src="$1" market="$2" plugin="$3" want="" have_ref
+  local markets plugins
+  case "$src" in *#*) want="${src#*#}" ;; esac
+  markets="$(claude plugin marketplace list 2>/dev/null || true)"
+  if grep -qw -- "$market" <<<"$markets"; then
+    # a pin change needs a fresh marketplace; removing it also uninstalls its plugins (reinstalled below)
+    have_ref="$(market_ref "$market")"
+    if [ "$have_ref" != "?" ] && [ "$have_ref" != "$want" ]; then
+      log "marketplace $market: pin ${have_ref:-default branch} -> ${want:-default branch}, re-adding it"
+      claude plugin marketplace remove "$market" >/dev/null
+      markets=""
+    fi
+  fi
+  if ! grep -qw -- "$market" <<<"$markets"; then
+    log "adding marketplace $src"
+    claude plugin marketplace add "$src"
+  fi
+  plugins="$(claude plugin list 2>/dev/null || true)"
+  if grep -q -- "${plugin}@${market}" <<<"$plugins"; then
+    log "plugin ${plugin}@${market} already installed"
+  else
+    log "installing ${plugin}@${market}"
+    claude plugin install "${plugin}@${market}"
+  fi
+}
+
+install_plugins() {
+  local list; list="$(claude plugin list 2>/dev/null || true)"
+  grep -q "ecc@" <<<"$list" && die "ECC plugin is installed. Remove it first: claude plugin uninstall ecc@ecc"
+  grep -q "mattpocock-skills@" <<<"$list" && die "mattpocock-skills plugin is installed. Remove it first: it duplicates superpowers skills."
+  grep -q "superpowers@claude-plugins-official" <<<"$list" && die "superpowers@claude-plugins-official is installed. Remove it first: it would load twice."
+  grep -qE "(static-analysis|gh-cli|semgrep-rule-creator)@trailofbits" <<<"$list" && \
+    die "Trail of Bits static-analysis / gh-cli / semgrep-rule-creator overlap with this stack (see 06-components.md). Uninstall them."
+  add_plugin "obra/superpowers#${SUPERPOWERS_REF}"          superpowers-dev superpowers
+  add_plugin "DietrichGebert/ponytail#${PONYTAIL_REF}"       ponytail        ponytail
+  add_plugin "Graphify-Labs/graphify#${GRAPHIFY_REF}"        graphify        graphify
+  add_plugin "ayghri/i-have-adhd#${ADHD_REF}"                i-have-adhd     i-have-adhd
+  add_plugin "cathrynlavery/diagram-design${DIAGRAM_REF:+#$DIAGRAM_REF}" diagram-design diagram-design
+  if [ "$WITH_TOB" = "1" ]; then
+    for p in differential-review insecure-defaults supply-chain-risk-auditor; do
+      add_plugin "trailofbits/skills${TOB_REF:+#$TOB_REF}" trailofbits "$p"
+    done
+  fi
+}
+
+# ---------- hand-picked skills (copied, not plugins) ----------
+fetch_src() { # fetch_src <owner/repo> <ref> <dir>
+  rm -rf "${SRC_DIR:?}/${3:?}"
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/$1" "$SRC_DIR/$3"
+}
+
+fetch_src_sha() { # fetch_src_sha <owner/repo> <commit-sha> <dir>: for repos with no tags
+  rm -rf "${SRC_DIR:?}/${3:?}"
+  git init -q "$SRC_DIR/$3"
+  git -C "$SRC_DIR/$3" fetch -q --depth 1 "https://github.com/$1" "$2"
+  git -c advice.detachedHead=false -C "$SRC_DIR/$3" checkout -q FETCH_HEAD
+  [ "$(git -C "$SRC_DIR/$3" rev-parse HEAD)" = "$2" ] || die "$1: fetched commit is not $2"
+}
+
+copy_skill() { # copy_skill <src-skill-dir> <origin-label>
+  local src="$1" name dest
+  name="$(basename "$src")"
+  dest="$CLAUDE_DIR/skills/$name"
+  [ -f "$src/SKILL.md" ] || die "skill not found: $src"
+  if [ -d "$dest" ] && [ ! -f "$dest/.agent-stack" ]; then
+    mkdir -p "$BACKUP_DIR/skills"
+    mv "$dest" "$BACKUP_DIR/skills/"
+    warn "moved user-owned skill $name to $BACKUP_DIR/skills/"
+  fi
+  rm -rf "$dest"
+  mkdir -p "$CLAUDE_DIR/skills"
+  cp -a "$src" "$dest"
+  printf '%s\n' "$2" > "$dest/.agent-stack"
+  log "skill $name <- $2"
+}
+
+install_skills() {
+  mkdir -p "$SRC_DIR"
+  fetch_src mattpocock/skills "$MATTPOCOCK_REF" mattpocock
+  local mp="$SRC_DIR/mattpocock/skills"
+  copy_skill "$mp/productivity/grilling"         "mattpocock/skills@$MATTPOCOCK_REF"
+  copy_skill "$mp/engineering/domain-modeling"   "mattpocock/skills@$MATTPOCOCK_REF"
+  copy_skill "$mp/engineering/grill-with-docs"   "mattpocock/skills@$MATTPOCOCK_REF"
+  if [ "$WITH_RETRO" = "1" ]; then
+    copy_skill "$mp/engineering/retro"               "mattpocock/skills@$MATTPOCOCK_REF"
+    copy_skill "$mp/productivity/writing-for-agents" "mattpocock/skills@$MATTPOCOCK_REF"
+  fi
+  copy_skill "$HERE/skills/lesson"                 "agent-stack"
+  fetch_src affaan-m/ECC "$ECC_REF" ecc
+  copy_skill "$SRC_DIR/ecc/skills/deployment-patterns" "affaan-m/ECC@$ECC_REF"
+  copy_skill "$SRC_DIR/ecc/skills/canary-watch"        "affaan-m/ECC@$ECC_REF"
+  if [ "$WITH_ICM" = "1" ]; then
+    fetch_src_sha RinDig/icm-architect "$ICM_REF" icm-architect
+    copy_skill "$SRC_DIR/icm-architect" "RinDig/icm-architect@${ICM_REF:0:12}"
+    rm -rf "$CLAUDE_DIR/skills/icm-architect/.git"
+  fi
+}

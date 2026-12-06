@@ -14,7 +14,8 @@ Only judgment rules go here. A rule a tool can check becomes a lint rule, pre-co
 ## General
 
 5. Matches the patterns of the code around it.
-6. <add rules here only after /retro proposes them and you approve>
+6. Code and script files stay under 5,000 tok (checked by `scripts/check-file-size.sh`). A change to a file in `.file-size-baseline` splits it in the same PR.
+7. <add rules here only after /retro proposes them and you approve>
 
 ## Log
 

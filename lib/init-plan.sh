@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# agent-project-init part: detection, overrides, release type, plan, writers. Sourced by project-init.sh in order; not run on its own.
+# shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in project-init.sh and the earlier parts
+
+# ---------- detection ----------
+declare -A ON WHY
+for c in "${ALL[@]}"; do ON[$c]=0; WHY[$c]=""; done
+WEB_DIR=""; OPENAPI=""; DOCKERFILE=""; BACKEND=""; BRANDS=()
+
+pkg_files() { find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' 2>/dev/null | sort; }
+pkg_has() { # pkg_has <file> <dep>...
+  local f="$1"; shift
+  local d; for d in "$@"; do
+    jq -e --arg d "$d" '((.dependencies // {}) + (.devDependencies // {})) | has($d)' "$f" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+WEB_DEPS=(react next vue nuxt svelte @sveltejs/kit astro @angular/core vite solid-js @remix-run/react preact lit)
+MOBILE_DEPS=(react-native expo)
+BACKEND_DEPS=(express fastify @nestjs/core hono koa @hapi/hapi)
+
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  if [ -z "$WEB_DIR" ] && pkg_has "$f" "${WEB_DEPS[@]}" && ! pkg_has "$f" "${MOBILE_DEPS[@]}"; then
+    WEB_DIR="$(dirname "$f")"; ON[web]=1; WHY[web]="web framework in $f"
+  fi
+  if pkg_has "$f" "${MOBILE_DEPS[@]}"; then ON[mobile]=1; WHY[mobile]="react-native/expo in $f"; fi
+  if pkg_has "$f" "${BACKEND_DEPS[@]}"; then BACKEND="node server in $f"; fi
+done < <(pkg_files)
+
+if [ "${ON[web]}" = 0 ]; then
+  for p in index.html public/index.html src/index.html; do
+    [ -f "$p" ] && { ON[web]=1; WEB_DIR="."; WHY[web]="$p"; break; }
+  done
+fi
+[ -f pubspec.yaml ] && { ON[mobile]=1; WHY[mobile]="pubspec.yaml (Flutter)"; }
+compgen -G "android/build.gradle*" >/dev/null && { ON[mobile]=1; WHY[mobile]="android/ project"; }
+compgen -G "android/app/build.gradle*" >/dev/null && { ON[mobile]=1; WHY[mobile]="android/ project"; }
+compgen -G "ios/*.xcodeproj" >/dev/null && { ON[mobile]=1; WHY[mobile]="ios/ project"; }
+[ -f ios/Podfile ] && { ON[mobile]=1; WHY[mobile]="ios/Podfile"; }
+
+OPENAPI="$(find . -maxdepth 4 -not -path '*/node_modules/*' -not -path './.git/*' \
+  \( -iname 'openapi*.yaml' -o -iname 'openapi*.yml' -o -iname 'openapi*.json' \
+     -o -iname 'swagger*.yaml' -o -iname 'swagger*.yml' -o -iname 'swagger*.json' \) 2>/dev/null | sort | head -1)"
+OPENAPI="${OPENAPI#./}"
+[ -n "$OPENAPI" ] && { ON[api]=1; WHY[api]="$OPENAPI"; }
+[ -f go.mod ] && BACKEND="${BACKEND:-go.mod}"
+grep -qiE 'fastapi|django|flask' pyproject.toml requirements*.txt 2>/dev/null && BACKEND="${BACKEND:-python web framework}"
+[ -f pom.xml ] && BACKEND="${BACKEND:-pom.xml}"
+
+DOCKERFILE="$(find . -maxdepth 3 -not -path '*/node_modules/*' -not -path './.git/*' \
+  \( -name Dockerfile -o -name 'Dockerfile.*' -o -name Containerfile \) 2>/dev/null | sort | head -1)"
+DOCKERFILE="${DOCKERFILE#./}"
+[ -n "$DOCKERFILE" ] && { ON[container]=1; WHY[container]="$DOCKERFILE"; }
+
+for d in brands/*/; do
+  [ -d "$d" ] || continue
+  b="$(basename "$d")"; [ "$b" = "_template" ] && continue
+  BRANDS+=("$b")
+done
+[ ${#BRANDS[@]} -gt 0 ] && { ON[brands]=1; WHY[brands]="brands: ${BRANDS[*]}"; }
+
+# ---------- overrides ----------
+in_list() { local x="$1" l="$2"; [[ ",$l," == *",$x,"* ]]; }
+# Components forced earlier with --with stay on, unless --without turns them off now.
+if [ -f .agent-stack.json ]; then
+  PREV_FORCED="$(jq -r '(.forced // []) | join(",")' .agent-stack.json 2>/dev/null || true)"
+  for c in $(echo "$PREV_FORCED" | tr ',' ' '); do
+    in_list "$c" "$WITHOUT" || in_list "$c" "$WITH" || WITH="${WITH:+$WITH,}$c"
+  done
+fi
+for c in "${ALL[@]}"; do
+  if in_list "$c" "$WITH"; then ON[$c]=1; WHY[$c]="${WHY[$c]:-forced by --with (kept in .agent-stack.json)}"; fi
+  if in_list "$c" "$WITHOUT"; then ON[$c]=0; WHY[$c]="off by --without"; fi
+done
+for c in $(echo "$WITH,$WITHOUT" | tr ',' ' '); do
+  [[ " ${ALL[*]} " == *" $c "* ]] || { echo "unknown component: $c" >&2; exit 2; }
+done
+if [ "${ON[fastlane]}" = 1 ] && [ "${ON[mobile]}" = 0 ]; then warn "fastlane needs mobile; turning it off"; ON[fastlane]=0; WHY[fastlane]="off: needs mobile"; fi
+if [ "${ON[mobsf]}" = 1 ] && [ "${ON[mobile]}" = 0 ]; then warn "mobsf needs mobile; turning it off"; ON[mobsf]=0; WHY[mobsf]="off: needs mobile"; fi
+[ "${ON[web]}" = 1 ] && [ -z "$WEB_DIR" ] && WEB_DIR="."
+
+# ---------- release type ----------
+RELEASE_TYPE=simple
+if   [ -f package.json ] && [ "$(pkg_files | wc -l)" -eq 1 ]; then RELEASE_TYPE=node
+elif [ -f pyproject.toml ]; then RELEASE_TYPE=python
+elif [ -f go.mod ]; then RELEASE_TYPE=go
+elif [ -f Cargo.toml ]; then RELEASE_TYPE=rust
+fi
+DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
+DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+
+# ---------- plan ----------
+echo
+echo "Repo: $ROOT  (default branch: $DEFAULT_BRANCH, release type: $RELEASE_TYPE)"
+printf '%-10s %-4s %s\n' COMPONENT ON REASON
+for c in "${ALL[@]}"; do
+  tag=""; [[ " ${OPT_IN[*]} " == *" $c "* ]] && tag=" (opt-in)"
+  printf '%-10s %-4s %s\n' "$c" "$([ "${ON[$c]}" = 1 ] && echo yes || echo no)" "${WHY[$c]:-not found}$tag"
+done
+[ -n "$BACKEND" ] && [ "${ON[api]}" = 0 ] && warn "backend found ($BACKEND) but no OpenAPI file: add one to turn on 'api' (contract tests)."
+echo
+[ "$DRY" = 1 ] && exit 0
+if [ "$YES" != 1 ]; then
+  if [ -t 0 ]; then read -r -p "Write these files? [y/N] " a; [[ "$a" =~ ^[Yy] ]] || exit 0
+  else echo "No terminal: re-run with --yes after you agree with the plan." >&2; exit 1; fi
+fi
+
+# ---------- writers ----------
+WROTE=(); SKIPPED=(); OWNER_TODO=()
+put() { # put <path>  (content on stdin), never overwrite
+  local p="$1"
+  if [ -e "$p" ]; then SKIPPED+=("$p"); cat >/dev/null; return 0; fi
+  mkdir -p "$(dirname "$p")"; cat > "$p"; WROTE+=("$p")
+}
+ignore_line() { # add a .gitignore line once
+  touch .gitignore
+  grep -qxF -- "$1" .gitignore || { echo "$1" >> .gitignore; WROTE+=(".gitignore: $1"); }
+}

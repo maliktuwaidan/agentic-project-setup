@@ -32,7 +32,7 @@ Gate trigger "auth or security boundary", or the change touches secrets, crypto,
 
 ## 4. Hooks, ignores, secrets
 
-`--no-verify` and `LEFTHOOK=0` are denied. Owner only: `agent-secrets set|allow`, `git config`, `.claude/settings*.json`, `.mcp.json`. `agent-secrets run` refused: give the owner the exact `agent-secrets allow NAME '<cmd>'` line. With user approval only: gitleaks fingerprint in `.gitleaksignore`; `# nosemgrep: <rule-id> <reason>`; osv `[[IgnoredVulns]]` with `reason` and `ignoreUntil` at most 30 days. List each in `SECURITY.md`. Never edit `lefthook.yml`, workflows or `.agent-stack.json` to pass a check.
+`--no-verify` and `LEFTHOOK=0` are denied. Owner only: `agent-secrets set|allow`, `git config`, `.claude/settings*.json`, `.mcp.json`. `agent-secrets run` refused: give the owner the exact `agent-secrets allow NAME '<cmd>'` line. With user approval only: gitleaks fingerprint in `.gitleaksignore`; `# nosemgrep: <rule-id> <reason>`; osv `[[IgnoredVulns]]` with `reason` and `ignoreUntil` at most 30 days. List each in `SECURITY.md`. Never edit `lefthook.yml`, workflows, `.agent-stack.json` or `.file-size-baseline` to pass a check.
 
 ## 5. Diagrams
 
