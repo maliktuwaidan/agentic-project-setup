@@ -66,7 +66,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Global rules | Split in two. Core (~470 tok) goes to every agent. Main-session rules (~1700 tok) are injected only into the main session, by a SessionStart hook. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | i-have-adhd | Its rules live in compact form in `MAIN.md` (~250 tok) instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
 | ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
-| graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200` |
+| graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. Terse lookups for symbols (`def` 68, `chain` 28 tok). CLI only: MCP ignores `.graphifyrc`. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200`, core rule 2, deny `mcp__plugin_graphify_graphify` |
 | RTK | Trims command output. | PreToolUse hook |
 | MCP tools | Deferred until used (tool search on). Loaded only in repos where the component is on. | no `ENABLE_TOOL_SEARCH=false` |
 | Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Errors-only console, no generated code, no page tools. | `.claude/rules/browser.md` (web repos, ~190 tok), `--image-responses allow --console-level error --codegen none --no-webmcp` |

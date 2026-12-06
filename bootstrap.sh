@@ -464,8 +464,11 @@ PERM_DENY='[
   "Bash(*git config *)",
   "Bash(*git -c *)",
   "Bash(*gh auth token*)",
-  "Bash(*--show-token*)"
+  "Bash(*--show-token*)",
+  "mcp__plugin_graphify_graphify"
 ]'
+# mcp__plugin_graphify_graphify: the plugin starts graphify MCP, but agents use the graphify CLI (core rule 2):
+# MCP ignores .graphifyrc (budget 2000, depth 3) and has no def/callers/chain. Measured 2026-12-06.
 # git and gh run with no prompt. Local git runs in the sandbox (auto-allow); network git and gh
 # run outside it (excludedCommands) and need these allow rules. agent-guard checks them first.
 PERM_ALLOW='[
