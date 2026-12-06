@@ -29,6 +29,7 @@ Claude Code updates itself. When a check says "Claude Code 2.1.285+ needed", run
 | Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
+| Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
 
 Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
 
@@ -53,6 +54,18 @@ How it works:
 | Logged out | A systemd user timer runs only while you are logged in, unless lingering is on. `--enable` tries `loginctl enable-linger`; if that fails, ask root to run it once for you. |
 
 Trade-off: whatever is merged to `main` reaches your servers the next night. `main` needs a PR and green CI, so the risk is low, but keep auto-update off on a server where you want to read every change first, and use the canary step 8 there.
+
+### Failure reports
+
+When an install or update fails, the server keeps a short summary and sends it as a GitHub issue on the kit repo when `gh` is logged in. The same failure again (same step, distro and kit commit) adds a comment to the open issue.
+
+| Item | Detail |
+|---|---|
+| Sent | Step, exit code, message, file and line, distro, CPU, kit commit, tool versions. No logs. Home path, user and host name, token-like values are removed. |
+| Repo is public | Anyone can read the issue. The `gh` account that sends it is shown. |
+| Turn off | `~/agent-stack/install.sh --no-report` (kept until `--report`), or `AGENT_STACK_REPORT=0` for one run |
+| Check | `agent-stack-report status`, `agent-stack-report show` (what would be sent) |
+| No gh login | The summary waits in `~/.local/state/agent-stack/reports/`; the next run sends it, or `agent-stack-report send` |
 
 ### Roll back
 
