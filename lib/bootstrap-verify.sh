@@ -91,6 +91,9 @@ verify() {
   chk "sandbox on, auto-allow, strict, required" jq -e '.sandbox.enabled == true and .sandbox.autoAllowBashIfSandboxed == true and .sandbox.allowUnsandboxedCommands == false and .sandbox.failIfUnavailable == true' "$CLAUDE_DIR/settings.json"
   chk "sandbox excluded commands" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.excludedCommands[] as $x | (.sandbox.excludedCommands | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
   chk "sandbox credential env denies" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.credentials.envVars[].name as $n | any(.sandbox.credentials.envVars[]; .name == $n)] | all' "$CLAUDE_DIR/settings.json"
+  local pm; pm="$(jq -r '.permissions.defaultMode // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
+  if [ "$pm" = auto ]; then ok "permission mode auto (ask and deny rules, sandbox still apply)"
+  else warn "permission mode '$pm' (yours): the kit default is auto; set permissions.defaultMode to auto to stop routine prompts"; fi
   local cv sbad=bad; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
   in_container && sbad=warn   # no user namespaces in containers (distro CI): report, do not fail
   if bwrap_works; then ok "bubblewrap sandbox works"; else "$sbad" "bubblewrap sandbox works (01-prereqs.md)"; fi

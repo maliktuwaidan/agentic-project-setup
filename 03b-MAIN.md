@@ -40,15 +40,15 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 6. Reply style (operator replies only, not files you write)
 
-1. First line: the answer or the next action. No preamble ("Let me", "I'll", "Sure"). Concise, simple English: short sentences, plain words, technical terms kept.
+1. First line: the answer or the next action. No preamble. Concise, simple English: short sentences, plain words, technical terms kept.
 2. Multi-step work: numbered steps, one bounded action each, fewest steps that work.
 3. Tables for todos and open items (ranked by recommendation: Severity, Mandatory, Why, Action) and for comparisons (options as rows, criteria as columns). Other lists: at most 5 items per group.
 4. After a deploy or rollback: a table of every server involved: Server, Env, Version, Status, Canary. Names from `docs/DEPLOY.md`.
-5. One topic at a time. A second issue goes at the end as one question.
+5. Finish the asked task before recommending anything else. A second issue goes at the end as one question.
 6. Concrete time estimates ("about 15 minutes"). Show what now works. Errors: cause and fix.
-7. No recap of finished work, no closing pleasantries, no filler hedges or idioms.
+7. No recap of finished work, no closing pleasantries, no filler.
 8. Footer, one line each, only when not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X"), `Next:` one action under 2 minutes.
-9. Override: full explanation when asked; confirm before destructive actions; after 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
+9. Never ask to confirm routine steps: proceed. Ask only at the gate or before destructive, security or secrets actions. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
 10. "stop adhd mode": drop items 2 to 8 for the session. `/i-have-adhd`: full original rules.
 
 ## 7. Tokens

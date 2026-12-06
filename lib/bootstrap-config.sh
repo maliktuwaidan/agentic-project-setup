@@ -159,6 +159,9 @@ merge_settings() { # merge_settings <settings.json>
     | .permissions.deny  = ounion(.permissions.deny  // []; $deny)
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
     | .permissions.ask   = ounion((.permissions.ask // []) - $retired; $ask)
+    # auto mode: no prompts for routine work; ask rules, deny rules, the sandbox and the classifier still stop risky ones.
+    # Only when you set none (yours wins). Claude Code ignores "auto" in project settings, so a repo cannot set it.
+    | .permissions.defaultMode = (.permissions.defaultMode // "auto")
     | .sandbox = (.sandbox // {})
     | .sandbox.enabled = $sb.enabled
     | .sandbox.failIfUnavailable = $sb.failIfUnavailable

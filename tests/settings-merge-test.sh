@@ -38,5 +38,9 @@ jq '.permissions.ask += ["Bash(git push * main)"]' "$s" > "$s.tmp" && mv "$s.tmp
 merge_settings "$s" >/dev/null
 chk "own ask kept after migration" '.permissions.ask | index(["Bash(git push * main)"]) != null'
 chk "valid ask/deny no dup" '(.permissions.deny | length) == (.permissions.deny | unique | length)'
+chk "auto mode when unset"   '.permissions.defaultMode == "auto"'
+jq '.permissions.defaultMode = "default"' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+merge_settings "$s" >/dev/null
+chk "own permission mode kept" '.permissions.defaultMode == "default"'
 rm -rf "$T"
 [ "$fails" -eq 0 ]
