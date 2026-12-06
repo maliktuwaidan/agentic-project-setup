@@ -12,8 +12,9 @@ if [ -d "$TEMPLATE" ]; then
 else
   warn "template not found at $TEMPLATE (run bootstrap.sh first). Skipping docs."
 fi
-# file size limit: record files already over 5,000 tok once; after that the baseline only shrinks
-if [ -f scripts/check-file-size.sh ] && [ ! -e .file-size-baseline ] && git rev-parse --git-dir >/dev/null 2>&1; then
+# file size limit: record files already over 5,000 tok once, when the check arrives (this run wrote the script);
+# after that the baseline only shrinks, and a deleted baseline is never rebuilt
+if wrote scripts/check-file-size.sh && [ ! -e .file-size-baseline ] && git rev-parse --git-dir >/dev/null 2>&1; then
   sh scripts/check-file-size.sh --init-baseline >/dev/null 2>&1 || true
   [ -f .file-size-baseline ] && WROTE+=(".file-size-baseline ($(grep -vc '^#' .file-size-baseline) file(s) over 5,000 tok, split when changed)")
 fi

@@ -11,7 +11,9 @@
 #   auto-detected: web, api, mobile, container, brands
 #   opt-in only:   fastlane, mobsf, context7
 #
-# Safe to run again: it never overwrites a file. It only adds what is missing.
+# Safe to run again: it never overwrites a file and never re-creates a file you deleted. It only adds
+# what is missing. Owner keys and paths in .agent-stack.json, --with and --without choices, owner
+# entries in .claude/settings.json and .mcp.json, and your own git hooks are kept.
 set -euo pipefail
 
 INIT_VERSION=2

@@ -63,12 +63,20 @@ done
 
 # ---------- overrides ----------
 in_list() { local x="$1" l="$2"; [[ ",$l," == *",$x,"* ]]; }
-# Components forced earlier with --with stay on, unless --without turns them off now.
+# Owner choices are kept: --with stays on and --without stays off until the other flag flips it.
+# Owner paths in .agent-stack.json win over detection while the path exists.
 if [ -f .agent-stack.json ]; then
   PREV_FORCED="$(jq -r '(.forced // []) | join(",")' .agent-stack.json 2>/dev/null || true)"
+  PREV_DISABLED="$(jq -r '(.disabled // []) | join(",")' .agent-stack.json 2>/dev/null || true)"
   for c in $(echo "$PREV_FORCED" | tr ',' ' '); do
     in_list "$c" "$WITHOUT" || in_list "$c" "$WITH" || WITH="${WITH:+$WITH,}$c"
   done
+  for c in $(echo "$PREV_DISABLED" | tr ',' ' '); do
+    in_list "$c" "$WITH" || in_list "$c" "$WITHOUT" || WITHOUT="${WITHOUT:+$WITHOUT,}$c"
+  done
+  op="$(jq -r '.paths.web_dir // ""' .agent-stack.json 2>/dev/null || true)"; [ -n "$op" ] && [ -d "$op" ] && WEB_DIR="$op"
+  op="$(jq -r '.paths.openapi // ""' .agent-stack.json 2>/dev/null || true)"; [ -n "$op" ] && [ -f "$op" ] && OPENAPI="$op"
+  op="$(jq -r '.paths.dockerfile // ""' .agent-stack.json 2>/dev/null || true)"; [ -n "$op" ] && [ -f "$op" ] && DOCKERFILE="$op"
 fi
 for c in "${ALL[@]}"; do
   if in_list "$c" "$WITH"; then ON[$c]=1; WHY[$c]="${WHY[$c]:-forced by --with (kept in .agent-stack.json)}"; fi
@@ -108,12 +116,20 @@ if [ "$YES" != 1 ]; then
 fi
 
 # ---------- writers ----------
-WROTE=(); SKIPPED=(); OWNER_TODO=()
-put() { # put <path>  (content on stdin), never overwrite
+WROTE=(); SKIPPED=(); OWNER_TODO=(); REMOVED=(); GEN=()
+# Files written by earlier runs (.agent-stack.json .files): one the owner deleted is not written again.
+declare -A PREV_FILE=()
+if [ -f .agent-stack.json ]; then
+  while IFS= read -r f; do [ -n "$f" ] && PREV_FILE[$f]=1; done < <(jq -r '(.files // [])[]' .agent-stack.json 2>/dev/null || true)
+fi
+put() { # put <path>  (content on stdin), never overwrite, never re-create an owner-deleted file
   local p="$1"
+  GEN+=("$p")
   if [ -e "$p" ]; then SKIPPED+=("$p"); cat >/dev/null; return 0; fi
+  if [ -n "${PREV_FILE[$p]:-}" ]; then REMOVED+=("$p"); cat >/dev/null; return 0; fi
   mkdir -p "$(dirname "$p")"; cat > "$p"; WROTE+=("$p")
 }
+wrote() { local w; for w in "${WROTE[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
 ignore_line() { # add a .gitignore line once
   touch .gitignore
   grep -qxF -- "$1" .gitignore || { echo "$1" >> .gitignore; WROTE+=(".gitignore: $1"); }
