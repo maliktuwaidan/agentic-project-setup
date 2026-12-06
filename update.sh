@@ -147,7 +147,7 @@ do_run() {
   fi
   [ -f "$CONF/update-args" ] && mapfile -t args < "$CONF/update-args"
   log "update from $(git -C "$KIT" rev-parse --short HEAD) to $(git -C "$KIT" rev-parse --short "origin/$REF")"
-  sh "$KIT/install.sh" "${args[@]}" </dev/null >>"$STATE/update.log" 2>&1; rc=$?
+  AGENT_STACK_RUN=auto-update sh "$KIT/install.sh" "${args[@]}" </dev/null >>"$STATE/update.log" 2>&1; rc=$?   # failure report says so
   if [ "$rc" = 0 ]; then result ok "kit at $(git -C "$KIT" rev-parse --short HEAD)"
   else result fail "install.sh exit $rc, see $STATE/update.log"; fi
   # keep the log short

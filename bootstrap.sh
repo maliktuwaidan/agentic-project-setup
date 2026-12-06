@@ -14,6 +14,8 @@
 #   ./bootstrap.sh --auto-update      turn on the daily kit update (agent-stack-update); --no-auto-update turns it off;
 #                                     without either flag the server keeps its current choice (UPGRADE.md)
 #   ./bootstrap.sh --verify           run the checks only
+#   ./bootstrap.sh --no-report        no automatic failure reports (GitHub issue on the kit repo); --report turns them
+#                                     back on; kept until changed. Env AGENT_STACK_REPORT=0|1 for one run (report.sh)
 #
 # GitHub access step: gh login (GH_TOKEN, or device code when a terminal is open), then
 # 'agent-lessons push-key' (adds the key itself when gh is repo admin). Never blocks without a terminal.
@@ -93,8 +95,31 @@ AGENT_STACK_LIB=1 . "$HERE/install.sh"
 
 log()  { printf '\033[1;34m[agent-stack]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
+die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2
+         fail_ctx "${BASH_SOURCE[1]##*/}:${BASH_LINENO[0]} ${FUNCNAME[1]:-main}"; FAIL_MSG="$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# ---------- failure report: summary only (report_save in install.sh), sent by report.sh ----------
+fail_ctx() { # fail_ctx <file:line function>: where it failed, and the main step that was running
+  local i
+  FAIL_WHERE="$1" FAIL_STEP=main
+  for ((i = 1; i < ${#FUNCNAME[@]}; i++)); do
+    [ "${FUNCNAME[$i]}" = main ] || continue
+    case "${FUNCNAME[$((i - 1))]}" in fail_ctx|die|on_err) ;; *) FAIL_STEP="${FUNCNAME[$((i - 1))]}" ;; esac
+    break
+  done
+}
+on_err() { # ERR trap: remember the failed command (name only, never its arguments)
+  fail_ctx "${BASH_SOURCE[1]##*/}:$1 ${FUNCNAME[1]:-main}"
+  case "$2" in *=*) FAIL_CMD="(variable assignment)" ;; *) FAIL_CMD="$2" ;; esac
+}
+on_exit() { # EXIT trap: a failed run saves a summary; every run sends waiting summaries when gh can
+  case "$1" in
+    0|130|143) ;;   # 130, 143: stopped by the owner
+    *) report_save "${FAIL_STEP:-main}" "$1" "${FAIL_MSG:-command failed: ${FAIL_CMD:-?}}" "${FAIL_WHERE:-?}" "$HERE" || true ;;
+  esac
+  bash "$HERE/report.sh" send || true
+}
 
 backup() { # backup <path>
   [ -e "$1" ] || return 0
@@ -134,10 +159,16 @@ main() {
       --no-push-key) PUSH_KEY=0 ;;
       --auto-update) auto=on ;;
       --no-auto-update) auto=off ;;
+      --report|--no-report) ;;
       *) die "unknown option: $a" ;;
     esac
   done
   [ "$only_verify" = "1" ] && { verify; exit; }
+  REPORT_FLAGS="$*"
+  report_choice "$@"
+  set -E   # the ERR trap also runs inside functions
+  trap 'on_err "$LINENO" "${BASH_COMMAND%% *}"' ERR
+  trap 'on_exit "$?"' EXIT
   [ "$prereqs" = "1" ] && install_prereqs
   check_prereqs
   install_rtk

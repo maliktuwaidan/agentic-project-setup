@@ -24,7 +24,7 @@ Update an installed server (best way, roll back and the opt-in daily auto-update
 
 Server installed before the Bash sandbox (`c18f4e4`, 2026-12-05) or still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It adds bubblewrap and socat (plain `install.sh` stops with "bubblewrap and socat needed" and changes nothing) and moves the kit's Node to the pinned LTS.
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, turns on the Bash sandbox, sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, turns on the Bash sandbox, sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -70,8 +70,8 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
-| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge, core rules, auto-update. CI runs all of them. |
-| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday |
+| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge, core rules, auto-update, failure reports. CI runs all of them. |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
@@ -79,6 +79,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `secrets.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction |
 | `guard.sh` | Installed as `agent-guard`: PreToolUse hook that blocks git/gh shapes permission rules cannot see |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
+| `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |
 | `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |

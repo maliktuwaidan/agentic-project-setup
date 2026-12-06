@@ -109,6 +109,11 @@ verify() {
   if have gh && gh auth status >/dev/null 2>&1; then ok "gh logged in"; else warn "gh not logged in (PRs from the agent will fail)"; fi
   if [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -s "$CLAUDE_DIR/.credentials.json" ]; then ok "claude login found"
   else warn "claude not logged in yet: run 'claude' once"; fi
+  chk "agent-stack-report"     test -x "$BIN_DIR/agent-stack-report"
+  if report_on; then ok "failure reports on (GitHub issue on the kit repo; --no-report turns them off)"
+  else ok "failure reports off (--report turns them on)"; fi
+  local w; w="$(compgen -G "$REPORT_DIR/*.report" | grep -c . || true)"
+  [ "$w" = 0 ] || warn "$w failure report(s) waiting: sent at the end of this run when gh is logged in (agent-stack-report status)"
   log "kit repo"
   verify_kit
   [ "$fail" -eq 0 ] && log "all checks passed" || die "some checks failed (see 04-verify.md)"

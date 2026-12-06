@@ -235,6 +235,7 @@ install_config() {
   chmod 755 "$BIN_DIR/agent-token-audit"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
+  ln -sfn "$HERE/report.sh" "$BIN_DIR/agent-stack-report"   # link: it reads install.sh from the kit
   [ -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md" ] || \
     printf '# Stack lessons inbox\n\nStack lessons from this server. Format: /lesson skill. Send with: agent-lessons stack-sync\n\n<!-- entries below -->\n' \
     > "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
