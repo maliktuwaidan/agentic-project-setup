@@ -72,6 +72,7 @@ jobs:
           - image: ubuntu:26.04
           - image: fedora:latest
           - image: rockylinux/rockylinux:9
+          - image: rockylinux/rockylinux:10
           - image: amazonlinux:2023
           - image: opensuse/leap:15.6
           - image: opensuse/tumbleweed

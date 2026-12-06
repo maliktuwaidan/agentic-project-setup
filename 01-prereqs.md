@@ -5,7 +5,7 @@
 | Distro family | Package manager | Tested in CI |
 |---|---|---|
 | Debian, Ubuntu (and derivatives: `ID_LIKE`) | apt | Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04 |
-| Fedora, RHEL, Rocky, Alma, Amazon Linux 2023 | dnf (yum as fallback) | Fedora latest, Rocky 9, Amazon Linux 2023 |
+| Fedora, RHEL, Rocky, Alma, Amazon Linux 2023 | dnf (yum as fallback) | Fedora latest, Rocky 9 and 10, Amazon Linux 2023 |
 | openSUSE, SLES | zypper | Leap 15.6, Tumbleweed |
 | Arch, Manjaro, EndeavourOS | pacman (no `-Sy`: run `pacman -Syu` first if it fails) | Arch latest |
 | Alpine (musl), x86_64 only | apk | Alpine 3.22, latest |
