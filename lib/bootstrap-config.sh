@@ -145,7 +145,10 @@ merge_settings() { # merge_settings <settings.json>
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nounion($a; $b): reduce $b[] as $x ($a; if any(.[]; .name == $x.name) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
-    .env = ((.env // {}) + $ENV_ADD)
+    # retired asks go once, together with the git allow rule that replaced them (checked before the merge);
+    # an ask you add back later stays
+    (if ((.permissions.allow // []) | index(["Bash(git *)"])) != null then [] else $retired end) as $retired
+    | .env = ($ENV_ADD + (.env // {}))
     | .hooks = (.hooks // {})
     | .hooks.SessionStart = (nohook(.hooks.SessionStart; "agent-stack/MAIN.md")
         + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
@@ -168,13 +171,33 @@ merge_settings() { # merge_settings <settings.json>
   mv "$s.tmp" "$s"
 }
 
+# ---------- core rules: kit block in ~/.claude/CLAUDE.md, your own lines kept ----------
+# The kit text runs from "<!-- agent-stack core ..." to "<!-- agent-stack: end -->"; text before and after it is yours.
+# An older kit copy (no end marker) ended at its "@RTK.md" line; a CLAUDE.md from before the kit is all yours.
+install_core_rules() { # install_core_rules <CLAUDE.md> <kit 03-CLAUDE.md>
+  local f="$1" kit="$2" before="" after="" tmp
+  if [ -f "$f" ]; then
+    if grep -q '^<!-- agent-stack: end -->' "$f"; then
+      before="$(awk '/^<!-- agent-stack/{exit} {print}' "$f")"
+      after="$(awk 'k{print} /^<!-- agent-stack: end -->/{k=1}' "$f")"
+    elif head -n 1 "$f" | grep -q '^<!-- agent-stack'; then
+      after="$(awk 'k{print} /^@RTK\.md$/{k=1}' "$f")"
+    else
+      after="$(cat "$f")"
+    fi
+  fi
+  tmp="$(mktemp)"
+  { [ -z "$before" ] || printf '%s\n' "$before"; cat "$kit"; [ -z "$after" ] || printf '%s\n' "$after"; } > "$tmp"
+  if [ -f "$f" ] && cmp -s "$tmp" "$f"; then rm -f "$tmp"; return 0; fi
+  backup "$f"
+  chmod 644 "$tmp"; mv "$tmp" "$f"
+  [ -z "$before$after" ] || log "kept your own lines in $f (outside the agent-stack block)"
+}
+
 # ---------- config ----------
 install_config() {
   mkdir -p "$CLAUDE_DIR"
-  if [ -f "$CLAUDE_DIR/CLAUDE.md" ] && [ "$(sha256sum <"$HERE/03-CLAUDE.md")" != "$(sha256sum <"$CLAUDE_DIR/CLAUDE.md")" ]; then
-    backup "$CLAUDE_DIR/CLAUDE.md"
-  fi
-  cp "$HERE/03-CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
+  install_core_rules "$CLAUDE_DIR/CLAUDE.md" "$HERE/03-CLAUDE.md"
   mkdir -p "$CLAUDE_DIR/agent-stack"
   cp "$HERE/03b-MAIN.md" "$CLAUDE_DIR/agent-stack/MAIN.md"
   log "wrote $CLAUDE_DIR/CLAUDE.md (core, all agents) and agent-stack/MAIN.md (main session only)"
@@ -196,11 +219,13 @@ install_config() {
   local p="$HOME/.config/ponytail/config.json"
   mkdir -p "$(dirname "$p")"
   [ -f "$p" ] || echo '{}' > "$p"
-  jq '.defaultMode = "full"' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
+  jq 'if has("defaultMode") then . else .defaultMode = "full" end' "$p" > "$p.tmp" && mv "$p.tmp" "$p"   # yours wins
 
-  # i-have-adhd: compact rules in MAIN.md (default) or the full skill every session
-  if [ "$ADHD_MODE" = "full" ]; then touch "$CLAUDE_DIR/.i-have-adhd-always"
-  else rm -f "$CLAUDE_DIR/.i-have-adhd-always"; fi
+  # i-have-adhd: compact rules in MAIN.md (default) or the full skill every session; changed only when ADHD_MODE is given
+  case "$ADHD_MODE" in
+    full) touch "$CLAUDE_DIR/.i-have-adhd-always" ;;
+    compact) rm -f "$CLAUDE_DIR/.i-have-adhd-always" ;;
+  esac
 
   # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
   local py; py="$(pick_python)" || py=""

@@ -185,9 +185,20 @@ def main():
 
     # ---- core rules (main + every subagent) ----
     core_chars, core_big = size_with_imports(CLAUDE / "CLAUDE.md")
+    # your own lines outside the kit block (<!-- agent-stack core ... --> to <!-- agent-stack: end -->)
+    own_chars = 0
+    core_txt = read(CLAUDE / "CLAUDE.md")
+    m = re.search(r"^<!-- agent-stack.*?^<!-- agent-stack: end -->\n?", core_txt, re.M | re.S)
+    if m:
+        own_chars = len(core_txt) - len(m.group(0))
     rows.append(("Global CLAUDE.md + imports", "main + each subagent", tok(core_chars)))
-    add("PASS" if tok(core_chars) <= BUDGET["CORE"] else "FAIL", "core rules size",
-        f"{tok(core_chars)} / {BUDGET['CORE']} tok (paid again by every subagent)")
+    if own_chars:
+        rows.append(("  of which your own lines", "main + each subagent", tok(own_chars)))
+    kit_tok = tok(core_chars - own_chars)
+    add("PASS" if kit_tok <= BUDGET["CORE"] else "FAIL", "core rules size",
+        f"{kit_tok} / {BUDGET['CORE']} tok (paid again by every subagent)")
+    if own_chars and tok(core_chars) > BUDGET["CORE"]:
+        add("WARN", "core rules with your own lines", f"{tok(core_chars)} / {BUDGET['CORE']} tok: your {tok(own_chars)} tok load in every agent")
     for b in core_big:
         add("FAIL", "large @import in global CLAUDE.md", b)
 
