@@ -27,7 +27,7 @@ agent-project-init               # write (asks first)
 
 | Component | Turns on when | Adds |
 |---|---|---|
-| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `e2e` CI job, Playwright MCP in `.mcp.json` |
+| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `e2e` CI job, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only) |
 | `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
 | `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
 | `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |

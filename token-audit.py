@@ -18,7 +18,7 @@ CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "CORE": 600,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
     "MAIN_RULES": 2200,   # ~/.claude/agent-stack/MAIN.md, main session only
-    "PROJECT": 700,       # <repo>/CLAUDE.md, loaded by main AND every subagent
+    "PROJECT": 700,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
     "SUBAGENT": 2000,     # everything a general-purpose subagent starts with
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
     "DESCRIPTIONS": 3500,   # skill / agent / command descriptions listed to the main session
@@ -210,12 +210,20 @@ def main():
     # ---- project CLAUDE.md ----
     proj_chars = 0
     if repo:
-        for name in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"):
+        names = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"]
+        # rules without a paths: front matter load at start like .claude/CLAUDE.md
+        rules = repo / ".claude" / "rules"
+        if rules.is_dir():
+            for f in sorted(rules.rglob("*.md")):
+                fm = re.match(r"---\s*\n(.*?)\n---", read(f), re.S)
+                if not (fm and re.search(r"^paths\s*:", fm.group(1), re.M)):
+                    names.append(str(f.relative_to(repo)))
+        for name in names:
             n, big = size_with_imports(repo / name)
             proj_chars += n
             for b in big:
                 add("FAIL", f"large @import in {name}", b)
-        rows.append(("Project CLAUDE.md", "main + each subagent", tok(proj_chars)))
+        rows.append(("Project CLAUDE.md + rules", "main + each subagent", tok(proj_chars)))
         add("PASS" if tok(proj_chars) <= BUDGET["PROJECT"] else "FAIL", "project CLAUDE.md size",
             f"{tok(proj_chars)} / {BUDGET['PROJECT']} tok")
 
@@ -290,9 +298,15 @@ def main():
             if "playwright" in a or name == "playwright":
                 if state is not None and not comps.get("web"):
                     add("FAIL", "playwright MCP while web is off", "remove it from .mcp.json")
-                miss = [f for f in ("--image-responses omit", "--codegen none", "--console-level error", "--isolated")
-                        if f not in a]
+                miss = [f for f in ("--codegen none", "--console-level error", "--isolated") if f not in a]
                 want("playwright MCP lean flags", not miss, "missing: " + ", ".join(miss) if miss else "ok")
+                vis = "vision" in a
+                want("playwright MCP no vision caps", not vis,
+                     "--caps vision makes the agent work from screenshots: remove it" if vis else "ok")
+                if "--image-responses omit" not in a:
+                    br = (repo / ".claude" / "rules" / "browser.md").is_file()
+                    want("playwright browser rules", br, ".claude/rules/browser.md (screenshots of the changed element only)"
+                         if br else "missing .claude/rules/browser.md: run agent-project-init")
             if "context7" in a or name == "context7":
                 if state is not None and not comps.get("context7"):
                     add("FAIL", "context7 MCP while context7 is off", "remove it from .mcp.json")

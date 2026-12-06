@@ -53,7 +53,7 @@ agent-project-init --yes
 jq . .agent-stack.json
 lefthook validate
 zizmor .github/workflows
-agent-token-audit                 # repo checks: .graphifyrc, lean Playwright MCP, project CLAUDE.md size
+agent-token-audit                 # repo checks: .graphifyrc, lean Playwright MCP + browser rules, project CLAUDE.md + rules size
 ```
 
 Second run of `agent-project-init --yes` must write 0 items.
@@ -81,7 +81,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 
 ## D. Distro install tests (kit changes)
 
-Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR (`distro-install.yml`).
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR and every Monday (`distro-install.yml`).
 
 ```bash
 git switch -c ci-test

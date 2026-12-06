@@ -6,13 +6,13 @@
 
 | # | Step | Writes to |
 |---|---|---|
-| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.103.3` and Node `22.23.5` tarballs (sha256 pinned; musl: distro `nodejs`), uv, Claude Code, `bubblewrap socat` (+ AppArmor profile for bwrap when Ubuntu blocks it) | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
+| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.103.3` and Node `24.23.0` LTS tarballs (replaces the kit's own older Node) (sha256 pinned; musl: distro `nodejs`), uv, Claude Code, `bubblewrap socat` (+ AppArmor profile for bwrap when Ubuntu blocks it) | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
 | 1 | Check prereqs: stops if bubblewrap cannot sandbox, socat or ssh-keygen is missing, or Claude Code is older than 2.1.285 (in a container: warns only); warns if git identity is missing | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
-| 3 | graphify CLI `0.9.126` on Python `>=3.11.5,<3.15`; pins uv's global default to that range only if the default is outside it and you have no pin | `uv tool`, `~/.local/bin/graphify`, maybe `~/.config/uv/.python-version` |
+| 3 | graphify CLI `0.9.127` on Python `>=3.11.5,<3.15`; pins uv's global default to that range only if the default is outside it and you have no pin | `uv tool`, `~/.local/bin/graphify`, maybe `~/.config/uv/.python-version` |
 | 4 | gitleaks, osv-scanner, opengrep, lefthook, fnox `1.51.0`: release binaries, sha256 pinned per CPU (opengrep, fnox: glibc or musl build by libc) | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
-| 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor | `~/.claude/plugins`, `settings.json` |
+| 6 | Plugins: superpowers, ponytail, graphify, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor. Each marketplace is pinned (tag or commit SHA); when a pin changes, bootstrap removes and re-adds the marketplace and reinstalls its plugins. | `~/.claude/plugins`, `settings.json` |
 | 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
 | 8 | Core rules (all agents) + main-session rules | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json`, `~/.claude/RTK.md` |
@@ -23,7 +23,7 @@
 | 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, `~/.ssh/agent-stack-kit`, `~/.ssh/known_hosts`, kit clone push URL |
 | 14 | Verify, including `agent-token-audit`, Claude login, and the kit repo: up to date, dry-run push over SSH, last `mirror-sync` run | nothing |
 
-Backups: `~/.claude/backup-agent-stack-<timestamp>/`.
+Backups: `~/.claude/backup-agent-stack-<timestamp>/`. Bootstrap keeps the newest 5 and never removes one that holds a moved user skill.
 
 ## Permission guards added
 
@@ -83,12 +83,12 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 6 | One reply contract. | ponytail, ADHD, superpowers footers. |
 | 7 | RTK OSS. | Apache-2.0 only. |
 | 8 | graphify reminder mode. | Strict mode blocks reads. |
-| 9 | Trail of Bits: 3 of 47 plugins. | `static-analysis` and `semgrep-rule-creator` need Semgrep (opengrep owns SAST). `gh-cli` hooks WebFetch. ToB has no tags, so it installs `main`. |
+| 9 | Trail of Bits: 3 of 47 plugins. | `static-analysis` and `semgrep-rule-creator` need Semgrep (opengrep owns SAST). `gh-cli` hooks WebFetch. ToB has no tags, so it is pinned by commit SHA (diagram-design too). |
 | 10 | opengrep `1.33.1`, not `2.x`. | `v2.0.0` and `v2.1.0` tags have no release binaries yet. Rules: `p/default` (Semgrep Rules License, internal use) + your `.opengrep/rules/`. |
 | 11 | No Trivy. | osv-scanner also scans images. Trivy actions had tags hijacked in March 2026. |
 | 12 | Local hooks: gitleaks + commit message only. | Fast, never blocks on old findings. Heavy scans in CI. |
 | 13 | Components gated by detection + `.agent-stack.json`. | Only what the repo needs: fewer tools, fewer tokens. |
-| 14 | Playwright MCP with `--isolated`. | Parallel subagents cannot share one browser profile. |
+| 14 | Playwright MCP with `--isolated`; images allowed, but `.claude/rules/browser.md` (web repos only) keeps screenshots to the changed element and refs to `browser_find`. Not the Playwright CLI. | Parallel subagents cannot share one browser profile. Measured 2026-12-06 (MCP 0.0.86 vs CLI 0.1.25, same task): same output per step (same core, snapshots go to files in both), CLI cost more (its 16 KB skill vs ~1.8k tok of MCP schemas), and in the Bash sandbox Chrome needs Unix sockets and the CLI browser dies after each command. Element screenshot 64 tok vs viewport 1,229 vs full page 2,792. |
 | 15 | Renovate app with `minimumReleaseAge: 3 days` and action digest pinning. | Hijacked releases are usually pulled within hours. |
 | 16 | Rules split: short core for every agent, main rules by SessionStart hook. | `CLAUDE.md` is loaded by every subagent; the main rules are not needed there. |
 | 17 | Token env: `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `GRAPHIFY_HOOK_NUDGE_CAP=1`. ADHD compact. | Measured savings in `05-self-improvement-and-tokens.md`. |

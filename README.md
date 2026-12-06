@@ -13,13 +13,15 @@ curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup
 claude                             # log in once, then start a NEW session
 ```
 
-Tested on every PR (`distro-install` workflow): Debian 12, Ubuntu 24.04 (x64, arm64), Fedora, Rocky 9, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.19+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
+Tested on every PR and every week (`distro-install` workflow): Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04, Fedora, Rocky 9, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.22+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
 
 Update an installed server:
 
 ```bash
 ~/agent-stack/install.sh           # fast-forward the kit, re-run bootstrap (idempotent)
 ```
+
+Server installed before the Bash sandbox (`c18f4e4`, 2026-12-05) or still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It adds bubblewrap and socat (plain `install.sh` stops with "bubblewrap and socat needed" and changes nothing) and moves the kit's Node to the pinned LTS.
 
 `install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, turns on the Bash sandbox, sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`. Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
@@ -68,7 +70,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge. CI runs the guard and merge tests. |
-| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, guard and settings-merge tests) + 12 distro container jobs, on PRs that touch the scripts |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, guard, settings-merge and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks |
 | `project-init.sh` | Installed as `agent-project-init`: per-repo, detects components |
@@ -84,24 +86,24 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 
 | Role | Tool | Scope |
 |---|---|---|
-| Prereqs | gh `2.103.3`, Node `22.23.5` (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
+| Prereqs | gh `2.103.3`, Node `24.23.0` LTS (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
 | Agent workflow | superpowers `v7.0.2` | server |
 | Code style | ponytail `v5.3.3` | server |
 | Shell output | RTK `v1.3.0` OSS | server |
-| Code search | graphify `0.9.126` on Python `>=3.11.5,<3.15` | server |
-| Diagrams | diagram-design (main) | server |
+| Code search | graphify `0.9.127` on Python `>=3.11.5,<3.15` | server |
+| Diagrams | diagram-design (commit `d493a68`, no tags upstream) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
 | Reply shape | i-have-adhd `v0.4.1` | server |
-| Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (main) | server |
+| Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Guards | Claude Code `permissions.deny` / `allow` / `ask`, `agent-guard` hook | server |
 | Bash sandbox | Claude Code sandbox (bubblewrap), auto-allow, strict | server, + per-repo domains |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
 | Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
 | Release, updates | release-please action `v5.0.0`, Renovate app | repo |
-| Web | Playwright `1.65.2` + axe `4.14.1` + Playwright MCP `0.0.86` | repo, only if `web` |
+| Web | Playwright `1.65.2` + axe `4.14.1` + Playwright MCP `0.0.86` (screenshots cropped to the changed element: `.claude/rules/browser.md`) | repo, only if `web` |
 | API | Schemathesis `4.35.0` | repo, only if `api` |
 | Mobile | Maestro; opt-in fastlane `2.242.0`, MobSF `v4.6.9` | repo, only if `mobile` |
 | Brands | Style Dictionary `5.8.0` | repo, only if `brands` |
@@ -122,4 +124,4 @@ any gotcha or small decision along the way -> lesson inbox -> /retro promotes it
 
 ## Update
 
-Change a pin at the top of `bootstrap.sh` or `project-init.sh` (gh, Node, opengrep and fnox have one sha256 per CPU; opengrep and fnox also per libc), wait for `distro-install` to pass, merge the PR, then run `~/agent-stack/install.sh` on each server. For a Python tool, check wheels exist for every libc and CPU in CI. For a plugin, remove its marketplace first (`claude plugin marketplace remove <name>`). Repos keep their files: Renovate updates the pins inside them.
+Change a pin at the top of `bootstrap.sh` or `project-init.sh` (gh, Node, opengrep and fnox have one sha256 per CPU; opengrep and fnox also per libc), wait for `distro-install` to pass, merge the PR, then run `~/agent-stack/install.sh` on each server. For a Python tool, check wheels exist for every libc and CPU in CI. For a plugin, bootstrap re-adds its marketplace when the pin changes (plugins of that marketplace are reinstalled). Untagged repos (diagram-design, Trail of Bits, icm-architect) are pinned by full commit SHA: check upstream by hand. Repos keep their files: Renovate updates the pins inside them.

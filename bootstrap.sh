@@ -8,7 +8,7 @@
 #
 # Usage (install.sh clones or updates the kit, then runs this):
 #   ./bootstrap.sh                    install or update (idempotent)
-#   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node 22 (pinned), uv, Claude Code,
+#   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node LTS (pinned), uv, Claude Code,
 #                                     bubblewrap, socat (+ AppArmor profile for bwrap when needed)
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --verify           run the checks only
@@ -24,14 +24,14 @@
 #   WITH_ICM=0         skip the icm-architect skill (ICM workspaces)
 set -euo pipefail
 
-# ---------- pinned versions (reviewed 2026-12-05) ----------
+# ---------- pinned versions (reviewed 2026-12-06) ----------
 SUPERPOWERS_REF="v7.0.2"
 PONYTAIL_REF="v5.3.3"
-GRAPHIFY_REF="v0.9.126"
-GRAPHIFY_PY="0.9.126"
+GRAPHIFY_REF="v0.9.127"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
+GRAPHIFY_PY="0.9.127"
 ADHD_REF="v0.4.1"
-DIAGRAM_REF=""            # no tags upstream; installs main at run time
-TOB_REF=""                # no tags upstream; installs main at run time
+DIAGRAM_REF="d493a68c765801dc4dd656f023d30534df41f51a"  # cathrynlavery/diagram-design: no tags upstream, pinned by commit SHA
+TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no tags upstream, pinned by commit SHA
 MATTPOCOCK_REF="v1.3.2"
 ECC_REF="v2.2.3"
 RTK_REF="v1.3.0"
@@ -59,9 +59,10 @@ OPENGREP_MUSL_SHA_aarch64="17c6917b53d8f8af794d8effb13c1a068018c602435d33fefc105
 GH_V="2.103.3"        # cli/cli gh_<v>_checksums.txt
 GH_SHA_x86_64="4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
 GH_SHA_aarch64="ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63"
-NODE_V="22.23.5"      # nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
-NODE_SHA_x86_64="c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1"
-NODE_SHA_aarch64="8bd3dc69eee8f3f226315a80d7d1d4faccf217a4c8fae500168ac2e38f3bdba3"
+NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
+                      # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
+NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
+NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
 FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05
 FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc9"
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
@@ -79,6 +80,7 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 BIN_DIR="$HOME/.local/bin"
 SRC_DIR="$HOME/.local/share/agent-stack/src"
 STAMP="$(date +%Y%m%d-%H%M%S)"
+KEEP_BACKUPS=5
 BACKUP_DIR="$CLAUDE_DIR/backup-agent-stack-$STAMP"
 ARCH="$(uname -m)"; [ "$ARCH" = "arm64" ] && ARCH="aarch64"
 export PATH="$BIN_DIR:$PATH"
@@ -99,8 +101,24 @@ backup() { # backup <path>
   log "backed up $1 -> $BACKUP_DIR/"
 }
 
+prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that holds a moved user skill
+  local d all=() n
+  for d in "$CLAUDE_DIR"/backup-agent-stack-*; do
+    [ -d "$d" ] && [ ! -d "$d/skills" ] && all+=("$d")
+  done
+  n=$(( ${#all[@]} - KEEP_BACKUPS ))
+  [ "$n" -gt 0 ] || return 0
+  rm -rf -- "${all[@]:0:$n}"
+  log "removed $n old backup folder(s), kept the newest $KEEP_BACKUPS"
+}
+
 # ---------- prerequisites ----------
 node_ok() { have node && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]; }
+
+kit_node_stale() { # the kit's own Node (symlink into ~/.local/share/agent-stack) is not the pinned version
+  local t; t="$(readlink "$BIN_DIR/node" 2>/dev/null)" || return 1
+  case "$t" in */agent-stack/node-v"$NODE_V"-*) return 1 ;; */agent-stack/node-v*) return 0 ;; *) return 1 ;; esac
+}
 
 install_node() { # official tarball, pinned sha256, into ~/.local
   local a=x64 sha="NODE_SHA_$ARCH" dir
@@ -111,8 +129,13 @@ install_node() { # official tarball, pinned sha256, into ~/.local
     mkdir -p "$(dirname "$dir")"
     tar -xzf /tmp/node.tgz -C "$(dirname "$dir")" && rm -f /tmp/node.tgz
   fi
+  "$dir/bin/node" --version >/dev/null 2>&1 || die "node $NODE_V does not run here (missing shared library?): ldd $dir/bin/node"
   mkdir -p "$BIN_DIR"
-  for b in node npm npx corepack; do ln -sfn "$dir/bin/$b" "$BIN_DIR/$b"; done
+  for b in node npm npx corepack; do  # corepack left Node in v25: drop a stale kit link
+    if [ -e "$dir/bin/$b" ]; then ln -sfn "$dir/bin/$b" "$BIN_DIR/$b"
+    else case "$(readlink "$BIN_DIR/$b" 2>/dev/null)" in */agent-stack/node-v*) rm -f "$BIN_DIR/$b" ;; esac; fi
+  done
+  local old; for old in "$(dirname "$dir")"/node-v*; do [ "$old" = "$dir" ] || rm -rf "$old"; done
   log "node $NODE_V -> $dir"
 }
 
@@ -165,10 +188,11 @@ install_prereqs() {
   sys_install_base
   local sb=""; have bwrap || sb="bubblewrap"; have socat || sb="$sb socat"
   # shellcheck disable=SC2086  # one package per word
-  [ -z "$sb" ] || pkg_install $sb || warn "could not install$sb: install it by hand (01-prereqs.md)"
+  [ -z "$sb" ] || pkg_install $sb || warn "could not install ${sb# }: install it by hand (01-prereqs.md)"
   setup_bwrap_apparmor
   if ! node_ok; then
     if is_musl; then pkg_install nodejs npm; else install_node; fi
+  elif kit_node_stale; then install_node
   fi
   have gh || install_gh
   have uv || curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -180,6 +204,7 @@ check_prereqs() {
   for c in git curl jq tar gzip node uv claude sha256sum ssh-keygen; do have "$c" || missing+=("$c"); done
   [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
   node_ok || die "Node 20+ required."
+  ! kit_node_stale || warn "kit Node is not the pinned $NODE_V: rerun with --install-prereqs"
   check_platform
   # Bash sandbox (settings require it: failIfUnavailable). Containers have no user namespaces.
   local cv sbmsg=""; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
@@ -289,15 +314,31 @@ pick_python() { # a Python 3.8+ for agent-token-audit: distro first, else the uv
 }
 
 # ---------- Claude Code plugins ----------
+market_ref() { # market_ref <marketplace>: the ref it was added with ("" = default branch, "?" = unknown)
+  local f="$CLAUDE_DIR/plugins/known_marketplaces.json"
+  [ -f "$f" ] || { echo "?"; return 0; }
+  jq -r --arg m "$1" 'if has($m) then (.[$m].source.ref // "") else "?" end' "$f" 2>/dev/null || echo "?"
+}
+
 add_plugin() { # add_plugin <marketplace-source> <marketplace-name> <plugin>
-  local src="$1" market="$2" plugin="$3"
+  local src="$1" market="$2" plugin="$3" want="" have_ref
   local markets plugins
+  case "$src" in *#*) want="${src#*#}" ;; esac
   markets="$(claude plugin marketplace list 2>/dev/null || true)"
-  plugins="$(claude plugin list 2>/dev/null || true)"
+  if grep -qw -- "$market" <<<"$markets"; then
+    # a pin change needs a fresh marketplace; removing it also uninstalls its plugins (reinstalled below)
+    have_ref="$(market_ref "$market")"
+    if [ "$have_ref" != "?" ] && [ "$have_ref" != "$want" ]; then
+      log "marketplace $market: pin ${have_ref:-default branch} -> ${want:-default branch}, re-adding it"
+      claude plugin marketplace remove "$market" >/dev/null
+      markets=""
+    fi
+  fi
   if ! grep -qw -- "$market" <<<"$markets"; then
     log "adding marketplace $src"
     claude plugin marketplace add "$src"
   fi
+  plugins="$(claude plugin list 2>/dev/null || true)"
   if grep -q -- "${plugin}@${market}" <<<"$plugins"; then
     log "plugin ${plugin}@${market} already installed"
   else
@@ -653,6 +694,15 @@ verify() {
   for p in "${want[@]}"; do
     if grep -q "$p" <<<"$plugins"; then ok "plugin $p"; else bad "plugin $p"; fi
   done
+  local m pins=("superpowers-dev=$SUPERPOWERS_REF" "ponytail=$PONYTAIL_REF" "graphify=$GRAPHIFY_REF" "i-have-adhd=$ADHD_REF" "diagram-design=$DIAGRAM_REF")
+  [ "$WITH_TOB" = "1" ] && pins+=("trailofbits=$TOB_REF")
+  for m in "${pins[@]}"; do
+    case "$(market_ref "${m%%=*}")" in
+      "${m#*=}") ok "marketplace ${m%%=*} pinned (${m#*=})" ;;
+      "?") warn "marketplace ${m%%=*}: pin unknown (no known_marketplaces.json entry)" ;;
+      *) bad "marketplace ${m%%=*} not at pin ${m#*=}: rerun $HERE/install.sh" ;;
+    esac
+  done
   for p in "ecc@" "mattpocock-skills@" "superpowers@claude-plugins-official" "static-analysis@trailofbits" "gh-cli@trailofbits"; do
     if grep -q "$p" <<<"$plugins"; then bad "must NOT be installed: $p"; else ok "absent: $p"; fi
   done
@@ -729,6 +779,7 @@ main() {
   install_plugins
   install_skills
   install_config
+  prune_backups
   setup_github
   verify
   log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
