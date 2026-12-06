@@ -10,6 +10,7 @@
 #   ~/agent-stack/install.sh
 #
 # Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify, --auto-update, --no-auto-update,
+# --private-repos, --no-private-repos, --gh-git, --no-gh-git,
 # --report, --no-report.
 # How to upgrade a server, and the daily auto-update: UPGRADE.md.
 # A failed run saves a short summary (no logs) and sends it as a GitHub issue on the kit repo

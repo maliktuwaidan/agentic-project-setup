@@ -26,6 +26,8 @@ Claude Code updates itself. When a check warns about Claude Code older than 2.1.
 | Your lines in `~/.claude/CLAUDE.md` | Kept. The kit owns only its block (from `<!-- agent-stack core` to `<!-- agent-stack: end -->`). |
 | Your `env` values and rules in `~/.claude/settings.json` | Kept. Merges only add. The Read and Edit deny rules are added again every run. Once, on the update that brings decision 31: the kit's old Bash deny, ask and allow rules, the `agent-guard` hook and the kit's sandbox values are removed, and `"Bash"` is allowed. A rule you add back later is kept. bubblewrap, socat and the bwrap AppArmor profile stay installed; remove them if you want. |
 | Kit deploy key `~/.ssh/agent-stack-kit` | Moved into the `agent-secrets` store (`SSH_AGENT_STACK_KIT`) and the plain file deleted. Same key, so GitHub needs no change. Push uses `agent-secrets ssh`. |
+| Repo secret names | Moved once from `owner__repo` to `host__owner__repo` (store file, allowed commands, `.pub` folder) the first time a command runs in that repo. |
+| New questions (decision 33) | Asked once on a manual update with a terminal: private repos here? let git use the gh login? The answer is kept. Auto-update never asks (off until answered). |
 | Ponytail level, ADHD mode | Kept. ADHD mode changes only when you pass `ADHD_MODE=full` or `compact`. |
 | Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |

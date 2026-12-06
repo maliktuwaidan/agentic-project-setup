@@ -25,6 +25,9 @@
 #   agent-secrets doctor      key, folders, store and fnox checks
 #   agent-secrets scan        warn when a stored value shows up in Claude transcripts or shell history
 #
+#   agent-secrets git-credential NAME --user U [--repo-dir D]   git credential helper: NAME as the password
+#   agent-secrets slug        this repo's store name: host__owner__repo
+#
 # Scope: --repo (default inside a git repo) or --global (kit tokens, MCP keys, shared values).
 set -euo pipefail
 shopt -u extglob nocasematch
@@ -47,19 +50,43 @@ fx() { fnox --no-daemon --no-color "$@"; }
 
 # ---------- scope ----------
 repo_root() { git rev-parse --show-toplevel 2>/dev/null || true; }
-repo_slug() { # owner__repo from origin, else local__<dir>
-  local root url slug
+repo_slug() { # host__owner__repo from origin (all path parts, so GitLab subgroups fit), else local__<dir>
+  local root url host path slug
   root="$(repo_root)"; [ -n "$root" ] || return 1
   url="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
   if [ -n "$url" ]; then
-    slug="$(sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' <<<"$url")"
+    case "$url" in
+      *://*) host="${url#*://}"; host="${host#*@}"; path="${host#*/}"; host="${host%%/*}" ;;
+      *@*:*) host="${url#*@}"; path="${host#*:}"; host="${host%%:*}" ;;
+      *) host="local"; path="$url" ;;
+    esac
+    host="${host/:/_}"; path="${path%.git}"; path="${path%/}"
+    slug="$host/$path"
   else
     slug="local/$(basename "$root")"
   fi
   slug="${slug//\//__}"
   printf '%s\n' "${slug//[^A-Za-z0-9._-]/_}"
 }
-repo_cfg() { local s; s="$(repo_slug)" || return 1; printf '%s/repos/%s.toml\n' "$SECRETS_DIR" "$s"; }
+legacy_slug() { # owner__repo: the name before the host was added (kits before decision 33)
+  local url; url="$(git -C "$(repo_root)" remote get-url origin 2>/dev/null || true)"; [ -n "$url" ] || return 1
+  url="$(sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' <<<"$url")"; url="${url//\//__}"
+  printf '%s\n' "${url//[^A-Za-z0-9._-]/_}"
+}
+MIGRATED=0
+migrate_slug() { # move an old owner__repo store file, allow entries and .pub folder to the host name, once
+  [ "$MIGRATED" = 0 ] || return 0; MIGRATED=1
+  local new old; new="$(repo_slug 2>/dev/null)" || return 0; old="$(legacy_slug 2>/dev/null)" || return 0
+  [ "$new" != "$old" ] && [ -f "$SECRETS_DIR/repos/$old.toml" ] && [ ! -f "$SECRETS_DIR/repos/$new.toml" ] || return 0
+  mv "$SECRETS_DIR/repos/$old.toml" "$SECRETS_DIR/repos/$new.toml"
+  if [ -f "$ALLOW" ]; then
+    jq --arg o "$old" --arg n "$new" 'if .repos[$o] then .repos[$n] = .repos[$o] | del(.repos[$o]) else . end' "$ALLOW" > "$ALLOW.tmp" \
+      && chmod 600 "$ALLOW.tmp" && mv "$ALLOW.tmp" "$ALLOW"
+  fi
+  [ ! -d "$HOME/.ssh/agent-stack/$old" ] || [ -e "$HOME/.ssh/agent-stack/$new" ] || mv "$HOME/.ssh/agent-stack/$old" "$HOME/.ssh/agent-stack/$new"
+  info "moved this repo's secrets from $old to $new (host added to the name)"
+}
+repo_cfg() { local s; migrate_slug; s="$(repo_slug)" || return 1; printf '%s/repos/%s.toml\n' "$SECRETS_DIR" "$s"; }
 # Config used by fnox: always an explicit path, so a fnox.toml inside the repo is never loaded.
 run_cfg() { local c; c="$(repo_cfg 2>/dev/null || true)"; if [ -n "$c" ] && [ -f "$c" ]; then printf '%s\n' "$c"; else printf '%s\n' "$EMPTY_CFG"; fi; }
 
@@ -169,7 +196,7 @@ cmd_revoke() {
 
 # ---------- agent: run ----------
 allowed_patterns() { # allowed_patterns NAME -> one pattern per line (global + this repo)
-  local r; r="$(repo_slug 2>/dev/null || true)"
+  local r; migrate_slug; r="$(repo_slug 2>/dev/null || true)"
   [ -f "$ALLOW" ] || return 0
   jq -r --arg n "$1" --arg r "$r" '((.global[$n] // []) + (if $r == "" then [] else (.repos[$r][$n] // []) end))[]' "$ALLOW"
 }
@@ -261,6 +288,8 @@ case "${1:-}" in
   ci-check) shift; cmd_ci_check ;;
   doctor) shift; cmd_doctor ;;
   scan) shift; cmd_scan ;;
+  git-credential) shift; cmd_git_credential "$@" ;;
+  slug) migrate_slug; repo_slug || die "not in a git repo" ;;
   ssh-new) shift; cmd_ssh_new "$@" ;;
   ssh-import) shift; cmd_ssh_import "$@" ;;
   ssh-pub) shift; cmd_ssh_pub "$@" ;;

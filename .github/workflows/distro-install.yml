@@ -6,10 +6,10 @@ name: distro-install
 
 on:
   pull_request:
-    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
   schedule:
     - cron: "17 2 * * 1"   # Monday 02:17 UTC
   workflow_dispatch:
@@ -32,8 +32,8 @@ jobs:
       - name: sh -n, bash -n, shellcheck
         run: |
           sh -n install.sh tests/distro.sh project-template/scripts/*.sh
-          bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh update.sh report.sh tests/*-test.sh
-          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh update.sh report.sh tests/distro.sh tests/*-test.sh project-template/scripts/*.sh
+          bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh update.sh report.sh tests/*-test.sh
+          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh update.sh report.sh tests/distro.sh tests/*-test.sh project-template/scripts/*.sh
       - name: File size (code and scripts under 5,000 tok, no baseline in the kit)
         run: sh project-template/scripts/check-file-size.sh
       - name: settings merge, core rules and auto-update tests
@@ -44,7 +44,7 @@ jobs:
           bash tests/report-test.sh "$PWD"
           bash tests/init-settings-test.sh "$PWD"
           bash tests/init-forge-test.sh "$PWD"
-      - name: agent-secrets test (fnox from the bootstrap pin, sha256 checked)
+      - name: agent-secrets and agent-repo-access tests (fnox from the bootstrap pin, sha256 checked)
         run: |
           v="$(sed -n 's/^FNOX_V="\([^"]*\)".*/\1/p' bootstrap.sh)"
           sha="$(sed -n 's/^FNOX_SHA_x86_64="\([^"]*\)".*/\1/p' bootstrap.sh)"
@@ -53,6 +53,7 @@ jobs:
           echo "$sha  $RUNNER_TEMP/fnox.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/fnox.tgz" -C "$RUNNER_TEMP/fnox" fnox
           bash tests/secrets-test.sh "$PWD" "$RUNNER_TEMP/fnox"
+          bash tests/repo-access-test.sh "$PWD" "$RUNNER_TEMP/fnox"
 
   install:
     needs: lint

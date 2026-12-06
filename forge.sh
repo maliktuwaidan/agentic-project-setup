@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# agent-forge: PRs, checks and merges on any forge, for agent sessions (decision 33).
+# github.com: gh. GitLab, Forgejo, Gitea, Bitbucket, GitHub Enterprise: forge (pinned by the kit).
+# The API token comes from the agent-secrets store ('agent-repo-access setup' puts it there).
+# Gerrit and unknown hosts: push only, unless .agent-stack.json has .merge.command.
+#
+#   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
+#   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
+#   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
+#   agent-forge ci           CI runs
+set -euo pipefail
+
+die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
+SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
+STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
+
+case "${1:-}" in -h|--help|help|"") sed -n 2,10p "$0"; exit 0 ;; esac
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
+cd "$ROOT" || exit 1
+STATE="$STATE_DIR/$("$SECRETS" slug).json"
+[ -f "$STATE" ] || die "this repo is not set up: the owner runs 'agent-repo-access setup' here"
+FORGE="$(jq -r .forge "$STATE")"; HOST="$(jq -r .host "$STATE")"; REMOTE="$(jq -r .remote "$STATE")"; TOKEN="$(jq -r .token "$STATE")"
+fact() { jq -r "$1 // empty" .agent-stack.json 2>/dev/null || true; }
+POLICY="$(fact .merge.policy)"; POLICY="${POLICY:-auto}"
+METHOD="$(fact .merge.method)"; METHOD="${METHOD:-squash}"
+CUSTOM="$(fact .merge.command)"
+
+TOOL=none
+case "$FORGE" in
+  github) if [ "$HOST" = github.com ]; then TOOL=gh; else TOOL=forge; fi ;;
+  gitlab|forgejo|gitea|bitbucket) TOOL=forge ;;
+esac
+
+tool() { # tool ARGS: gh or forge, with the token from the store
+  [ "$TOOL" != none ] && [ "$TOKEN" != "-" ] || die "push only on $HOST: open and merge the PR by hand (agent-repo-access setup stores an API token)"
+  if [ "$TOOL" = gh ]; then
+    if [ -z "$TOKEN" ]; then gh "$@"; else "$SECRETS" run --only "$TOKEN" -- gh "$@"; fi
+  else
+    command -v forge >/dev/null || die "forge not installed: owner runs ~/agent-stack/install.sh --private-repos"
+    "$SECRETS" run --only "$TOKEN" -- forge --forge-type "$FORGE" --remote "$REMOTE" "$@"
+  fi
+}
+
+merge() {
+  local n="${1:-}" rc=0
+  [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr merge N"
+  case "$POLICY" in
+    none) die "merge policy 'none' (.agent-stack.json): push only, the owner merges PR $n by hand" ;;
+    ask) die "merge policy 'ask' (.agent-stack.json): the owner merges PR $n; tell them it is ready" ;;
+  esac
+  tool pr checks "$n" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) ;;
+    8) die "checks on PR $n are still pending: wait, then run 'agent-forge pr merge $n' again" ;;
+    *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
+  esac
+  if [ -n "$CUSTOM" ]; then sh -c "$CUSTOM" agent-forge "$n"; return; fi
+  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch
+  else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
+}
+
+case "$1" in
+  pr)
+    sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|merge"
+    case "$sub" in
+      create|view|list|checks) tool pr "$sub" "$@" ;;
+      merge) merge "$@" ;;
+      *) die "agent-forge pr: create, view, list, checks or merge" ;;
+    esac ;;
+  ci) shift; if [ "$TOOL" = gh ]; then tool run list "$@"; else tool ci list "$@"; fi ;;
+  *) die "unknown command: $1 (agent-forge --help)" ;;
+esac

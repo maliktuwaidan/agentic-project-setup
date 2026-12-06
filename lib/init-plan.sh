@@ -100,21 +100,26 @@ DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null 
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 
 # ---------- forge ----------
-# github: Actions CI, release-please, Renovate app, .github/CODEOWNERS. forgejo: .forgejo/CODEOWNERS and PR
-# template, no GitHub-only files (Forgejo reads .github/workflows only without .forgejo/workflows, runner labels
-# and action sources differ per instance). other: no forge files. Order: --forge, .agent-stack.json, .forgejo/
-# folder, origin host. The result is kept in .agent-stack.json.
+# github: Actions CI, release-please, Renovate app, .github/CODEOWNERS. forgejo, gitea: CODEOWNERS (path regex) and
+# PR template in .forgejo/ or .gitea/. gitlab: .gitlab/CODEOWNERS and MR template. No GitHub-only files elsewhere
+# (runner labels and action sources differ per instance). bitbucket, gerrit, other: no forge files.
+# Order: --forge, .agent-stack.json, .forgejo/ .gitea/ .gitlab/ folder, origin host. Kept in .agent-stack.json.
+# Self-hosted hosts are 'other' here: 'agent-repo-access setup' probes them and records the real type.
 ORIGIN_HOST="$(git remote get-url origin 2>/dev/null | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##' || true)"
 FORGE_PREV="$(jq -r '.forge // empty' .agent-stack.json 2>/dev/null || true)"
 if [ -n "$FORGE_ARG" ]; then FORGE="$FORGE_ARG"; FORGE_WHY="--forge"
 elif [ -n "$FORGE_PREV" ]; then FORGE="$FORGE_PREV"; FORGE_WHY="kept in .agent-stack.json (change: --forge)"
 elif [ -d .forgejo ]; then FORGE=forgejo; FORGE_WHY=".forgejo/ folder"
+elif [ -d .gitea ]; then FORGE=gitea; FORGE_WHY=".gitea/ folder"
+elif [ -d .gitlab ] || [ -f .gitlab-ci.yml ]; then FORGE=gitlab; FORGE_WHY=".gitlab/ folder or .gitlab-ci.yml"
 else
   case "$ORIGIN_HOST" in
     "") FORGE=github; FORGE_WHY="no origin remote (default; change: --forge)" ;;
     github.com) FORGE=github; FORGE_WHY="origin on github.com" ;;
     codeberg.org) FORGE=forgejo; FORGE_WHY="origin on codeberg.org" ;;
-    *) FORGE=other; FORGE_WHY="origin on $ORIGIN_HOST, not GitHub: no forge files (Forgejo: --forge forgejo)" ;;
+    gitlab.com) FORGE=gitlab; FORGE_WHY="origin on gitlab.com" ;;
+    bitbucket.org) FORGE=bitbucket; FORGE_WHY="origin on bitbucket.org" ;;
+    *) FORGE=other; FORGE_WHY="origin on $ORIGIN_HOST: no forge files (self-hosted: agent-repo-access setup detects the type, or --forge)" ;;
   esac
 fi
 

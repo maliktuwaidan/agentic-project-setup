@@ -103,6 +103,7 @@ verify() {
   if [ "$rc" = 0 ]; then ok "no stored secret in transcripts or shell history"
   elif [ "$rc" = 3 ]; then while IFS= read -r l; do case "$l" in WARN*) warn "secret seen: ${l#WARN }" ;; esac; done <<<"$sc"
   else warn "agent-secrets scan failed (run it for details)"; fi
+  verify_access
   [ ! -f "$HOME/.ssh/agent-stack-kit" ] || warn "plain kit deploy key ~/.ssh/agent-stack-kit: run agent-lessons push-key (moves it into the store)"
   local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
   if [ "$n" -eq 1 ]; then ok "rtk hook appears once"; else bad "rtk hook appears $n times (want 1)"; fi

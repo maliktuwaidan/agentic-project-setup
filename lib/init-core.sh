@@ -9,17 +9,19 @@ if [ -d "$TEMPLATE" ]; then
     [ "$rel" = "PROJECT-SETUP.md" ] && continue
     case "$FORGE:$rel" in
       github:*) ;;
-      *:.github/CODEOWNERS) continue ;;   # forgejo: .forgejo/CODEOWNERS below, own path syntax
+      *:.github/CODEOWNERS) continue ;;   # forgejo, gitea, gitlab: their own CODEOWNERS below
       forgejo:.github/PULL_REQUEST_TEMPLATE.md) put .forgejo/pull_request_template.md < "$f"; continue ;;
+      gitea:.github/PULL_REQUEST_TEMPLATE.md) put .gitea/pull_request_template.md < "$f"; continue ;;
+      gitlab:.github/PULL_REQUEST_TEMPLATE.md) put .gitlab/merge_request_templates/Default.md < "$f"; continue ;;
     esac
     put "$rel" < "$f"
   done < <(find "$TEMPLATE" -type f -print0 | sort -z)
 else
   warn "template not found at $TEMPLATE (run bootstrap.sh first). Skipping docs."
 fi
-if [ "$FORGE" = forgejo ]; then
-put .forgejo/CODEOWNERS <<'EOF'
-# Forgejo code owners: a path regular expression, then owners (@user or @org/team).
+if [ "$FORGE" = forgejo ] || [ "$FORGE" = gitea ]; then
+put ".$FORGE/CODEOWNERS" <<'EOF'
+# Code owners (Forgejo, Gitea): a path regular expression, then owners (@user or @org/team).
 # Uncomment and replace <owner>. Left commented so no review is requested before you fill it in.
 # .*                    @<owner>
 # \.forgejo/.*          @<owner>
@@ -28,6 +30,19 @@ put .forgejo/CODEOWNERS <<'EOF'
 # SECURITY\.md          @<owner>
 # brands/.*             @<owner>
 # docs/adr/.*           @<owner>
+EOF
+fi
+if [ "$FORGE" = gitlab ]; then
+put .gitlab/CODEOWNERS <<'EOF'
+# GitLab code owners: a path pattern (gitignore style), then owners (@user or @group).
+# Uncomment and replace <owner>. Left commented so no approval is required before you fill it in.
+# *                     @<owner>
+# /.gitlab/             @<owner>
+# /lefthook.yml         @<owner>
+# /.agent-stack.json    @<owner>
+# /SECURITY.md          @<owner>
+# /brands/              @<owner>
+# /docs/adr/            @<owner>
 EOF
 fi
 # file size limit: record files already over 5,000 tok once, when the check arrives (this run wrote the script);

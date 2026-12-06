@@ -25,7 +25,7 @@ out="$(agent-secrets allow DB_URL 'printenv DB_URL' 2>&1)"; grep -q 'owner comma
 # owner stores values (pty) : repo + global
 tty "agent-secrets set DB_URL" 's3cr3t-db-value\ns3cr3t-db-value\n' >/dev/null 2>&1
 tty "agent-secrets set API_TOKEN --global" 'glob4l-token-xyz\nglob4l-token-xyz\n' >/dev/null 2>&1
-[ -f "$T/.config/agent-stack/secrets/repos/acme__app.toml" ] && ok "repo file acme__app.toml" || no "repo file"
+[ -f "$T/.config/agent-stack/secrets/repos/github.com__acme__app.toml" ] && ok "repo file github.com__acme__app.toml" || no "repo file"
 grep -q 's3cr3t' -r "$T/.config" && no "plaintext on disk" || ok "no plaintext on disk"
 
 # run before allow: refused
@@ -70,7 +70,7 @@ old="$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")"
 agent-secrets ssh-new SSH_KIT --global --replace >/dev/null 2>&1
 SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null | grep -qF "$old" && no "rotated key still in agent" || ok "rotate: old key leaves the agent"
 ssh-keygen -q -t ed25519 -N '' -f "$T/plainkey"
-agent-secrets ssh-import SSH_REPO "$T/plainkey" >/dev/null 2>&1 && [ ! -e "$T/plainkey" ] && [ -s "$T/.ssh/agent-stack/acme__app/SSH_REPO.pub" ] \
+agent-secrets ssh-import SSH_REPO "$T/plainkey" >/dev/null 2>&1 && [ ! -e "$T/plainkey" ] && [ -s "$T/.ssh/agent-stack/github.com__acme__app/SSH_REPO.pub" ] \
   && ok "ssh-import: repo scope, plain file removed" || no "ssh-import"
 (cd "$R2" && agent-secrets ssh-pub SSH_REPO >/dev/null 2>&1) && no "repo key seen from other repo" || ok "repo key stays in its repo"
 
@@ -82,7 +82,24 @@ out="$(agent-secrets scan 2>&1)"; rc=$?
 echo '{"m":"value s3cr3t-db-value here"}' >> "$T/.claude/projects/p/a.jsonl"
 agent-secrets ssh-pub SSH_KIT >/dev/null
 out="$(agent-secrets scan 2>&1)"; rc=$?
-[ "$rc" = 3 ] && grep -q '^WARN DB_URL (acme__app) seen in: .*a.jsonl' <<<"$out" && ok "scan finds a leaked value" || no "scan hit: rc=$rc $out"
+[ "$rc" = 3 ] && grep -q '^WARN DB_URL (github.com__acme__app) seen in: .*a.jsonl' <<<"$out" && ok "scan finds a leaked value" || no "scan hit: rc=$rc $out"
 grep -q 's3cr3t' <<<"$out" && no "scan prints the value" || ok "scan never prints values"
+# git credential helper: the token is the password, only for 'get'
+out="$(printf 'protocol=https\nhost=github.com\n\n' | agent-secrets git-credential DB_URL --user x-token-auth get 2>&1)"
+[ "$out" = "$(printf 'username=x-token-auth\npassword=s3cr3t-db-value')" ] && ok "git-credential get" || no "git-credential: $out"
+out="$(printf 'protocol=https\n\n' | agent-secrets git-credential DB_URL --user u store 2>&1)"
+[ -z "$out" ] && ok "git-credential store: nothing printed" || no "git-credential store: $out"
+out="$(cd "$T" && printf '\n' | agent-secrets git-credential DB_URL --user u --repo-dir "$R" get 2>&1)"
+grep -q 'password=s3cr3t-db-value' <<<"$out" && ok "git-credential --repo-dir" || no "git-credential --repo-dir"
+
+# old store names (owner__repo, before the host was added) move once
+L="$T/work/legacy"; mkdir -p "$L"; (cd "$L" && git init -q && git remote add origin https://example.org/old/legacy.git)
+SD="$T/.config/agent-stack/secrets"
+cp "$SD/repos/github.com__acme__app.toml" "$SD/repos/old__legacy.toml"
+jq '.repos["old__legacy"] = {"DB_URL":["printenv DB_URL"]}' "$SD/allow.json" > "$SD/a.tmp" && mv "$SD/a.tmp" "$SD/allow.json"
+out="$(cd "$L" && agent-secrets run --only DB_URL -- printenv DB_URL 2>&1)"
+[ -f "$SD/repos/example.org__old__legacy.toml" ] && [ ! -f "$SD/repos/old__legacy.toml" ] && grep -q REDACTED <<<"$out" \
+  && jq -e '.repos["example.org__old__legacy"] and (.repos["old__legacy"] | not)' "$SD/allow.json" >/dev/null \
+  && ok "legacy name migrated (store, allow list)" || no "legacy migration: $out"
 SSH_AUTH_SOCK="$SOCK" ssh-agent -k >/dev/null 2>&1; pkill -f "ssh-agent -a $SOCK" 2>/dev/null
 echo "passed=$pass failed=$fail"; rm -rf "$T"; [ "$fail" = 0 ]

@@ -6,7 +6,8 @@
 #   agent-project-init --yes           no question (for agents, after the user agreed)
 #   agent-project-init --dry-run       show the plan only
 #   agent-project-init --with fastlane,context7 --without web
-#   agent-project-init --forge forgejo   github | forgejo | other (default: detected, then kept in .agent-stack.json)
+#   agent-project-init --forge gitlab    github | gitlab | forgejo | gitea | bitbucket | gerrit | other
+#                                      (default: detected, then kept in .agent-stack.json; agent-repo-access sets it too)
 #
 # Components:
 #   auto-detected: web, api, mobile, container, brands
@@ -46,7 +47,8 @@ while [ $# -gt 0 ]; do
     --with) WITH="${2:-}"; shift ;;
     --without) WITHOUT="${2:-}"; shift ;;
     --forge) FORGE_ARG="${2:-}"; shift
-             case "$FORGE_ARG" in github|forgejo|other) ;; *) echo "--forge: github, forgejo or other" >&2; exit 2 ;; esac ;;
+             case "$FORGE_ARG" in github|gitlab|forgejo|gitea|bitbucket|gerrit|other) ;;
+               *) echo "--forge: github, gitlab, forgejo, gitea, bitbucket, gerrit or other" >&2; exit 2 ;; esac ;;
     -h|--help) sed -n 2,16p "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac

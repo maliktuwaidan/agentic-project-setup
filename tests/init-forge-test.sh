@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: tests/init-forge-test.sh <kit dir>
-# agent-project-init forge detection: GitHub-only files only on GitHub, Forgejo files on Forgejo (temp repos, temp HOME)
+# agent-project-init forge detection: GitHub-only files only on GitHub; Forgejo, Gitea, GitLab files on those (temp repos, temp HOME)
 set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T=/tmp/init-forge-test
 rm -rf /tmp/init-forge-test; mkdir -p "$T/home"
@@ -47,6 +47,15 @@ init --forge forgejo
 
 new_repo ""; init
 [ "$(forge)" = github ] && ok "no origin: github (default)" || no "no origin"
-init --forge gitlab; [ $? = 2 ] && ok "--forge with a bad value: exit 2" || no "bad --forge"
+init --forge sourcehut; [ $? = 2 ] && ok "--forge with a bad value: exit 2" || no "bad --forge"
+
+# GitLab (decision 33): gitlab.com origin, .gitlab/ files, no GitHub-only files, setup hint
+new_repo https://gitlab.com/g/sub/r.git; init
+[ "$(forge)" = gitlab ] && has_none "${GH_ONLY[@]}" .github/PULL_REQUEST_TEMPLATE.md && has_all .gitlab/CODEOWNERS .gitlab/merge_request_templates/Default.md \
+  && grep -q 'in .gitlab-ci.yml' "$T/out" && grep -q 'agent-repo-access setup' "$T/out" && ok "gitlab.com: GitLab files, CI step, setup hint" || no "gitlab.com"
+new_repo https://git.example.net/o/r.git; mkdir -p "$T/repo/.gitea"; init
+[ "$(forge)" = gitea ] && has_all .gitea/CODEOWNERS .gitea/pull_request_template.md && has_none "${GH_ONLY[@]}" && ok ".gitea/ folder: Gitea files" || no ".gitea/"
+new_repo https://bitbucket.org/ws/r.git; init
+[ "$(forge)" = bitbucket ] && has_none "${GH_ONLY[@]}" .gitlab/CODEOWNERS && grep -q 'bitbucket-pipelines.yml' "$T/out" && ok "bitbucket.org: no forge files, CI step" || no "bitbucket.org"
 
 exit "$fails"

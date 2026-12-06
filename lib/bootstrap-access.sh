@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# agent-stack bootstrap part: private repos and other forges (decision 33). Server questions with saved
+# answers, the pinned forge CLI (only when private repos are on), agent-repo-access and agent-forge.
+# Sourced by bootstrap.sh; not run on its own.
+# shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
+
+ACCESS_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack"
+
+server_choice() { # server_choice <file> <flag on|off|""> <question>: sets CHOICE from the flag, else the saved
+  # answer, else a question (terminal only). No terminal and no answer yet: off for this run, asked next time.
+  local f="$ACCESS_CONF/$1" v="$2" a=""
+  if [ -z "$v" ]; then v="$(cat "$f" 2>/dev/null || true)"; fi
+  if [ -z "$v" ] && [ -t 0 ] && [ -t 2 ]; then
+    read -r -p "$3 [y/N] " a || true
+    case "$a" in y|Y|yes) v=on ;; *) v=off ;; esac
+  fi
+  if [ -n "$v" ] && [ "$(cat "$f" 2>/dev/null || true)" != "$v" ]; then
+    mkdir -p "$ACCESS_CONF"; echo "$v" > "$f"; log "$1: $v (kept until changed)"
+  fi
+  CHOICE="${v:-off}"
+}
+
+install_forge() {
+  if tool_is forge "$FORGE_V" version; then log "forge $FORGE_V present"; return 0; fi
+  local a=amd64 sha="FORGE_SHA_$ARCH"; [ "$ARCH" = aarch64 ] && a=arm64
+  fetch_verified "https://github.com/git-pkgs/forge/releases/download/v$FORGE_V/forge_${FORGE_V}_linux_$a.tar.gz" "${!sha}" /tmp/forge.tgz
+  tar -xzf /tmp/forge.tgz -C "$BIN_DIR" forge && rm -f /tmp/forge.tgz
+  chmod +x "$BIN_DIR/forge"; log "forge $FORGE_V installed (PRs and merges on GitLab, Forgejo, Gitea, Bitbucket)"
+}
+
+setup_access() { # setup_access <private on|off|""> <gh-git on|off|"">
+  local priv ghgit ad="$HOME/.local/share/agent-stack/repo-access"
+  # commands: always installed (small); agent-forge says "not set up" until the owner runs agent-repo-access
+  rm -rf "${ad:?}"; mkdir -p "$ad/lib"
+  install -m 755 "$HERE/repo-access.sh" "$ad/repo-access.sh"
+  install -m 644 "$HERE"/lib/access-*.sh "$ad/lib/"
+  ln -sfn "$ad/repo-access.sh" "$BIN_DIR/agent-repo-access"
+  install -m 755 "$HERE/forge.sh" "$BIN_DIR/agent-forge"
+
+  server_choice private-repos "$1" "Do projects on this server use private repos, another forge than github.com, or private dependencies?"; priv="$CHOICE"
+  if [ "$priv" = on ]; then install_forge; log "private repos: in each such repo run 'agent-repo-access setup' (owner, terminal)"; fi
+
+  if have gh && gh auth status >/dev/null 2>&1; then
+    server_choice gh-git "$2" "Let git use the gh login for HTTPS on github.com (gh auth setup-git)?"; ghgit="$CHOICE"
+    if [ "$ghgit" = on ]; then gh auth setup-git >/dev/null 2>&1 && log "git uses the gh login on github.com" || warn "gh auth setup-git failed"; fi
+  fi
+}
+
+verify_access() {
+  chk "agent-repo-access"      test -x "$BIN_DIR/agent-repo-access"
+  chk "agent-forge"            test -x "$BIN_DIR/agent-forge"
+  [ "$(cat "$ACCESS_CONF/private-repos" 2>/dev/null || true)" = on ] || return 0
+  chk "forge $FORGE_V"         tool_is forge "$FORGE_V" version
+  local out rc=0 l
+  out="$("$BIN_DIR/agent-repo-access" check --all 2>&1)" || rc=$?
+  while IFS= read -r l; do case "$l" in WARN*) warn "repo access: ${l#WARN }" ;; esac; done <<<"$out"
+  [ "$rc" != 0 ] || ok "repo access: every set-up repo fetches and pushes"
+}
