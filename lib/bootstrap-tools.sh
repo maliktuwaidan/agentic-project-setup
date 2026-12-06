@@ -29,6 +29,12 @@ install_node() { # official tarball, pinned sha256, into ~/.local
   log "node $NODE_V -> $dir"
 }
 
+kit_gh_stale() { # gh in ~/.local/bin (where the kit puts it) is older than the pin
+  local v; [ -x "$BIN_DIR/gh" ] || return 1
+  v="$("$BIN_DIR/gh" --version 2>/dev/null | awk 'NR==1{print $3}')"
+  [ -n "$v" ] && ! version_ge "$v" "$GH_V"
+}
+
 install_gh() { # official tarball, pinned sha256, into ~/.local/bin
   local a=amd64 sha="GH_SHA_$ARCH" tmp
   [ "$ARCH" = aarch64 ] && a=arm64
@@ -84,7 +90,7 @@ install_prereqs() {
     if is_musl; then pkg_install nodejs npm; else install_node; fi
   elif kit_node_stale; then install_node
   fi
-  have gh || install_gh
+  if ! have gh || kit_gh_stale; then install_gh; fi
   have uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   have claude || curl -fsSL https://claude.ai/install.sh | bash -s stable
 }
@@ -95,6 +101,7 @@ check_prereqs() {
   [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}. Run with --install-prereqs or see 01-prereqs.md."
   node_ok || die "Node 20+ required."
   ! kit_node_stale || warn "kit Node is not the pinned $NODE_V: rerun with --install-prereqs"
+  ! kit_gh_stale || warn "gh in $BIN_DIR is older than the pinned $GH_V: rerun with --install-prereqs"
   check_platform
   # Bash sandbox (settings require it: failIfUnavailable). Containers have no user namespaces.
   local cv sbmsg=""; cv="$(claude --version 2>/dev/null | awk '{print $1}')"

@@ -11,6 +11,17 @@ verify_kit() { # C: kit clone current, push access, mirror workflow
     behind="$(git -C "$HERE" rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)"
     if [ "$behind" = "0" ]; then ok "kit up to date with origin"; else warn "kit is $behind commit(s) behind: run $HERE/install.sh"; fi
   else warn "cannot reach kit origin (offline?)"; fi
+  local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/last-update" au age
+  au="$("$BIN_DIR/agent-stack-update" --status 2>/dev/null | sed -n '1s/^auto-update: //p')"
+  case "$au" in
+    systemd|cron)
+      age=$(( $(date +%s) - $(stat -c %Y "$st" 2>/dev/null || date +%s) ))
+      if [ ! -f "$st" ]; then ok "auto-update on ($au), no run yet"
+      elif grep -q ' fail ' "$st"; then warn "auto-update: last run failed: $(cut -d' ' -f3- "$st")"
+      elif [ "$age" -gt 691200 ]; then warn "auto-update: no successful run in 8 days (a session always running?): agent-stack-update --run --force"
+      else ok "auto-update on ($au): $(cut -d' ' -f3- "$st")"; fi ;;
+    *) ok "auto-update off (opt-in: install.sh --auto-update)" ;;
+  esac
   if [ "$PUSH_KEY" = "1" ]; then
     if "$BIN_DIR/agent-lessons" check-push --repo "$HERE" >/dev/null 2>&1; then ok "kit push over SSH (dry run)"
     else warn "kit push not ready: agent-lessons check-push"; fi

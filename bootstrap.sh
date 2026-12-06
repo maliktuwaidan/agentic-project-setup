@@ -11,6 +11,8 @@
 #   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node LTS (pinned), uv, Claude Code,
 #                                     bubblewrap, socat (+ AppArmor profile for bwrap when needed)
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
+#   ./bootstrap.sh --auto-update      turn on the daily kit update (agent-stack-update); --no-auto-update turns it off;
+#                                     without either flag the server keeps its current choice (UPGRADE.md)
 #   ./bootstrap.sh --verify           run the checks only
 #
 # GitHub access step: gh login (GH_TOKEN, or device code when a terminal is open), then
@@ -29,7 +31,7 @@ SUPERPOWERS_REF="v7.0.2"
 PONYTAIL_REF="v5.3.3"
 GRAPHIFY_REF="v0.9.127"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
 GRAPHIFY_PY="0.9.127"
-ADHD_REF="v0.4.1"
+ADHD_REF="v0.4.1"        # v0.5.0 out 2026-12-06 (hook flag lookup only): bump on or after 2026-12-09 (3-day rule)
 DIAGRAM_REF="d493a68c765801dc4dd656f023d30534df41f51a"  # cathrynlavery/diagram-design: no tags upstream, pinned by commit SHA
 TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no tags upstream, pinned by commit SHA
 MATTPOCOCK_REF="v1.3.2"
@@ -56,9 +58,9 @@ OPENGREP_MUSL_SHA_x86_64="aa03c3bfff105dc122cbbe6e239dc39a5cae486f1837bba3af7a16
 OPENGREP_MUSL_SHA_aarch64="17c6917b53d8f8af794d8effb13c1a068018c602435d33fefc105aaa23d96f4b"
 
 # prereqs as user-space binaries in ~/.local (same on every distro, no root): --install-prereqs
-GH_V="2.103.3"        # cli/cli gh_<v>_checksums.txt
-GH_SHA_x86_64="4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
-GH_SHA_aarch64="ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63"
+GH_V="2.106.0"        # cli/cli gh_<v>_checksums.txt; 2.106.1 (2026-12-03) can go in on or after 2026-12-07
+GH_SHA_x86_64="a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033"
+GH_SHA_aarch64="5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67"
 NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
@@ -123,13 +125,15 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
 . "$HERE/lib/bootstrap-verify.sh"
 
 main() {
-  local only_verify=0 prereqs=0
+  local only_verify=0 prereqs=0 auto=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
     case "$a" in
       --verify) only_verify=1 ;;
       --install-prereqs) prereqs=1 ;;
       --no-push-key) PUSH_KEY=0 ;;
+      --auto-update) auto=on ;;
+      --no-auto-update) auto=off ;;
       *) die "unknown option: $a" ;;
     esac
   done
@@ -142,6 +146,7 @@ main() {
   install_plugins
   install_skills
   install_config
+  setup_auto_update "$auto"
   prune_backups
   setup_github
   verify

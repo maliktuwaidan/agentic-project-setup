@@ -9,7 +9,8 @@
 # Update:
 #   ~/agent-stack/install.sh
 #
-# Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify.
+# Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify, --auto-update, --no-auto-update.
+# How to upgrade a server, and the daily auto-update: UPGRADE.md.
 # Env:
 #   AGENT_STACK_DIR       kit folder (default ~/agent-stack)
 #   AGENT_STACK_REPO_URL  clone URL (default the GitHub repo below)

@@ -20,7 +20,7 @@
 | ssh, ssh-keygen | any | `agent-lessons push-key` makes the kit deploy key; `agent-secrets init` makes the secrets key | distro package (`openssh-client`, `openssh-clients`, `openssh`, Alpine `openssh-keygen`) |
 | bubblewrap, socat | any | Claude Code Bash sandbox on Linux (bootstrap turns it on; Claude Code will not start without it) | distro package `bubblewrap socat`; on Ubuntu 23.10+ also the AppArmor profile below |
 | python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
-| GitHub CLI `gh` | `2.103.3` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh` |
+| GitHub CLI `gh` | `2.106.0` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh` |
 | Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
 | uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
 | Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |

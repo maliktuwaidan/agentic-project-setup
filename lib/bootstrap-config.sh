@@ -27,6 +27,7 @@ PERM_DENY='[
   "Edit(~/.config/gh/**)",
   "Edit(~/.config/fnox/**)",
   "Edit(~/.config/agent-stack/**)",
+  "Edit(~/.config/systemd/**)",
   "Edit(~/.claude/settings.json)",
   "Edit(~/.local/bin/**)",
   "Edit(~/.gitconfig)",
@@ -233,6 +234,7 @@ install_config() {
   sed "1s|.*|#!$py|" "$HERE/token-audit.py" > "$BIN_DIR/agent-token-audit"
   chmod 755 "$BIN_DIR/agent-token-audit"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
+  install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
   [ -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md" ] || \
     printf '# Stack lessons inbox\n\nStack lessons from this server. Format: /lesson skill. Send with: agent-lessons stack-sync\n\n<!-- entries below -->\n' \
     > "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
@@ -251,6 +253,16 @@ install_config() {
   install -m 644 "$HERE"/lib/init-*.sh "$pi/lib/"
   ln -sfn "$pi/project-init.sh" "$BIN_DIR/agent-project-init"
   log "template -> $CLAUDE_DIR/templates/product-brand-project, initializer -> $BIN_DIR/agent-project-init"
+}
+
+# ---------- auto-update: opt-in, the owner's choice is kept on later runs ----------
+setup_auto_update() { # setup_auto_update <on|off|"">
+  case "$1" in
+    on)  if [ "$PUSH_KEY" = "1" ]; then "$BIN_DIR/agent-stack-update" --enable
+         else "$BIN_DIR/agent-stack-update" --enable --no-push-key; fi || warn "auto-update not turned on: see message above" ;;
+    off) "$BIN_DIR/agent-stack-update" --disable ;;
+    *)   "$BIN_DIR/agent-stack-update" --refresh ;;
+  esac
 }
 
 # ---------- GitHub access: gh login + kit deploy key ----------
