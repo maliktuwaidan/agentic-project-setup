@@ -6,6 +6,7 @@
 #   agent-project-init --yes           no question (for agents, after the user agreed)
 #   agent-project-init --dry-run       show the plan only
 #   agent-project-init --with fastlane,context7 --without web
+#   agent-project-init --forge forgejo   github | forgejo | other (default: detected, then kept in .agent-stack.json)
 #
 # Components:
 #   auto-detected: web, api, mobile, container, brands
@@ -37,14 +38,16 @@ MOBSF_V="v4.6.9"
 ALL=(web api mobile container brands fastlane mobsf context7)
 OPT_IN=(fastlane mobsf context7)
 
-YES=0; DRY=0; WITH=""; WITHOUT=""
+YES=0; DRY=0; WITH=""; WITHOUT=""; FORGE_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) YES=1 ;;
     --dry-run) DRY=1 ;;
     --with) WITH="${2:-}"; shift ;;
     --without) WITHOUT="${2:-}"; shift ;;
-    -h|--help) sed -n 2,15p "$0"; exit 0 ;;
+    --forge) FORGE_ARG="${2:-}"; shift
+             case "$FORGE_ARG" in github|forgejo|other) ;; *) echo "--forge: github, forgejo or other" >&2; exit 2 ;; esac ;;
+    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
