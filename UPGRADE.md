@@ -30,6 +30,7 @@ Claude Code updates itself. When a check says "Claude Code 2.1.285+ needed", run
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
+| Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
 
 Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
 
