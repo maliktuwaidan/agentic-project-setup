@@ -95,7 +95,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
-| Reply shape | i-have-adhd `v0.4.1` | server |
+| Reply shape | i-have-adhd `v0.4.1` (compact rules in `MAIN.md`: simple English, tables for todos and comparisons, per-server deploy table) | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Guards | Claude Code `permissions.deny` / `allow` / `ask`, `agent-guard` hook | server |
 | Bash sandbox | Claude Code sandbox (bubblewrap), auto-allow, strict | server, + per-repo domains |

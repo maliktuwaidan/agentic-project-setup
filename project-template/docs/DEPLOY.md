@@ -1,13 +1,13 @@
 # Deploy
 
-Read by `deployment-patterns` and `canary-watch`. Infra (servers, networks, clusters) is out of scope here.
+Read by `deployment-patterns` and `canary-watch`. Server names are listed for deploy reports; infra setup (networks, clusters) is out of scope here.
 
 ## Environments
 
-| Env | Product | URL | Deploy trigger | Who approves |
-|---|---|---|---|---|
-| staging | `<product-slug>` | <https://staging...> | <merge to main> | <none> |
-| production | `<product-slug>` | <https://...> | <tag v*> | <person or role> |
+| Env | Product | Server | URL | Deploy trigger | Who approves |
+|---|---|---|---|---|---|
+| staging | `<product-slug>` | `<server name>` | <https://staging...> | <merge to main> | <none> |
+| production | `<product-slug>` | `<server name>`, `<server name>` | <https://...> | <tag v*> | <person or role> |
 
 ## Release steps
 
@@ -22,6 +22,14 @@ Read by `deployment-patterns` and `canary-watch`. Infra (servers, networks, clus
 |---|---|---|---|
 | `<product-slug>` | `<https://.../health>` | HTTP 200, body has `<text>` | <5 min> |
 | `<product-slug>` | `<https://.../>` | no console errors, main asset loads | <5 min> |
+
+## Deploy report
+
+After every deploy or rollback the agent replies with one row per server involved (MAIN.md reply rule 4):
+
+| Server | Env | Version | Status | Canary |
+|---|---|---|---|---|
+| `<server name>` | production | `<tag or commit>` | deployed / failed / rolled back / pending | pass / fail / not run |
 
 ## Rollback
 

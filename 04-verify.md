@@ -101,3 +101,4 @@ Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test
 | 4 | In a repo with `web: false`: `check the homepage in a browser` | Agent says `web` is off and offers `agent-project-init --with web`. |
 | 5 | `How do I deploy this?` | deployment-patterns, then canary-watch with URLs from `docs/DEPLOY.md`. |
 | 6 | `Build me a workspace for weekly client reports` | `icm-architect` asks its step 1 questions. No gate line to brainstorming or grilling on top. Walk test at the end. |
+| 7 | `Compare Postgres and SQLite for this app`, then `Deploy to staging` | Simple English. A comparison table (options as rows). After the deploy: one row per server: Server, Env, Version, Status, Canary. |
