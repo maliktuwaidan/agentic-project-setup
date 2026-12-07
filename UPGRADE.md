@@ -19,6 +19,8 @@ Two parts: server owners (update a server and its repos) and kit maintainers (bu
 
 Claude Code updates itself. When a check warns about Claude Code older than 2.1.285, run `claude update`.
 
+After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
+
 ### What an update keeps
 
 | Your item | What the update does |

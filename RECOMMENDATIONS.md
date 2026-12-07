@@ -1,0 +1,65 @@
+# Recommendations: config and owner tasks
+
+What to choose, and what to do, so a server and its repos stay safe and working. Each part links to the doc with the details. Since decision 31 there is no Bash sandbox: every Bash command runs with no prompt, and the agent can read every key and token on the server. The choices below keep the damage small if a key is seen.
+
+## 1. Recommended server config
+
+| Setting | Recommended | Why | How |
+|---|---|---|---|
+| Install | `--install-prereqs` on a new server | installs base packages, pinned gh and Node, `ssh-agent` | `curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup/main/install.sh \| sh -s -- --install-prereqs`, then `claude` once to log in |
+| Install with no terminal (cloud-init, CI) | Pass every answer as a flag | no question waits; an unanswered question counts as "off" for that run | `GH_TOKEN=... sh -s -- --install-prereqs --private-repos --no-gh-git` |
+| Private repos, other forges, private deps | `--private-repos` only where needed | installs the pinned `forge` CLI; servers without it stay smaller | `~/agent-stack/install.sh --private-repos` (`--no-private-repos` turns it off) |
+| git over HTTPS with the gh login | `--no-gh-git` (default) | a per-repo deploy key reaches one repo; the gh login reaches every repo your account can see | turn on (`--gh-git`) only on a server that works only on your own GitHub repos |
+| Auto-update | On for dev servers; off for servers that can deploy to production | whatever merges to the kit's `main` runs there the next night | `--auto-update` / `--no-auto-update` (kept) |
+| Failure reports | On (default) | the summary is redacted and has no logs; it helps fix install bugs | `--no-report` only if even redacted distro and tool names must stay private |
+| Stack lessons | Keep the kit deploy key (default) | lets the server send lessons back to the kit by PR | `--no-push-key` on client servers that must not push anywhere |
+| Permission mode | `auto` (kit default when unset) | no prompts for routine work; Read and Edit deny rules still apply | leave `permissions.defaultMode` unset, or set `auto` |
+| Secrets store | Default (fnox, age, always unlocked) | unattended runs keep working | back up `~/.config/fnox/agent-stack-ed25519` offline, once |
+| Claude Code | 2.1.285 or newer | tested minimum | `claude update` |
+
+## 2. Owner tasks after upgrading to decision 31 to 33
+
+| Rank | Severity | Mandatory | Why | Action |
+|---|---|---|---|---|
+| 1 | High | Yes | The server still runs the old kit: sandbox settings, plain kit deploy key | `~/agent-stack/install.sh` (auto-update servers: the next night), then start a new Claude session |
+| 2 | High | Yes | Without the store key, every stored secret and SSH key is lost | Copy `~/.config/fnox/agent-stack-ed25519` to offline storage |
+| 3 | High | Yes | The update moves `~/.ssh/agent-stack-kit` into the store; the push must still work | `agent-lessons check-push` shows "push to kit repo OK" |
+| 4 | High | Yes, if a repo is private or off GitHub | Agents cannot push or merge there until it is set up | `~/agent-stack/install.sh --private-repos`, then in each such repo `agent-repo-access setup` (section 3) |
+| 5 | Medium | Yes | First real run on a non-GitHub forge | One private repo end to end: `04-verify.md` C22 |
+| 6 | Medium | No | Answer the new install questions with a terminal once, so unattended runs know your choice | `~/agent-stack/install.sh` in a terminal; answer private repos and gh-git |
+| 7 | Low | No | Old packages no longer used | Remove bubblewrap, socat and the bwrap AppArmor profile if nothing else needs them |
+
+## 3. Per-repo checklist
+
+| Rank | Severity | Mandatory | Why | Action |
+|---|---|---|---|---|
+| 1 | High | Yes | Turns on only the parts this repo needs | `agent-project-init --dry-run`, then `agent-project-init`; commit the files |
+| 2 | High | Yes, for private repos and non-GitHub forges | Push auth, PR token and merge policy | `agent-repo-access setup` in your terminal; add the deploy key it prints (write access), or paste a one-time admin token |
+| 3 | High | Yes | `agent-forge pr merge` waits for checks; the forge must require them too | On the forge: protect `main` (PR required, required status checks, no force push) |
+| 4 | High | Yes | Pick who merges | `.agent-stack.json` `.merge.policy`: `auto` for your own repos; `ask` when a merge to `main` deploys to production; `none` for push only. `.merge.method`: `squash` |
+| 5 | Medium | Yes, if it has private dependencies | Tools that run git need a read token per host | `agent-repo-access deps`; use read-only tokens, scoped to the repos the dependencies live in |
+| 6 | Medium | Yes, if a command needs a secret | Values stay out of the repo and the transcript | `agent-secrets set NAME`, then `agent-secrets allow NAME '<exact command>'` (no globs); CI names in `.agent-stack.json` `.secrets.ci`, then `agent-secrets ci-check` |
+| 7 | Medium | Yes | Proves fetch, push and token work | `agent-repo-access check` |
+| 8 | Low | No | Owner files the kit leaves for you | Fill CODEOWNERS (for your forge) and the contact in `SECURITY.md` |
+
+Choose the narrowest push auth that works:
+
+| Forge | Recommended push auth | Token for PRs and merges |
+|---|---|---|
+| github.com | SSH deploy key (`--access ssh`); `gh` login only for your own repos | none if `gh` can see the repo, else a fine-grained token (`GH_TOKEN`) |
+| GitLab, Forgejo, Gitea, GitHub Enterprise | SSH deploy key with write access | project or repo access token (`FORGE_TOKEN`) |
+| Bitbucket Cloud | HTTPS repo access token (its repo keys are read-only) | the same token |
+| Gerrit, other hosts | SSH deploy key | none: push only, or `.merge.command` |
+
+## 4. Periodic maintenance
+
+| Rank | Severity | Mandatory | Why | Action |
+|---|---|---|---|---|
+| 1 | High | Yes | A stored secret seen in a transcript or shell history must be replaced | When verify shows `secret seen: NAME`: rotate it at the source, then `agent-secrets set NAME` (SSH: `agent-secrets ssh-new NAME --replace` and swap the key on the forge) |
+| 2 | High | Yes | Verify warnings show broken access early | Weekly, or after each update: read the `WARN` lines of `~/agent-stack/bootstrap.sh --verify` (auto-update logs: `agent-stack-update --status`) |
+| 3 | Medium | Yes | A new or rebuilt server needs its own store key backup | After `agent-secrets init` on any server: back up `~/.config/fnox/agent-stack-ed25519` offline |
+| 4 | Medium | Yes | Old keys on forges are open doors | Every 3 months, and when a server is removed: delete unused deploy keys (`agent-stack <host>`) on each forge; `agent-repo-access remove` and `agent-secrets rm` on the server |
+| 5 | Medium | No | Allowed commands grow over time | Every 3 months: `agent-secrets list`; `agent-secrets revoke` what is no longer needed |
+| 6 | Medium | No | Tokens have no expiry in the kit (owner choice) | Set an expiry on the forge side where it offers one, and rotate before it ends (`agent-repo-access rotate`) |
+| 7 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
+| 8 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing) |
