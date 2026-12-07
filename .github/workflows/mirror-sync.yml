@@ -1,6 +1,7 @@
-# Ask the Forgejo pull mirror to sync right after a push to main.
-# Needs repo secret FORGEJO_TOKEN (Forgejo token, scope write:repository).
-# Without it the job exits OK and Forgejo keeps its 10 minute schedule.
+# Ask a Forgejo pull mirror to sync right after a push to main.
+# Needs repo variable FORGEJO_REPO_API (https://<host>/api/v1/repos/<owner>/<repo>) and repo secret
+# FORGEJO_TOKEN (Forgejo token, scope write:repository). Without either the job exits OK and the
+# mirror keeps its own schedule.
 name: mirror-sync
 
 on:
@@ -23,10 +24,10 @@ jobs:
       - name: Request Forgejo mirror sync
         env:
           FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
-          FORGEJO_REPO_API: https://git.nexus-interdata.com/api/v1/repos/nazgrel/agentic-project-setup
+          FORGEJO_REPO_API: ${{ vars.FORGEJO_REPO_API }}
         run: |
-          if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "::notice::FORGEJO_TOKEN not set: Forgejo pulls on its 10 minute schedule"
+          if [ -z "$FORGEJO_REPO_API" ] || [ -z "$FORGEJO_TOKEN" ]; then
+            echo "::notice::FORGEJO_REPO_API variable or FORGEJO_TOKEN secret not set: no sync request"
             exit 0
           fi
           curl -fsS --retry 3 --max-time 30 -X POST \

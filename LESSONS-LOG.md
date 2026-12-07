@@ -18,7 +18,6 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-05 | decision | token use | `CLAUDE.md` loads in every subagent (not Explore/Plan): keep a small core, inject main rules by SessionStart hook. | `03-CLAUDE.md` + `MAIN.md`; `agent-token-audit` budgets |
 | 2026-12-05 | decision | ponytail vs graphify | ponytail's code map repeats graphify (~400 to 600 tok per session). | `PONYTAIL_MAP=0`; audit check |
 | 2026-12-05 | decision | i-have-adhd | The full skill costs ~1,900 tok per start; compact rules in `MAIN.md` keep the behavior. | `ADHD_MODE=compact` |
-| 2026-12-05 | gotcha | Forgejo pull mirror | A mirror syncs only on the `update_mirrors` cron tick (every 10m), so the worst lag is about 20m. An existing repo cannot be turned into a pull mirror: delete it and migrate again. | `mirror-sync.yml` calls the `mirror-sync` API; `README.md` repo table |
 | 2026-12-05 | gotcha | Forgejo web upload | Upload drops the exec bit and takes at most 5 files per commit. | scripts tracked as `100755` in git; no `chmod` step |
 | 2026-12-05 | gotcha | `curl \| bash` installers | stdin is the pipe, so prompts get no input. Re-attach `/dev/tty` before running steps that prompt. | `install.sh` |
 | 2026-12-05 | decision | SSH to GitHub | Take GitHub host keys from the HTTPS `meta` API instead of trusting the first connect. One deploy key per server, push over SSH, fetch over HTTPS. | `agent-lessons push-key`, `check-push` |
