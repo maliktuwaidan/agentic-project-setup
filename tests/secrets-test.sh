@@ -3,9 +3,9 @@
 # behavior test for agent-secrets in a temp HOME (never touches the real one)
 set -uo pipefail
 KIT="$1"; FNOXBIN="$2"
-T="$(mktemp -d)"; export HOME="$T"; unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME
+T="$(mktemp -d)"; export HOME="$T"; unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR AGENT_SSH_SOCK AGENT_SECRETS_SCAN_PATHS
 export PATH="$FNOXBIN:$T/bin:/usr/local/bin:/usr/bin:/bin"
-mkdir -p "$T/bin"; install -m 755 "$KIT/secrets.sh" "$T/bin/agent-secrets"
+mkdir -p "$T/bin"; ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"   # a link: secrets.sh finds lib/ next to it
 pass=0; fail=0
 ok()  { echo "PASS $*"; pass=$((pass+1)); }
 no()  { echo "FAIL $*"; fail=$((fail+1)); }
@@ -56,4 +56,33 @@ cd "$R" || exit 1
 agent-secrets list 2>&1 | grep 'DB_URL' >/dev/null && ok "list shows names" || no "list"
 agent-secrets list 2>&1 | grep 's3cr3t' >/dev/null && no "list leaks" || ok "list has no values"
 agent-secrets doctor >/dev/null 2>&1 && ok doctor || { no doctor; agent-secrets doctor; }
+
+# SSH keys: private key only in the store, served by ssh-agent (decision 32)
+SOCK="$T/.local/state/agent-stack/ssh-agent.sock"
+agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && ok "ssh-new" || no "ssh-new"
+[ -s "$T/.ssh/agent-stack/global/SSH_KIT.pub" ] && ok "pub file written" || no "pub file"
+grep -rl 'OPENSSH PRIVATE KEY' "$T" --exclude=agent-stack-ed25519 >/dev/null 2>&1 && no "plain private key on disk" || ok "no plain private key on disk"
+agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && no "ssh-new over an existing key" || ok "existing key needs --replace"
+agent-secrets ssh-load SSH_KIT >/dev/null 2>&1 && SSH_AUTH_SOCK="$SOCK" ssh-add -L | grep -qF "$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")" \
+  && ok "ssh-load puts the key in the agent" || no "ssh-load"
+agent-secrets ssh SSH_KIT -G example.com 2>/dev/null | grep -q "^identityagent $SOCK" && ok "ssh uses the kit agent socket" || no "ssh -G"
+old="$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")"
+agent-secrets ssh-new SSH_KIT --global --replace >/dev/null 2>&1
+SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null | grep -qF "$old" && no "rotated key still in agent" || ok "rotate: old key leaves the agent"
+ssh-keygen -q -t ed25519 -N '' -f "$T/plainkey"
+agent-secrets ssh-import SSH_REPO "$T/plainkey" >/dev/null 2>&1 && [ ! -e "$T/plainkey" ] && [ -s "$T/.ssh/agent-stack/acme__app/SSH_REPO.pub" ] \
+  && ok "ssh-import: repo scope, plain file removed" || no "ssh-import"
+(cd "$R2" && agent-secrets ssh-pub SSH_REPO >/dev/null 2>&1) && no "repo key seen from other repo" || ok "repo key stays in its repo"
+
+# exposure scan (warn only)
+mkdir -p "$T/.claude/projects/p" "$T/.claude/plugins"
+echo '{"m":"ok"}' > "$T/.claude/projects/p/a.jsonl"; echo 's3cr3t-db-value' > "$T/.claude/plugins/x"
+out="$(agent-secrets scan 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'no stored value found' <<<"$out" && ok "scan clean (plugins skipped)" || no "scan clean: rc=$rc $out"
+echo '{"m":"value s3cr3t-db-value here"}' >> "$T/.claude/projects/p/a.jsonl"
+agent-secrets ssh-pub SSH_KIT >/dev/null
+out="$(agent-secrets scan 2>&1)"; rc=$?
+[ "$rc" = 3 ] && grep -q '^WARN DB_URL (acme__app) seen in: .*a.jsonl' <<<"$out" && ok "scan finds a leaked value" || no "scan hit: rc=$rc $out"
+grep -q 's3cr3t' <<<"$out" && no "scan prints the value" || ok "scan never prints values"
+SSH_AUTH_SOCK="$SOCK" ssh-agent -k >/dev/null 2>&1; pkill -f "ssh-agent -a $SOCK" 2>/dev/null
 echo "passed=$pass failed=$fail"; rm -rf "$T"; [ "$fail" = 0 ]

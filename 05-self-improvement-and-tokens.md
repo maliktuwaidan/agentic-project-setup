@@ -31,7 +31,7 @@ session gotcha / correction / small decision
 **Commands:**
 
 ```bash
-agent-lessons push-key                # bootstrap runs it: deploy key, SSH push URL, adds key via gh
+agent-lessons push-key                # bootstrap runs it: deploy key (in the store), SSH push URL, adds key via gh
 agent-lessons check-push              # SSH auth + dry-run push to the kit repo
 agent-lessons status                  # counts in both inboxes
 agent-lessons stack-sync              # commit stack lessons to the kit repo on a new branch (no push)

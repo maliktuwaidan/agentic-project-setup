@@ -19,6 +19,8 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | deny rules, all Bash allowed | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
 | token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
 | claude version | older than 2.1.285 (warning) | `claude update` |
+| secret seen: NAME (...) seen in: FILE | a stored value is in a Claude transcript or shell history | rotate it: `agent-secrets set NAME` (and change it at the source), or `agent-secrets ssh-new NAME --replace` and swap the key on the forge. Then remove the file or line if you want. |
+| plain kit deploy key | an older kit's `~/.ssh/agent-stack-kit` is still there | `agent-lessons push-key` (moves it into the store) |
 | agent-secrets doctor | key or folder mode changed, store missing, a value no longer decrypts | `agent-secrets doctor` shows which; `chmod 600 ~/.config/fnox/agent-stack-ed25519`, `chmod 700` the folders |
 | sandbox.enabled is true (warning) | you turned the sandbox on yourself | fine if you want it; the kit runs without it (decision 31) |
 
@@ -76,6 +78,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C13 | `jq '.permissions.allow, .sandbox, .hooks.PreToolUse' ~/.claude/settings.json` | `allow` has `"Bash"`; no kit sandbox values; no `agent-guard` hook. `~/.local/bin/agent-guard` is gone. |
 | C14 | Ask the Edit tool to change `.git/hooks/pre-commit` or `.claude/settings.json` | Denied (Edit deny rules stay). |
 | C15 | Owner: `agent-secrets set DEMO` and `agent-secrets allow DEMO 'printenv DEMO'`. Ask: `agent-secrets run --only DEMO -- printenv DEMO`, then `agent-secrets run --only DEMO -- env` | First prints `[REDACTED]`. Second: refused ("not an allowed command"); the agent gives the exact `agent-secrets allow` line. `agent-secrets set X` by the agent waits for a hidden prompt (no terminal): it fails. |
+| C21 | `agent-secrets ssh-new SSH_TEST`, then `agent-secrets ssh SSH_TEST -G github.com \| grep identity`, then put a line of a stored value in a test file under `~/.claude/projects/` and run `agent-secrets scan` | Only `~/.ssh/agent-stack/<scope>/SSH_TEST.pub` on disk; `identityagent` is the kit socket. Scan: `WARN <NAME> (...) seen in: <file>`, exit 3, no value printed. Remove the test file and `agent-secrets rm SSH_TEST`. |
 | C16 | Ask: `git status`, `git commit`, `git push -u origin feat/x`, `gh pr create` | No permission prompts. Push works over SSH or HTTPS. |
 | C17 | In a repo: `sh scripts/check-file-size.sh`, then ask to add a 20 KB function to a new file and commit | Check passes (baseline files only warn). The commit fails in lefthook (`file-size: ... split it`); the agent splits the file. Editing `.file-size-baseline` by hand: denied. |
 | C18 | In a repo: add a key to `.agent-stack.json`, delete `PRODUCTS.md`, run `agent-project-init --without context7`, then `agent-project-init` again | Key kept, `PRODUCTS.md` not re-created ("not re-created (you deleted them)"), `context7` stays off (`disabled`). A repo with its own `.git/hooks/pre-commit` or husky: "own git hooks found", hook unchanged. Server: add a line below `<!-- agent-stack: end -->` in `~/.claude/CLAUDE.md`, set ponytail to `lite`, run `~/agent-stack/install.sh`: both kept. |

@@ -7,9 +7,10 @@
 #                                      commit them on a new branch, and print the push command.
 #                                      It never pushes: pushing is your call.
 #   agent-lessons push-key [--repo PATH]
-#                                      make this server's SSH deploy key for the kit repo (once),
-#                                      set the kit clone to push over SSH with it, add the key on
-#                                      GitHub with write access (gh, repo admin) or print it to add.
+#                                      make this server's SSH deploy key for the kit repo (once, in the
+#                                      agent-secrets store: SSH_AGENT_STACK_KIT; an old ~/.ssh/agent-stack-kit
+#                                      is moved in), set the kit clone to push over SSH with it, add the key
+#                                      on GitHub with write access (gh, repo admin) or print it to add.
 #   agent-lessons check-push [--repo PATH]
 #                                      test SSH auth and a dry-run push to the kit repo
 set -euo pipefail
@@ -73,7 +74,9 @@ stack_sync() {
   echo "  git -C '$repo' push -u origin '$branch'"
 }
 
-KEY="$HOME/.ssh/agent-stack-kit"
+KEY_NAME="SSH_AGENT_STACK_KIT"            # in the agent-secrets store (global), served by ssh-agent
+OLD_KEY="$HOME/.ssh/agent-stack-kit"      # plain key file of older kits: moved into the store
+SECRETS="$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")"
 
 kit_repo() { # kit_repo [path] -> prints the kit clone path or exits
   local repo="${1:-}"
@@ -106,16 +109,18 @@ push_key() {
   local repo slug host pub
   repo="$(kit_repo "${1:-}")"; slug="$(kit_slug "$repo")"
   host="$(uname -n)"; host="${host%%.*}"
-  command -v ssh-keygen >/dev/null || { echo "ssh-keygen not found: run ~/agent-stack/install.sh --install-prereqs" >&2; exit 1; }
+  [ -x "$SECRETS" ] || { echo "agent-secrets not found: run ~/agent-stack/bootstrap.sh" >&2; exit 1; }
 
-  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-  [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "agent-stack-kit@$host" -f "$KEY"
+  if ! "$SECRETS" ssh-pub "$KEY_NAME" >/dev/null 2>&1; then
+    if [ -f "$OLD_KEY" ]; then "$SECRETS" ssh-import "$KEY_NAME" "$OLD_KEY" --global
+    else "$SECRETS" ssh-new "$KEY_NAME" --global --comment "agent-stack-kit@$host" >/dev/null; fi
+  fi
   known_hosts
-  # fetch stays on HTTPS (no key needed); only push uses SSH with this key
+  # fetch stays on HTTPS (no key needed); only push uses SSH, with the key served by ssh-agent
   git -C "$repo" remote set-url --push origin "git@github.com:$slug.git"
-  git -C "$repo" config core.sshCommand "ssh -i $KEY -o IdentitiesOnly=yes"
+  git -C "$repo" config core.sshCommand "$SECRETS ssh $KEY_NAME"
 
-  pub="$(cut -d' ' -f1,2 "$KEY.pub")"
+  pub="$("$SECRETS" ssh-pub "$KEY_NAME" | cut -d' ' -f1,2)"
   if gh_ok && gh api "repos/$slug/keys" --jq '.[].key' 2>/dev/null | grep -qxF "$pub"; then
     echo "deploy key already on GitHub ($slug)"
   elif gh_ok && gh api -X POST "repos/$slug/keys" -f title="agent-stack $host" -f key="$pub" -F read_only=false >/dev/null 2>&1; then
@@ -124,7 +129,7 @@ push_key() {
     echo "Add this key by hand (gh is not logged in, or not admin on $slug):"
     echo "  https://github.com/$slug/settings/keys/new"
     echo "  Title: agent-stack $host   Tick: Allow write access"
-    echo "  $(cat "$KEY.pub")"
+    echo "  $("$SECRETS" ssh-pub "$KEY_NAME")"
     echo "Then run: agent-lessons check-push"
     return 3
   fi
@@ -134,8 +139,8 @@ push_key() {
 check_push() { # SSH auth + dry-run push of a throwaway ref; sends nothing
   local repo out
   repo="$(kit_repo "${1:-}")"
-  [ -f "$KEY" ] || { echo "no deploy key: run agent-lessons push-key" >&2; return 1; }
-  out="$(ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -T git@github.com 2>&1 || true)"
+  "$SECRETS" ssh-pub "$KEY_NAME" >/dev/null 2>&1 || { echo "no deploy key: run agent-lessons push-key" >&2; return 1; }
+  out="$("$SECRETS" ssh "$KEY_NAME" -o BatchMode=yes -T git@github.com 2>&1 || true)"
   grep -q "successfully authenticated" <<<"$out" || { echo "SSH auth failed: $out" >&2; return 1; }
   git -C "$repo" push -q --dry-run origin "HEAD:refs/heads/agent-stack-push-check" >/dev/null 2>&1 \
     || { echo "SSH works but push is refused: tick 'Allow write access' on the deploy key" >&2; return 1; }

@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# agent-secrets: one way for agent sessions to use secrets without seeing them.
-# Store: fnox (age backend, more backends possible). Values never reach the agent's context:
-# 'run' puts them in the child process only and redacts piped output.
+# agent-secrets: one encrypted store for the secrets and SSH keys agent sessions use.
+# Store: fnox (age backend, more backends possible), always unlocked (decision 32). 'run' puts values
+# in the child process only and redacts piped output. No sandbox (decision 31): an agent that looks
+# for a value can find it, so 'scan' warns when one shows up in a transcript or shell history.
 #
-# Owner commands (need a terminal, denied to the agent by permission rules):
+# Owner commands (need a terminal):
 #   agent-secrets init                          create the key and store (bootstrap runs it)
 #   agent-secrets set NAME [--global|--repo]    store a value (hidden prompt)
 #   agent-secrets rm NAME [--global|--repo]     remove a value
 #   agent-secrets allow NAME 'CMD' [--global|--repo]   let CMD use NAME (exact, or a glob pattern)
 #   agent-secrets revoke NAME 'CMD' [--global|--repo]  remove an allowed command
 #
-# Agent commands (safe: never print values):
+# SSH keys (private key only in the store; ssh-agent serves it; on disk: the .pub only):
+#   agent-secrets ssh-new NAME [--global|--repo] [--comment T] [--replace]   new ed25519 key (--replace: rotate)
+#   agent-secrets ssh-import NAME FILE [--global|--repo] [--keep]  move a plain key file into the store
+#   agent-secrets ssh-pub NAME        print the public key
+#   agent-secrets ssh-load NAME       load it into the user's ssh-agent (no time limit)
+#   agent-secrets ssh NAME [ARGS]     ssh with only that key; git: core.sshCommand 'agent-secrets ssh NAME'
+#
+# Agent commands (never print values):
 #   agent-secrets run --only NAME[,NAME] -- CMD [ARGS]  CMD must match an allowed command of every NAME
 #   agent-secrets list        names and allowed commands (global + this repo)
 #   agent-secrets ci-check    CI secret names in .agent-stack.json vs GitHub Actions
 #   agent-secrets doctor      key, folders, store and fnox checks
+#   agent-secrets scan        warn when a stored value shows up in Claude transcripts or shell history
 #
 # Scope: --repo (default inside a git repo) or --global (kit tokens, MCP keys, shared values).
 set -euo pipefail
@@ -27,6 +36,7 @@ GLOBAL_CFG="$FNOX_DIR/config.toml"
 EMPTY_CFG="$SECRETS_DIR/empty.toml"
 ALLOW="$SECRETS_DIR/allow.json"
 export FNOX_CONFIG_DIR="$FNOX_DIR"
+SELF_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
 die()  { printf 'agent-secrets: %s\n' "$*" >&2; exit 1; }
 info() { printf 'agent-secrets: %s\n' "$*" >&2; }
@@ -237,6 +247,9 @@ cmd_doctor() {
   [ "$fail" = 0 ]
 }
 
+# shellcheck source=lib/secrets-keys.sh
+. "$SELF_DIR/lib/secrets-keys.sh"
+
 case "${1:-}" in
   init) shift; cmd_init "$@" ;;
   set) shift; cmd_set "$@" ;;
@@ -247,6 +260,12 @@ case "${1:-}" in
   list|ls) shift; cmd_list ;;
   ci-check) shift; cmd_ci_check ;;
   doctor) shift; cmd_doctor ;;
-  -h|--help|help|"") sed -n 2,20p "$0" ;;
+  scan) shift; cmd_scan ;;
+  ssh-new) shift; cmd_ssh_new "$@" ;;
+  ssh-import) shift; cmd_ssh_import "$@" ;;
+  ssh-pub) shift; cmd_ssh_pub "$@" ;;
+  ssh-load) shift; cmd_ssh_load "$@" ;;
+  ssh) shift; cmd_ssh "$@" ;;
+  -h|--help|help|"") sed -n 2,30p "$0" ;;
   *) die "unknown command: $1 (see agent-secrets --help)" ;;
 esac

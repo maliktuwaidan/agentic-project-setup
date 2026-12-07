@@ -42,6 +42,7 @@ Secrets (owner, in your own terminal; agents can only use them):
 agent-secrets set DATABASE_URL                       # hidden prompt, stored age-encrypted on this server
 agent-secrets allow DATABASE_URL 'npm run migrate'   # the only commands that may get it
 agent-secrets set CONTEXT7_API_KEY --global          # kit tokens and MCP keys: --global
+agent-secrets ssh-new SSH_DEPLOY                     # SSH key in the store; prints the .pub to add on the forge
 ```
 
 The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The value goes to that process only, and its output is redacted. With no sandbox the agent could still read the store key, so this keeps values out of the repo and the transcript, not out of reach. See `02-install.md` (secrets).
@@ -55,7 +56,7 @@ Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commi
 | `github.com/maliktuwaidan/agentic-project-setup` | Source. Push and open PRs here. |
 | `git.nexus-interdata.com/nazgrel/agentic-project-setup` | Read-only pull mirror. Syncs within seconds of a push to `main` (workflow `mirror-sync.yml`), and every 10 minutes as a fallback. Pushes to it fail. |
 
-Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-key`, run by bootstrap). `main` is protected: changes land through a PR.
+Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-key`, run by bootstrap; the key lives in the `agent-secrets` store and ssh-agent serves it). `main` is protected: changes land through a PR.
 
 ## Files
 
@@ -76,7 +77,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
-| `secrets.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction |
+| `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |

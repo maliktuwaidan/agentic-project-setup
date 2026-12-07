@@ -70,11 +70,12 @@ pkg_type() { # apt | dnf | yum | zypper | pacman | apk | unknown
 pkg_name() { # pkg_name <type> <command>: package that provides <command>
   case "$1:$2" in
     *:python3)            [ "$1" = pacman ] && echo python || echo python3 ;;
-    apt:ssh|apt:ssh-keygen) echo openssh-client ;;
+    apt:ssh|apt:ssh-keygen|apt:ssh-agent) echo openssh-client ;;
     dnf:ssh*|yum:ssh*|zypper:ssh*) echo openssh-clients ;;
     pacman:ssh*)          echo openssh ;;
     apk:ssh)              echo openssh-client-default ;;
     apk:ssh-keygen)       echo openssh-keygen ;;
+    apk:ssh-agent)        echo openssh-client-common ;;
     *)                    echo "$2" ;;
   esac
 }
@@ -107,7 +108,7 @@ check_platform() { # CPU and libc the pinned binaries and graphify wheels cover
   esac
 }
 
-BASE_CMDS="git curl jq bash tar gzip python3 ssh ssh-keygen"
+BASE_CMDS="git curl jq bash tar gzip python3 ssh ssh-keygen ssh-agent"
 
 has_ca_bundle() { # Debian/Alpine/Arch, RHEL family, openSUSE
   for _f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem; do

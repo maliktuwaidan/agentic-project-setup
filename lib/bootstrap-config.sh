@@ -169,8 +169,13 @@ install_config() {
   # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)
   RTK_TELEMETRY_DISABLED=1 rtk init -g --auto-patch </dev/null
 
-  # secrets store and wrapper; agent-guard is retired (decision 31): remove the old copy
-  install -m 755 "$HERE/secrets.sh" "$BIN_DIR/agent-secrets"
+  # secrets store: agent-secrets and its parts copied together (like agent-project-init), then linked.
+  # agent-guard is retired (decision 31): remove the old copy.
+  local sd="$HOME/.local/share/agent-stack/secrets"
+  rm -rf "${sd:?}"; mkdir -p "$sd/lib"
+  install -m 755 "$HERE/secrets.sh" "$sd/secrets.sh"
+  install -m 644 "$HERE"/lib/secrets-*.sh "$sd/lib/"
+  ln -sfn "$sd/secrets.sh" "$BIN_DIR/agent-secrets"
   rm -f "$BIN_DIR/agent-guard"
   "$BIN_DIR/agent-secrets" init
   mkdir -p "$HOME/.ssh" "$HOME/.config/gh" && chmod 700 "$HOME/.ssh"
