@@ -2,10 +2,13 @@
 # agent-lessons: lesson inbox helper (agent-stack v4).
 #
 #   agent-lessons status               count entries in the project and stack inboxes
-#   agent-lessons stack-sync [--repo PATH]
+#   agent-lessons stack-sync [--repo PATH] [--force]
 #                                      move stack lessons into the kit repo's LESSONS-INBOX.md,
 #                                      commit them on a new branch, and print the push command.
-#                                      It never pushes: pushing is your call.
+#                                      It never pushes: pushing is your call. The kit repo is public:
+#                                      it stops when an entry names the project you run it in
+#                                      (repo folder, path or origin slug). Move such an entry to that
+#                                      repo's docs/lessons/inbox.md (/retro), or send with --force.
 #   agent-lessons push-key [--repo PATH]
 #                                      make this server's SSH deploy key for the kit repo (once, in the
 #                                      agent-secrets store: SSH_AGENT_STACK_KIT; an old ~/.ssh/agent-stack-kit
@@ -38,13 +41,39 @@ status() {
   return $rc
 }
 
+slug_of() { # slug_of <git dir>: owner/name from the origin URL, empty when there is none
+  git -C "$1" remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##' || true
+}
+
+leak_check() { # leak_check <kit repo>: the kit repo is public, so a stack entry must not name this project
+  local root kit name slug p hits; local -a args=()
+  root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [ -n "$root" ] || return 0
+  kit="$(cd "$1" && pwd -P)"; root="$(cd "$root" && pwd -P)"
+  [ "$root" != "$kit" ] || return 0
+  name="${root##*/}"; slug="$(slug_of "$root")"
+  [ -z "$slug" ] || [ "$slug" != "$(slug_of "$kit")" ] || return 0   # another clone of the kit itself
+  for p in "$root" "$slug"; do [ -z "$p" ] || args+=(-e "$p"); done
+  [ "${#name}" -lt 3 ] || args+=(-e "$name")
+  hits="$(awk -v re="$ENTRY_RE" 'p || $0 ~ re {p=1; print}' "$STACK_INBOX" | grep -n -i -w -F "${args[@]}" || true)"
+  [ -n "$hits" ] || return 0
+  {
+    echo "stack entries name this project ($name). The kit repo is public:"
+    printf '%s\n' "$hits" | head -5
+    echo "These are project lessons: run /retro here to move them to docs/lessons/inbox.md."
+    echo "Not about this project (false match)? Send anyway: agent-lessons stack-sync --force"
+  } >&2
+  return 1
+}
+
 stack_sync() {
-  local repo="${1:-}" n branch prev host today
+  local repo="${1:-}" force="${2:-0}" n branch prev host today
   [ -n "$repo" ] || repo="${AGENT_STACK_REPO:-$(cat "$KIT_PATH_FILE" 2>/dev/null || true)}"
   [ -n "$repo" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || {
     echo "kit repo not found. Clone it, then: agent-lessons stack-sync --repo <path>" >&2; exit 1; }
   n="$(count "$STACK_INBOX")"
   [ "$n" -gt 0 ] || { echo "stack inbox is empty"; exit 0; }
+  [ "$force" = 1 ] || leak_check "$repo" || exit 1
   [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "kit repo has uncommitted changes: commit or stash first" >&2; exit 1; }
 
   host="$(uname -n)"; host="${host%%.*}"; today="$(date +%F)"
@@ -149,9 +178,17 @@ check_push() { # SSH auth + dry-run push of a throwaway ref; sends nothing
 
 case "${1:-status}" in
   status) status ;;
-  stack-sync) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; stack_sync "$r" ;;
+  stack-sync) shift; r=""; f=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --repo) r="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
+        --force) f=1; shift ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
+      esac
+    done
+    stack_sync "$r" "$f" ;;
   push-key) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; push_key "$r" ;;
   check-push) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; check_push "$r" ;;
-  -h|--help) sed -n 2,14p "$0" ;;
+  -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p}' "$0" ;;
   *) echo "unknown command: $1" >&2; exit 2 ;;
 esac

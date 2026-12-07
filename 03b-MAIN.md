@@ -67,7 +67,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 - a decision too small for an ADR; an approved ignore;
 - a subagent returned a `Lesson candidate:` line.
 
-Project lesson: `docs/lessons/inbox.md`. Stack lesson (kit, plugin, hook, skill, Claude Code): `~/.claude/agent-stack/lessons-inbox.md`. Add the footer line `Lesson:`. Do not fix the rules mid-task.
+Fix in this repo: `docs/lessons/inbox.md`. Fix in the kit or server config: `~/.claude/agent-stack/lessons-inbox.md`, with no project names or paths (public repo). Add the footer line `Lesson:`. Do not fix the rules mid-task.
 
 **Promote in `/retro`** (offer it after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows over 15 entries): follow part 4 of `~/.claude/skills/lesson/SKILL.md`.
 

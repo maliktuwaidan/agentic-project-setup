@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Usage: tests/lesson-route-test.sh <kit dir>
+# Lessons route by project: stack-sync stops when a stack entry names the project it runs in (the kit
+# repo is public), --force sends anyway, a blocked run changes nothing; the skill and MAIN.md carry the rule (temp HOME)
+set -uo pipefail
+KIT="$(cd "$1" && pwd)"; T=/tmp/lesson-route-test
+rm -rf /tmp/lesson-route-test; mkdir -p "$T/home/.claude/agent-stack" "$T/work"
+export HOME="$T/home" CLAUDE_CONFIG_DIR="$T/home/.claude"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+INBOX="$CLAUDE_CONFIG_DIR/agent-stack/lessons-inbox.md"; HEAD_TXT='# Stack lessons inbox
+
+<!-- entries below -->'
+L="$KIT/lessons.sh"; fails=0
+ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
+sum() { sha256sum "$INBOX" | cut -d' ' -f1; }
+entry() { printf '%s\n- 2026-12-07 | gotcha | %s\n  What: %s\n  Rule: %s\n' "$HEAD_TXT" "$1" "$2" "$3" > "$INBOX"; }
+branches() { git -C "$T/kit" branch --list 'lessons/*' | grep -c . || true; }
+
+# kit clone (public repo) and a project repo with its own origin
+git init -q -b main "$T/kit"; git -C "$T/kit" remote add origin https://github.com/maliktuwaidan/agentic-project-setup.git
+printf '# Stack lessons inbox\n' > "$T/kit/LESSONS-INBOX.md"; git -C "$T/kit" add -A; git -C "$T/kit" commit -qm init
+P="$T/work/payments-api"; git init -q -b main "$P"; git -C "$P" remote add origin git@github.com:acme/payments-api.git
+sync() { sleep 1; (cd "$1" || exit; shift; bash "$L" stack-sync --repo "$T/kit" "$@" >"$T/out.log" 2>&1); }
+
+# 1 entry names the repo folder: blocked, nothing changed
+entry "bootstrap.sh" "the deploy of payments-api failed twice" "retry"; s0="$(sum)"
+sync "$P"; rc=$?
+[ "$rc" = 1 ] && grep -q 'name this project' "$T/out.log" && [ "$(sum)" = "$s0" ] && [ "$(branches)" = 0 ] \
+  && ok "repo name in an entry: blocked, inbox and kit untouched" || { cat "$T/out.log"; no "repo name block (rc=$rc)"; }
+
+# 2 origin slug, 3 absolute path
+entry "ci" "see acme/payments-api for the job" "x"; sync "$P"; [ $? = 1 ] && ok "origin slug: blocked" || no "origin slug"
+entry "ci" "file $P/src/a.ts broke" "x"; sync "$P"; [ $? = 1 ] && ok "repo path: blocked" || no "repo path"
+
+# 4 whole word only
+entry "ci" "payments-apiary is another word" "x"; sync "$P"; [ $? = 0 ] && ok "similar word is not a match" || { cat "$T/out.log"; no "whole word"; }
+git -C "$T/kit" switch -q main
+
+# 5 kit-only entry passes without force; the inbox is emptied by the sync
+entry "bootstrap.sh" "pins were not re-read" "re-run install"
+sync "$P"; [ $? = 0 ] && [ "$(branches)" = 2 ] && ! grep -q '^- 2026' "$INBOX" && ok "kit-only entry: synced, inbox emptied" || { cat "$T/out.log"; no "kit entry"; }
+git -C "$T/kit" switch -q main
+
+# 6 --force sends a blocked entry
+entry "bootstrap.sh" "payments-api is only a word here" "x"
+sync "$P" --force; [ $? = 0 ] && [ "$(branches)" = 3 ] && ok "--force sends anyway" || { cat "$T/out.log"; no "--force"; }
+git -C "$T/kit" switch -q main
+
+# 7 not blocked: run inside the kit itself, from a folder with no repo, from a second clone of the kit
+entry "bootstrap.sh" "payments-api again" "x"; sync "$T/kit"; [ $? = 0 ] && ok "inside the kit repo: no check" || no "kit repo run"
+git -C "$T/kit" switch -q main
+mkdir -p "$T/nogit"; entry "bootstrap.sh" "payments-api again" "x"; sync "$T/nogit"; [ $? = 0 ] && ok "outside any repo: no check" || no "no repo run"
+git -C "$T/kit" switch -q main
+git init -q -b main "$T/work/kitcopy"; git -C "$T/work/kitcopy" remote add origin https://github.com/maliktuwaidan/agentic-project-setup.git
+entry "bootstrap.sh" "agentic-project-setup notes" "x"; sync "$T/work/kitcopy"; [ $? = 0 ] && ok "second clone of the kit: no check" || no "kit copy run"
+git -C "$T/kit" switch -q main
+
+# 8 options
+bash "$L" stack-sync --nope >/dev/null 2>&1; [ $? = 2 ] && ok "unknown option: exit 2" || no "unknown option"
+bash "$L" --help | grep -q -- '--force' && ok "--help lists --force" || no "--help"
+
+# 9 the rule is in the skill and MAIN.md
+grep -q 'public kit repo' "$KIT/skills/lesson/SKILL.md" && grep -q 'Never remove first' "$KIT/skills/lesson/SKILL.md" \
+  && grep -q 'moved from stack inbox' "$KIT/skills/lesson/SKILL.md" && ok "lesson skill: public rule and safe move" || no "lesson skill text"
+grep -q 'public repo' "$KIT/03b-MAIN.md" && ok "MAIN.md: public repo rule" || no "MAIN.md text"
+
+[ "$fails" -eq 0 ]
