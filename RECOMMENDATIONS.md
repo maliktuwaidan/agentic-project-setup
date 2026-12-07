@@ -1,6 +1,6 @@
 # Recommendations: config and owner tasks
 
-What to choose, and what to do, so a server and its repos stay safe and working. Each part links to the doc with the details. Since decision 31 there is no Bash sandbox: every Bash command runs with no prompt, and the agent can read every key and token on the server. The choices below keep the damage small if a key is seen.
+What to choose, and what to do, so a server and its repos stay safe and working. Details are in the docs each row names (`02-install.md`, `04-verify.md`, `UPGRADE.md`). Since decision 31 there is no Bash sandbox: every Bash command runs with no prompt, and the agent can read every key and token on the server. The choices below keep the damage small if a key is seen.
 
 ## 1. Recommended server config
 
