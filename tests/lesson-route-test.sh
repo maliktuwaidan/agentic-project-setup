@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: tests/lesson-route-test.sh <kit dir>
 # Lessons route by project: stack-sync stops when a stack entry names the project it runs in (the kit
-# repo is public), --force sends anyway, a blocked run changes nothing; the skill and MAIN.md carry the rule (temp HOME)
+# repo is public), --force sends anyway, a blocked run changes nothing; the skill and MAIN.md carry the rule;
+# verify finds unpushed lessons/* branches (temp HOME)
 set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T=/tmp/lesson-route-test
 rm -rf /tmp/lesson-route-test; mkdir -p "$T/home/.claude/agent-stack" "$T/work"
@@ -63,5 +64,20 @@ bash "$L" --help | grep -q -- '--force' && ok "--help lists --force" || no "--he
 grep -q 'public kit repo' "$KIT/skills/lesson/SKILL.md" && grep -q 'Never remove first' "$KIT/skills/lesson/SKILL.md" \
   && grep -q 'moved from stack inbox' "$KIT/skills/lesson/SKILL.md" && ok "lesson skill: public rule and safe move" || no "lesson skill text"
 grep -q 'public repo' "$KIT/03b-MAIN.md" && ok "MAIN.md: public repo rule" || no "MAIN.md text"
+
+# 10 verify warns about unpushed lessons/* branches (a fresh clone would lose them)
+git init -q --bare -b main "$T/origin.git"; git init -q -b main "$T/kit2"
+git -C "$T/kit2" remote add origin "$T/origin.git"; printf 'x\n' > "$T/kit2/f"; git -C "$T/kit2" add -A; git -C "$T/kit2" commit -qm init
+git -C "$T/kit2" push -q origin main
+git -C "$T/kit2" branch lessons/h-1; git -C "$T/kit2" push -q origin lessons/h-1          # pushed
+git -C "$T/kit2" branch lessons/h-2                                                        # never pushed
+git -C "$T/kit2" switch -q -c lessons/h-3; git -C "$T/kit2" push -q origin lessons/h-3
+printf 'y\n' >> "$T/kit2/f"; git -C "$T/kit2" commit -qam more; git -C "$T/kit2" switch -q main  # pushed, then a commit after
+git -C "$T/kit2" switch -q -c feature/other; git -C "$T/kit2" switch -q main                # not a lessons branch
+got="$(source "$KIT/bootstrap.sh" >/dev/null 2>&1; unpushed_lessons "$T/kit2" | sort | tr '\n' ' ')"
+[ "$got" = "lessons/h-2 lessons/h-3 " ] && ok "verify lists never-pushed and ahead lessons branches only" || no "unpushed list: $got"
+git -C "$T/kit2" push -q origin lessons/h-2 lessons/h-3
+got="$(source "$KIT/bootstrap.sh" >/dev/null 2>&1; unpushed_lessons "$T/kit2" | tr '\n' ' ')"
+[ -z "$got" ] && ok "after pushing: nothing unpushed" || no "after push: $got"
 
 [ "$fails" -eq 0 ]
