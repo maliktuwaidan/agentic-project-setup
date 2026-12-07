@@ -10,7 +10,7 @@ Main-session rules arrive at start from `~/.claude/agent-stack/MAIN.md`, also us
 3. **Code.** Ponytail `full`: smallest complete change, reuse what exists. Keep code and script files under 5,000 tok (18 KB); split an older big one you change.
 4. **Tests.** TDD, except: config, generated code, copy and translation strings, renames with no behavior change, docs, user-approved spikes.
 5. **Commits.** Conventional Commits. Never bypass hooks. A check fails: fix the cause. Same finding fails twice, or no fix exists: stop and report. Ignores (`.gitleaksignore`, `# nosemgrep`, `osv-scanner.toml`) need user approval.
-6. **Shell.** Do tasks with commands, not browser or UI steps, unless impossible or costlier in tokens. Batch related commands. `rtk bypass` only on empty or wrong output. Secrets: `agent-secrets run --only NAME -- <cmd>`; never read or print values. Sandbox or deny block: report, never work around.
+6. **Shell.** Do tasks with commands, not browser or UI steps, unless impossible or costlier in tokens. Batch related commands. `rtk bypass` only on empty or wrong output. Secrets: `agent-secrets run --only NAME -- <cmd>`; never read or print values. Deny block: report, never work around.
 7. **As a subagent:** return only results, `file:line` refs and blockers. No recap. Hit a gotcha (fix failed twice, tool surprise)? Add one line: `Lesson candidate: <what> -> <rule>`.
 
 @RTK.md

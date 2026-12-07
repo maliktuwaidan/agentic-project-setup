@@ -12,19 +12,19 @@ Two parts: server owners (update a server and its repos) and kit maintainers (bu
 | 2 | Close your Claude sessions on this server. | Bootstrap changes plugins, hooks and settings. A running session keeps the old ones. |
 | 3 | `~/agent-stack/install.sh` | Fast-forwards the kit, runs bootstrap, then the checks. Safe to run again. |
 | 4 | Read the checks at the end. Each `WARN` line says what to do. | For example "rerun with --install-prereqs" or "add the deploy key". |
-| 5 | Only when a check asks: `~/agent-stack/install.sh --install-prereqs` | Needs root, `sudo` or `doas`. Moves Node and gh to the pins, adds missing base packages (bubblewrap, socat). Works on every supported distro (apt, dnf, zypper, pacman, apk), not only Debian. |
+| 5 | Only when a check asks: `~/agent-stack/install.sh --install-prereqs` | Needs root, `sudo` or `doas`. Moves Node and gh to the pins, adds missing base packages. Works on every supported distro (apt, dnf, zypper, pacman, apk), not only Debian. |
 | 6 | Start a NEW Claude session. | New hooks, skills and rules load only at session start. |
 | 7 | In each repo, on a new branch: `agent-project-init --dry-run`, then `agent-project-init`. Commit, open a PR. | Adds new kit files to the repo. Older repos print lines to add to `lefthook.yml` and `ci.yml` by hand. |
 | 8 | Several servers: update one first, use it for a day, then the rest. | A canary: a problem hits one server, not all. |
 
-Claude Code updates itself. When a check says "Claude Code 2.1.285+ needed", run `claude update`.
+Claude Code updates itself. When a check warns about Claude Code older than 2.1.285, run `claude update`.
 
 ### What an update keeps
 
 | Your item | What the update does |
 |---|---|
 | Your lines in `~/.claude/CLAUDE.md` | Kept. The kit owns only its block (from `<!-- agent-stack core` to `<!-- agent-stack: end -->`). |
-| Your `env` values, allow and ask rules in `~/.claude/settings.json` | Kept. Merges only add. Security settings (sandbox, deny rules, guard hook) are set again every run. |
+| Your `env` values and rules in `~/.claude/settings.json` | Kept. Merges only add. The Read and Edit deny rules are added again every run. Once, on the update that brings decision 31: the kit's old Bash deny, ask and allow rules, the `agent-guard` hook and the kit's sandbox values are removed, and `"Bash"` is allowed. A rule you add back later is kept. bubblewrap, socat and the bwrap AppArmor profile stay installed; remove them if you want. |
 | Ponytail level, ADHD mode | Kept. ADHD mode changes only when you pass `ADHD_MODE=full` or `compact`. |
 | Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |

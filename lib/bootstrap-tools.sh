@@ -51,41 +51,14 @@ version_ge() { # version_ge <have> <want>: true when have >= want (dotted number
   [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]
 }
 
-bwrap_works() { bwrap --ro-bind / / --dev /dev --unshare-net true >/dev/null 2>&1; }
-
-in_container() { # docker, podman, CI images: no user namespaces for bubblewrap
+in_container() { # docker, podman, CI images
   [ -f /.dockerenv ] || [ -f /run/.containerenv ] || grep -qa 'container=' /proc/1/environ 2>/dev/null
-}
-
-# Ubuntu 23.10+ blocks unprivileged user namespaces for unknown programs; the Claude Code
-# sandboxing docs give this AppArmor profile for /usr/bin/bwrap.
-setup_bwrap_apparmor() {
-  bwrap_works && return 0
-  in_container && return 0                 # sysctl shows the host; the container has no AppArmor
-  [ -d /etc/apparmor.d ] && have apparmor_parser || return 0
-  [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ] || return 0
-  [ -x /usr/bin/bwrap ] && [ ! -e /etc/apparmor.d/bwrap ] || return 0
-  log "AppArmor: adding the bwrap profile (Claude Code sandbox docs)"
-  as_root tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
-abi <abi/4.0>,
-include <tunables/global>
-
-profile bwrap /usr/bin/bwrap flags=(unconfined) {
-  userns,
-  include if exists <local/bwrap>
-}
-EOF
-  as_root systemctl reload apparmor || warn "apparmor reload failed: reboot or run 'sudo systemctl reload apparmor'"
 }
 
 install_prereqs() {
   check_platform
   log "distro: $(os_info) -> $(pkg_type)$(is_musl && echo ', musl')"
   sys_install_base
-  local sb=""; have bwrap || sb="bubblewrap"; have socat || sb="$sb socat"
-  # shellcheck disable=SC2086  # one package per word
-  [ -z "$sb" ] || pkg_install $sb || warn "could not install ${sb# }: install it by hand (01-prereqs.md)"
-  setup_bwrap_apparmor
   if ! node_ok; then
     if is_musl; then pkg_install nodejs npm; else install_node; fi
   elif kit_node_stale; then install_node
@@ -103,15 +76,8 @@ check_prereqs() {
   ! kit_node_stale || warn "kit Node is not the pinned $NODE_V: rerun with --install-prereqs"
   ! kit_gh_stale || warn "gh in $BIN_DIR is older than the pinned $GH_V: rerun with --install-prereqs"
   check_platform
-  # Bash sandbox (settings require it: failIfUnavailable). Containers have no user namespaces.
-  local cv sbmsg=""; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
-  version_ge "${cv:-0}" "$CLAUDE_MIN" || sbmsg="Claude Code $CLAUDE_MIN+ needed for the sandbox settings (have ${cv:-none}): claude update"
-  { have bwrap && have socat; } || sbmsg="bubblewrap and socat needed for the Bash sandbox: rerun with --install-prereqs"
-  [ -n "$sbmsg" ] || bwrap_works || sbmsg="bubblewrap cannot create a sandbox (AppArmor? see 01-prereqs.md)"
-  if [ -n "$sbmsg" ]; then
-    if in_container; then warn "$sbmsg (container: going on; Claude Code will not start here while the sandbox is required)"
-    else die "$sbmsg"; fi
-  fi
+  local cv; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
+  version_ge "${cv:-0}" "$CLAUDE_MIN" || warn "Claude Code $CLAUDE_MIN+ is the tested minimum (have ${cv:-none}): claude update"
   [ "$(id -u)" -ne 0 ] || warn "running as root: Claude Code config goes to /root/.claude"
   have gh || warn "gh not installed: superpowers cannot open PRs (see 01-prereqs.md)"
   have ssh-keygen || warn "ssh-keygen not installed: no kit deploy key (rerun with --install-prereqs)"

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Usage: tests/settings-merge-test.sh <kit dir>
-# settings merge test: temp HOME, old v4 settings with user rules
+# settings merge test: temp HOME, v4 settings with the sandbox (decision 31 migration) and user rules
 set -euo pipefail
 KIT="$1"; T="$(mktemp -d)"; export HOME="$T"; unset CLAUDE_CONFIG_DIR
 mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'
 {"env":{"MY":"1","PONYTAIL_QUIET_STARTUP":"0"},
- "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)"],"ask":["Bash(git reset --hard*)","Bash(git push * main)","Bash(docker *)","Bash(gh release *)"],"allow":["Bash(npm test)"]},
- "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]},
- "sandbox":{"excludedCommands":["docker *"],"network":{"allowedDomains":["example.com"]},"credentials":{"envVars":[{"name":"GH_TOKEN","mode":"mask","injectHosts":["api.github.com"]}]}}}
+ "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)","Read(~/.ssh/**)"],"ask":["Bash(git reset --hard*)","Bash(gh release *)","Bash(docker *)"],"allow":["Bash(git *)","Bash(gh *)","Bash(npm test)"]},
+ "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]},
+ "sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false,
+   "excludedCommands":["git push *","gh *","docker *"],"filesystem":{"allowWrite":["~/.npm","~/.cache"]},
+   "network":{"allowedDomains":["github.com","example.com"]},
+   "credentials":{"envVars":[{"name":"GH_TOKEN","mode":"deny"},{"name":"FORGEJO_TOKEN","mode":"deny"},{"name":"MY_TOKEN","mode":"mask","injectHosts":["api.example.com"]}]}}}
 J
 # shellcheck disable=SC1091
 source "$KIT/bootstrap.sh"
@@ -17,30 +20,41 @@ merge_settings "$s" >/dev/null
 fails=0
 cmp -s "$s" "$T/1.json" && echo "PASS idempotent" || { echo "FAIL not idempotent"; fails=1; diff <(jq -S . "$T/1.json") <(jq -S . "$s"); }
 chk() { if jq -e "$2" "$s" >/dev/null; then echo "PASS $1"; else echo "FAIL $1"; fails=1; fi; }
-chk "user deny kept"        '.permissions.deny | index(["Bash(curl *)"]) != null'
-chk "user ask kept"         '.permissions.ask | index(["Bash(docker *)"]) != null'
-chk "retired asks gone"     '(.permissions.ask | index(["Bash(git reset --hard*)"])) == null and (.permissions.ask | index(["Bash(git push * main)"])) == null'
-chk "git allowed"           '.permissions.allow | index(["Bash(git *)"]) != null'
-chk "user allow kept"       '.permissions.allow | index(["Bash(npm test)"]) != null'
-chk "guard first, rtk kept" '.hooks.PreToolUse[0].hooks[0].command | endswith("agent-guard")' 
-chk "rtk hook kept"         '[.hooks.PreToolUse[].hooks[].command] | index("rtk hook claude") != null'
-chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
-chk "sandbox scalars"       '.sandbox.enabled and .sandbox.autoAllowBashIfSandboxed and (.sandbox.allowUnsandboxedCommands == false) and .sandbox.failIfUnavailable'
-chk "user excluded kept"    '.sandbox.excludedCommands | index(["docker *"]) != null'
-chk "gh excluded"           '.sandbox.excludedCommands | index(["gh *"]) != null'
-chk "user domain kept"      '.sandbox.network.allowedDomains | index(["example.com"]) != null'
-chk "user GH_TOKEN mask kept" '[.sandbox.credentials.envVars[] | select(.name=="GH_TOKEN")] | length == 1 and .[0].mode == "mask"'
-chk "FORGEJO_TOKEN denied"  'any(.sandbox.credentials.envVars[]; .name=="FORGEJO_TOKEN" and .mode=="deny")'
-chk "env merged"            '.env.MY == "1" and .env.PONYTAIL_MAP == "0"'
-chk "own env value kept"    '.env.PONYTAIL_QUIET_STARTUP == "0"'
-# an ask the owner adds back after the one-time migration stays
-jq '.permissions.ask += ["Bash(git push * main)"]' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+chk "all Bash allowed"        '.permissions.allow | index(["Bash"]) != null'
+chk "old git/gh allows gone"  '(.permissions.allow | index(["Bash(git *)"])) == null and (.permissions.allow | index(["Bash(gh *)"])) == null'
+chk "user allow kept"         '.permissions.allow | index(["Bash(npm test)"]) != null'
+chk "kit Bash deny gone"      '(.permissions.deny | index(["Bash(*--no-verify*)"])) == null'
+chk "user Bash deny kept"     '.permissions.deny | index(["Bash(curl *)"]) != null'
+chk "Read deny kept"          '.permissions.deny | index(["Read(~/.ssh/**)"]) != null'
+chk "kit asks gone"           '(.permissions.ask | index(["Bash(gh release *)"])) == null and (.permissions.ask | index(["Bash(git reset --hard*)"])) == null'
+chk "user ask kept"           '.permissions.ask | index(["Bash(docker *)"]) != null'
+chk "agent-guard hook gone"   '[.hooks.PreToolUse[].hooks[].command | select(contains("agent-guard"))] | length == 0'
+chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rtk hook claude") != null'
+chk "MAIN hook once"          '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
+chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
+chk "kit excluded gone, own kept" '.sandbox.excludedCommands == ["docker *"]'
+chk "kit allowWrite gone"     '.sandbox | has("filesystem") | not'
+chk "kit domain gone, own kept" '.sandbox.network.allowedDomains == ["example.com"]'
+chk "kit env denies gone, own mask kept" '.sandbox.credentials.envVars == [{"name":"MY_TOKEN","mode":"mask","injectHosts":["api.example.com"]}]'
+chk "env merged"              '.env.MY == "1" and .env.PONYTAIL_MAP == "0"'
+chk "own env value kept"      '.env.PONYTAIL_QUIET_STARTUP == "0"'
+# a rule the owner adds back after the one-time migration stays
+jq '.permissions.ask += ["Bash(gh release *)"] | .permissions.deny += ["Bash(*--no-verify*)"]' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 merge_settings "$s" >/dev/null
-chk "own ask kept after migration" '.permissions.ask | index(["Bash(git push * main)"]) != null'
-chk "valid ask/deny no dup" '(.permissions.deny | length) == (.permissions.deny | unique | length)'
-chk "auto mode when unset"   '.permissions.defaultMode == "auto"'
+chk "own ask kept after migration"  '.permissions.ask | index(["Bash(gh release *)"]) != null'
+chk "own deny kept after migration" '.permissions.deny | index(["Bash(*--no-verify*)"]) != null'
+chk "deny no dup"             '(.permissions.deny | length) == (.permissions.deny | unique | length)'
+chk "auto mode when unset"    '.permissions.defaultMode == "auto"'
 jq '.permissions.defaultMode = "default"' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 merge_settings "$s" >/dev/null
 chk "own permission mode kept" '.permissions.defaultMode == "default"'
+# a kit-only sandbox block goes away completely; a fresh file gets no sandbox
+s2="$T/2.json"; s="$s2"
+echo '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"excludedCommands":["gh *"],"network":{"allowedDomains":["github.com"]}},"permissions":{"ask":["Bash(gh release *)"]}}' > "$s2"
+merge_settings "$s2" >/dev/null
+chk "kit-only sandbox removed" 'has("sandbox") | not'
+chk "empty ask removed"        '.permissions | has("ask") | not'
+echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
+chk "fresh: no sandbox, Bash allowed, no PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and (.hooks | has("PreToolUse") | not)'
 rm -rf "$T"
 [ "$fails" -eq 0 ]

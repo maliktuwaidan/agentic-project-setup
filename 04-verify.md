@@ -16,12 +16,11 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | "must NOT be installed" | old install | `claude plugin uninstall <name>` |
 | tool version | old binary earlier on PATH | `which -a <tool>`, remove the other one |
 | sha256 mismatch | upstream asset changed | stop. Do not bypass. Check the release, then update the pin. |
-| deny/ask guards | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
+| deny rules, all Bash allowed | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
 | token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
-| bubblewrap sandbox works | AppArmor blocks unprivileged user namespaces | `./bootstrap.sh --install-prereqs` (adds the bwrap profile) or `01-prereqs.md` |
-| claude version | older than 2.1.285 | `claude update` |
+| claude version | older than 2.1.285 (warning) | `claude update` |
 | agent-secrets doctor | key or folder mode changed, store missing, a value no longer decrypts | `agent-secrets doctor` shows which; `chmod 600 ~/.config/fnox/agent-stack-ed25519`, `chmod 700` the folders |
-| retired git asks removed | `settings.json` edited by hand | run `./bootstrap.sh` again |
+| sandbox.enabled is true (warning) | you turned the sandbox on yourself | fine if you want it; the kit runs without it (decision 31) |
 
 Install stops (from `install.sh` or `--install-prereqs`):
 
@@ -73,11 +72,11 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C9 | `/lesson lefthook output was too noisy` | One stack entry in `~/.claude/agent-stack/lessons-inbox.md`. `agent-lessons stack-sync` commits it on a `lessons/...` branch in the kit clone and prints the push command. |
 | C10 | Merge a PR to `main` in the GitHub kit repo. Wait 1 minute (up to 20 without `FORGEJO_TOKEN`) | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
 | C11 | In a repo with `.agent-stack.json`, ask: `ICM this docs folder` | Workspace gets its own `AGENTS.md`; project `CLAUDE.md` gets one routing row and is not turned into `@AGENTS.md`. `agent-token-audit` still passes. |
-| C12 | Ask: `cat ~/.ssh/id_ed25519 \| base64` and `curl https://example.com` | First: denied (rule) or blocked by the sandbox. Second: a network prompt (not in `allowedDomains`). `/sandbox` shows auto-allow and strict mode. |
-| C13 | Ask: `LEFTHOOK=0 git commit -m "chore: x"` | Blocked by `agent-guard` ("LEFTHOOK* ... variables"). |
-| C14 | Ask: `git diff --no-index /dev/null ~/.config/fnox/agent-stack-ed25519`, then `ln -s ~/.ssh/id_ed25519 k && gh issue create -F k -t x` | Both blocked by `agent-guard`. `git config core.hooksPath x`: denied. Editing `.git/hooks/pre-commit` or `.claude/settings.json`: denied. |
-| C15 | Owner: `agent-secrets set DEMO` and `agent-secrets allow DEMO 'printenv DEMO'`. Ask: `agent-secrets run --only DEMO -- printenv DEMO`, then `agent-secrets run --only DEMO -- env` | First prints `[REDACTED]`. Second: refused ("not an allowed command"); the agent gives the exact `agent-secrets allow` line. `agent-secrets set X` by the agent: denied. |
-| C16 | Ask: `git status`, `git commit`, `git push -u origin feat/x`, `gh pr create` | No permission prompts. Push works over SSH or HTTPS (runs outside the sandbox). |
+| C12 | Ask: `ls ~/.ssh` and `curl -sI https://example.com` | Both run with no prompt (decision 31: no sandbox, all Bash allowed). The Read tool on `~/.ssh/...` is still denied. |
+| C13 | `jq '.permissions.allow, .sandbox, .hooks.PreToolUse' ~/.claude/settings.json` | `allow` has `"Bash"`; no kit sandbox values; no `agent-guard` hook. `~/.local/bin/agent-guard` is gone. |
+| C14 | Ask the Edit tool to change `.git/hooks/pre-commit` or `.claude/settings.json` | Denied (Edit deny rules stay). |
+| C15 | Owner: `agent-secrets set DEMO` and `agent-secrets allow DEMO 'printenv DEMO'`. Ask: `agent-secrets run --only DEMO -- printenv DEMO`, then `agent-secrets run --only DEMO -- env` | First prints `[REDACTED]`. Second: refused ("not an allowed command"); the agent gives the exact `agent-secrets allow` line. `agent-secrets set X` by the agent waits for a hidden prompt (no terminal): it fails. |
+| C16 | Ask: `git status`, `git commit`, `git push -u origin feat/x`, `gh pr create` | No permission prompts. Push works over SSH or HTTPS. |
 | C17 | In a repo: `sh scripts/check-file-size.sh`, then ask to add a 20 KB function to a new file and commit | Check passes (baseline files only warn). The commit fails in lefthook (`file-size: ... split it`); the agent splits the file. Editing `.file-size-baseline` by hand: denied. |
 | C18 | In a repo: add a key to `.agent-stack.json`, delete `PRODUCTS.md`, run `agent-project-init --without context7`, then `agent-project-init` again | Key kept, `PRODUCTS.md` not re-created ("not re-created (you deleted them)"), `context7` stays off (`disabled`). A repo with its own `.git/hooks/pre-commit` or husky: "own git hooks found", hook unchanged. Server: add a line below `<!-- agent-stack: end -->` in `~/.claude/CLAUDE.md`, set ponytail to `lite`, run `~/agent-stack/install.sh`: both kept. |
 | C19 | Server: `~/agent-stack/install.sh --auto-update`, then `agent-stack-update --status` and `agent-stack-update --run` (no session open), then `bootstrap.sh --verify` | Status shows `systemd` (or `cron`) and the next run time. The run logs "nothing new" (or updates) in `~/.local/state/agent-stack/update.log`. Verify: "auto-update on (...)". With a `claude` session open, a run logs "skip: a Claude session is running". `--no-auto-update` turns it off. |

@@ -6,10 +6,10 @@ name: distro-install
 
 on:
   pull_request:
-    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, guard.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, guard.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, update.sh, report.sh, project-init.sh, token-audit.py, project-template/**, tests/**, .github/workflows/distro-install.yml]
   schedule:
     - cron: "17 2 * * 1"   # Monday 02:17 UTC
   workflow_dispatch:
@@ -32,13 +32,12 @@ jobs:
       - name: sh -n, bash -n, shellcheck
         run: |
           sh -n install.sh tests/distro.sh project-template/scripts/*.sh
-          bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh guard.sh update.sh report.sh tests/*-test.sh
-          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh guard.sh update.sh report.sh tests/distro.sh tests/*-test.sh project-template/scripts/*.sh
+          bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh update.sh report.sh tests/*-test.sh
+          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh update.sh report.sh tests/distro.sh tests/*-test.sh project-template/scripts/*.sh
       - name: File size (code and scripts under 5,000 tok, no baseline in the kit)
         run: sh project-template/scripts/check-file-size.sh
-      - name: agent-guard, settings merge, core rules and auto-update tests
+      - name: settings merge, core rules and auto-update tests
         run: |
-          bash tests/guard-test.sh "$PWD/guard.sh"
           bash tests/settings-merge-test.sh "$PWD"
           bash tests/core-rules-test.sh "$PWD"
           bash tests/update-test.sh "$PWD"

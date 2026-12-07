@@ -83,24 +83,20 @@ verify() {
   chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
   chk "CLAUDE.md imports RTK.md" grep -q "^@RTK.md" "$CLAUDE_DIR/CLAUDE.md"
   chk "settings env"           jq -e '.env.PONYTAIL_QUIET_STARTUP == "1"' "$CLAUDE_DIR/settings.json"
-  chk "deny guards"            jq -e --argjson d "$PERM_DENY" '[$d[] as $x | (.permissions.deny | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
-  chk "ask guards"             jq -e --argjson a "$PERM_ASK"  '[$a[] as $x | (.permissions.ask  | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
+  chk "deny rules (Read, Edit)" jq -e --argjson d "$PERM_DENY" '[$d[] as $x | (.permissions.deny | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
   chk "carve-out after rule"   jq -e '(.permissions.deny | index(["Read(!**/.env.example)"])) > (.permissions.deny | index(["Read(**/.env.*)"]))' "$CLAUDE_DIR/settings.json"
-  chk "allow rules (git, gh, agent-secrets)" jq -e --argjson a "$PERM_ALLOW" '[$a[] as $x | (.permissions.allow | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
-  chk "agent-guard hook once"  jq -e '[.hooks.PreToolUse[]?.hooks[]?.command | select(contains("agent-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
-  chk "sandbox on, auto-allow, strict, required" jq -e '.sandbox.enabled == true and .sandbox.autoAllowBashIfSandboxed == true and .sandbox.allowUnsandboxedCommands == false and .sandbox.failIfUnavailable == true' "$CLAUDE_DIR/settings.json"
-  chk "sandbox excluded commands" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.excludedCommands[] as $x | (.sandbox.excludedCommands | index([$x]))] | all' "$CLAUDE_DIR/settings.json"
-  chk "sandbox credential env denies" jq -e --argjson sb "$SANDBOX_ADD" '[$sb.credentials.envVars[].name as $n | any(.sandbox.credentials.envVars[]; .name == $n)] | all' "$CLAUDE_DIR/settings.json"
+  chk "all Bash allowed"       jq -e '.permissions.allow | index(["Bash"]) != null' "$CLAUDE_DIR/settings.json"
+  chk "no agent-guard hook"    jq -e '[.hooks.PreToolUse[]?.hooks[]?.command | select(contains("agent-guard"))] | length == 0' "$CLAUDE_DIR/settings.json"
+  if jq -e '.sandbox.enabled == true' "$CLAUDE_DIR/settings.json" >/dev/null 2>&1; then
+    warn "sandbox.enabled is true (yours): the kit runs with no sandbox (decision 31)"
+  else ok "no Bash sandbox (decision 31)"; fi
   local pm; pm="$(jq -r '.permissions.defaultMode // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
-  if [ "$pm" = auto ]; then ok "permission mode auto (ask and deny rules, sandbox still apply)"
+  if [ "$pm" = auto ]; then ok "permission mode auto"
   else warn "permission mode '$pm' (yours): the kit default is auto; set permissions.defaultMode to auto to stop routine prompts"; fi
-  local cv sbad=bad; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
-  in_container && sbad=warn   # no user namespaces in containers (distro CI): report, do not fail
-  if bwrap_works; then ok "bubblewrap sandbox works"; else "$sbad" "bubblewrap sandbox works (01-prereqs.md)"; fi
-  if have socat; then ok "socat"; else "$sbad" "socat missing"; fi
-  if version_ge "${cv:-0}" "$CLAUDE_MIN"; then ok "claude $cv (>= $CLAUDE_MIN)"; else "$sbad" "claude ${cv:-none} (want >= $CLAUDE_MIN): claude update"; fi
+  local cv cbad=bad; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
+  in_container && cbad=warn   # distro CI: report, do not fail
+  if version_ge "${cv:-0}" "$CLAUDE_MIN"; then ok "claude $cv (>= $CLAUDE_MIN)"; else "$cbad" "claude ${cv:-none} (want >= $CLAUDE_MIN): claude update"; fi
   chk "fnox $FNOX_V"           tool_is fnox "$FNOX_V" --version
-  chk "agent-guard"            test -x "$BIN_DIR/agent-guard"
   chk "agent-secrets"          test -x "$BIN_DIR/agent-secrets"
   if "$BIN_DIR/agent-secrets" doctor >/dev/null 2>&1; then ok "agent-secrets doctor"; else bad "agent-secrets doctor (run it for details)"; fi
   local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"

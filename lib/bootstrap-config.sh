@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# agent-stack bootstrap part: permission guards, sandbox, token env, settings merge, config, GitHub access. Sourced by bootstrap.sh; not run on its own.
+# agent-stack bootstrap part: permissions, token env, settings merge, config, GitHub access. Sourced by bootstrap.sh; not run on its own.
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
 
-# ---------- permission guards (replace the ECC guard hooks) ----------
+# ---------- permissions (no sandbox: every Bash command runs with no prompt) ----------
+# Owner choice 2026-12-07 (decision 31): no Bash sandbox, no Bash deny or ask rules, no agent-guard hook.
+# Read and Edit deny rules stay: they stop the Read and Edit tools only, not Bash.
 PERM_DENY='[
-  "Bash(*--no-verify*)",
-  "Bash(*LEFTHOOK=0*)",
-  "Bash(git push *--force*)",
-  "Bash(git push -f *)",
-  "Bash(git push * -f)",
-  "Bash(git push * -f *)",
   "Read(**/.env)",
   "Read(**/.env.*)",
   "Read(!**/.env.example)",
@@ -39,88 +35,47 @@ PERM_DENY='[
   "Edit(**/.mcp.json)",
   "Edit(**/.file-size-baseline)",
   "Edit(~/.local/share/agent-stack/**)",
-  "Bash(fnox)",
-  "Bash(fnox *)",
-  "Bash(*agent-secrets init*)",
-  "Bash(*agent-secrets set *)",
-  "Bash(*agent-secrets rm *)",
-  "Bash(*agent-secrets remove *)",
-  "Bash(*agent-secrets allow *)",
-  "Bash(*agent-secrets revoke *)",
-  "Bash(*git config *)",
-  "Bash(*git -c *)",
-  "Bash(*gh auth token*)",
-  "Bash(*--show-token*)",
   "mcp__plugin_graphify_graphify"
 ]'
 # mcp__plugin_graphify_graphify: the plugin starts graphify MCP, but agents use the graphify CLI (core rule 2):
 # MCP ignores .graphifyrc (budget 2000, depth 3) and has no def/callers/chain. Measured 2026-12-06.
-# git and gh run with no prompt. Local git runs in the sandbox (auto-allow); network git and gh
-# run outside it (excludedCommands) and need these allow rules. agent-guard checks them first.
-PERM_ALLOW='[
-  "Bash(git *)",
-  "Bash(gh *)",
-  "Bash(agent-secrets run *)",
-  "Bash(agent-secrets list*)",
-  "Bash(agent-secrets ls*)",
-  "Bash(agent-secrets doctor*)",
-  "Bash(agent-secrets ci-check*)",
-  "Bash(agent-lessons status*)",
-  "Bash(agent-lessons stack-sync*)",
-  "Bash(agent-lessons check-push*)"
-]'
-PERM_ASK='[
-  "Bash(rm -rf /*)",
-  "Bash(rm -rf ~*)",
-  "Bash(gh release *)",
-  "Bash(gh repo delete *)"
-]'
-# v4 asks that git auto-allow replaced: removed from settings.json on update
-PERM_ASK_RETIRED='[
-  "Bash(git reset --hard*)",
-  "Bash(git clean -f*)",
-  "Bash(git push * main)",
-  "Bash(git push * master)"
-]'
+PERM_ALLOW='["Bash"]'
 
-# ---------- Bash sandbox (user settings: a repo cannot widen these) ----------
-# Auto-allow: sandboxed commands run with no prompt. Strict: no unsandboxed retry.
-# Outside the sandbox only: git network commands (SSH deploy key, gh credential helper), gh (its
-# token file is denied inside), agent-secrets (needs the secrets key), agent-lessons (kit clone).
-# Credentials: env vars unset before each sandboxed command; files via the Read deny rules above.
-SANDBOX_ADD='{
-  "enabled": true,
-  "failIfUnavailable": true,
-  "autoAllowBashIfSandboxed": true,
-  "allowUnsandboxedCommands": false,
+# ---------- retired by decision 31: removed once from settings.json on update ----------
+# Removed only on the run that adds "Bash" to allow, so a rule you add back later stays.
+RETIRED_DENY='[
+  "Bash(*--no-verify*)", "Bash(*LEFTHOOK=0*)",
+  "Bash(git push *--force*)", "Bash(git push -f *)", "Bash(git push * -f)", "Bash(git push * -f *)",
+  "Bash(fnox)", "Bash(fnox *)",
+  "Bash(*agent-secrets init*)", "Bash(*agent-secrets set *)", "Bash(*agent-secrets rm *)",
+  "Bash(*agent-secrets remove *)", "Bash(*agent-secrets allow *)", "Bash(*agent-secrets revoke *)",
+  "Bash(*git config *)", "Bash(*git -c *)", "Bash(*gh auth token*)", "Bash(*--show-token*)"
+]'
+RETIRED_ALLOW='[
+  "Bash(git *)", "Bash(gh *)",
+  "Bash(agent-secrets run *)", "Bash(agent-secrets list*)", "Bash(agent-secrets ls*)",
+  "Bash(agent-secrets doctor*)", "Bash(agent-secrets ci-check*)",
+  "Bash(agent-lessons status*)", "Bash(agent-lessons stack-sync*)", "Bash(agent-lessons check-push*)"
+]'
+RETIRED_ASK='[
+  "Bash(rm -rf /*)", "Bash(rm -rf ~*)", "Bash(gh release *)", "Bash(gh repo delete *)",
+  "Bash(git reset --hard*)", "Bash(git clean -f*)", "Bash(git push * main)", "Bash(git push * master)"
+]'
+# The kit's old sandbox values. Your own sandbox entries stay; with no "enabled": true the sandbox is off.
+RETIRED_SANDBOX='{
   "excludedCommands": [
     "git push *", "git fetch *", "git pull *", "git clone *", "git ls-remote *",
     "rtk git push *", "rtk git fetch *", "rtk git pull *", "rtk git clone *", "rtk git ls-remote *",
-    "gh *", "rtk gh *",
-    "agent-secrets *", "agent-lessons *"
+    "gh *", "rtk gh *", "agent-secrets *", "agent-lessons *"
   ],
-  "filesystem": {
-    "allowWrite": ["~/.npm", "~/.cache", "~/.local/share/rtk"]
-  },
-  "network": {
-    "allowedDomains": [
-      "github.com", "*.github.com", "*.githubusercontent.com",
-      "registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
-      "crates.io", "*.crates.io", "proxy.golang.org", "sum.golang.org"
-    ]
-  },
-  "credentials": {
-    "envVars": [
-      {"name": "GH_TOKEN", "mode": "deny"},
-      {"name": "GITHUB_TOKEN", "mode": "deny"},
-      {"name": "FORGEJO_TOKEN", "mode": "deny"},
-      {"name": "ANTHROPIC_API_KEY", "mode": "deny"},
-      {"name": "FNOX_AGE_KEY", "mode": "deny"},
-      {"name": "OP_SERVICE_ACCOUNT_TOKEN", "mode": "deny"}
-    ]
-  }
+  "allowWrite": ["~/.npm", "~/.cache", "~/.local/share/rtk"],
+  "allowedDomains": [
+    "github.com", "*.github.com", "*.githubusercontent.com",
+    "registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
+    "crates.io", "*.crates.io", "proxy.golang.org", "sum.golang.org"
+  ],
+  "envDeny": ["GH_TOKEN", "GITHUB_TOKEN", "FORGEJO_TOKEN", "ANTHROPIC_API_KEY", "FNOX_AGE_KEY", "OP_SERVICE_ACCOUNT_TOKEN"]
 }'
-GUARD_HOOK_CMD="$BIN_DIR/agent-guard"
 
 # ---------- token settings ----------
 # PONYTAIL_MAP=0: graphify is the code map, ponytail's own map would add ~600 tok per session.
@@ -140,37 +95,42 @@ merge_settings() { # merge_settings <settings.json>
   local s="$1"
   [ -f "$s" ] || echo '{}' > "$s"
   backup "$s"
-  jq --argjson deny "$PERM_DENY" --argjson ask "$PERM_ASK" --argjson allow "$PERM_ALLOW" \
-     --argjson retired "$PERM_ASK_RETIRED" --argjson sb "$SANDBOX_ADD" \
-     --arg main "$MAIN_HOOK_CMD" --arg guard "$GUARD_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" '
+  jq --argjson deny "$PERM_DENY" --argjson allow "$PERM_ALLOW" \
+     --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
+     --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" '
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
-    def nounion($a; $b): reduce $b[] as $x ($a; if any(.[]; .name == $x.name) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
-    # retired asks go once, together with the git allow rule that replaced them (checked before the merge);
-    # an ask you add back later stays
-    (if ((.permissions.allow // []) | index(["Bash(git *)"])) != null then [] else $retired end) as $retired
+    def prune: if type == "object" then (map_values(prune) | with_entries(select(.value != [] and .value != {}))) else . end;
+    # one-time migration (decision 31): the run that adds "Bash" to allow removes the retired rules and the
+    # kit sandbox values; a rule or sandbox entry you add back later stays
+    (((.permissions.allow // []) | index(["Bash"])) == null) as $migrate
     | .env = ($ENV_ADD + (.env // {}))
     | .hooks = (.hooks // {})
     | .hooks.SessionStart = (nohook(.hooks.SessionStart; "agent-stack/MAIN.md")
         + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
-    | .hooks.PreToolUse = ([{"matcher":"Bash","hooks":[{"type":"command","command":$guard}]}]
-        + nohook(.hooks.PreToolUse; "agent-guard"))
+    | .hooks.PreToolUse = nohook(.hooks.PreToolUse; "agent-guard")
+    | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end
     | .permissions = (.permissions // {})
+    | if $migrate then
+        .permissions.deny  = ((.permissions.deny  // []) - $rdeny)
+        | .permissions.allow = ((.permissions.allow // []) - $rallow)
+        | .permissions.ask   = ((.permissions.ask   // []) - $rask)
+        | if .permissions.ask == [] then del(.permissions.ask) else . end
+        | if has("sandbox") then
+            .sandbox |= (del(.enabled, .failIfUnavailable, .autoAllowBashIfSandboxed, .allowUnsandboxedCommands)
+              | if has("excludedCommands") then .excludedCommands -= $rsb.excludedCommands else . end
+              | if .filesystem.allowWrite then .filesystem.allowWrite -= $rsb.allowWrite else . end
+              | if .network.allowedDomains then .network.allowedDomains -= $rsb.allowedDomains else . end
+              | if .credentials.envVars then .credentials.envVars |= map(select(
+                  (.mode == "deny" and (.name as $n | $rsb.envDeny | index($n)) != null) | not)) else . end
+              | prune)
+          | if .sandbox == {} then del(.sandbox) else . end
+          else . end
+      else . end
     | .permissions.deny  = ounion(.permissions.deny  // []; $deny)
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
-    | .permissions.ask   = ounion((.permissions.ask // []) - $retired; $ask)
-    # auto mode: no prompts for routine work; ask rules, deny rules, the sandbox and the classifier still stop risky ones.
-    # Only when you set none (yours wins). Claude Code ignores "auto" in project settings, so a repo cannot set it.
+    # auto mode for the other tools: no prompts for routine work. Only when you set none (yours wins).
     | .permissions.defaultMode = (.permissions.defaultMode // "auto")
-    | .sandbox = (.sandbox // {})
-    | .sandbox.enabled = $sb.enabled
-    | .sandbox.failIfUnavailable = $sb.failIfUnavailable
-    | .sandbox.autoAllowBashIfSandboxed = $sb.autoAllowBashIfSandboxed
-    | .sandbox.allowUnsandboxedCommands = $sb.allowUnsandboxedCommands
-    | .sandbox.excludedCommands = ounion(.sandbox.excludedCommands // []; $sb.excludedCommands)
-    | .sandbox.filesystem.allowWrite = ounion(.sandbox.filesystem.allowWrite // []; $sb.filesystem.allowWrite)
-    | .sandbox.network.allowedDomains = ounion(.sandbox.network.allowedDomains // []; $sb.network.allowedDomains)
-    | .sandbox.credentials.envVars = nounion(.sandbox.credentials.envVars // []; $sb.credentials.envVars)
   ' "$s" > "$s.tmp"
   mv "$s.tmp" "$s"
 }
@@ -209,15 +169,15 @@ install_config() {
   # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)
   RTK_TELEMETRY_DISABLED=1 rtk init -g --auto-patch </dev/null
 
-  # secrets store, guard hook, wrapper (before settings: the sandbox denies need the folders to exist)
+  # secrets store and wrapper; agent-guard is retired (decision 31): remove the old copy
   install -m 755 "$HERE/secrets.sh" "$BIN_DIR/agent-secrets"
-  install -m 755 "$HERE/guard.sh" "$BIN_DIR/agent-guard"
+  rm -f "$BIN_DIR/agent-guard"
   "$BIN_DIR/agent-secrets" init
   mkdir -p "$HOME/.ssh" "$HOME/.config/gh" && chmod 700 "$HOME/.ssh"
 
-  # settings.json: env, hooks, permission guards, sandbox. Ordered union keeps "!" carve-outs after their rules.
+  # settings.json: env, hooks, permissions. Ordered union keeps "!" carve-outs after their rules.
   merge_settings "$CLAUDE_DIR/settings.json"
-  log "merged env, hooks, permission guards and sandbox into $CLAUDE_DIR/settings.json"
+  log "merged env, hooks and permissions (all Bash allowed, no sandbox) into $CLAUDE_DIR/settings.json"
 
   # ponytail default level
   local p="$HOME/.config/ponytail/config.json"

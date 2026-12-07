@@ -2,14 +2,13 @@
 # shellcheck disable=SC2034  # *_SHA_<arch> vars are read through indirect expansion ${!name}
 # agent-stack v4 bootstrap: Claude Code + superpowers, ponytail, RTK OSS, graphify,
 # diagram-design, mattpocock grilling, ECC deploy skills, i-have-adhd, icm-architect,
-# Trail of Bits security skills, server security tools, permission guards,
-# Bash sandbox (auto-allow), secrets (fnox + agent-secrets), git/gh without prompts,
+# Trail of Bits security skills, server security tools, permissions (all Bash allowed, no sandbox),
+# secrets (fnox + agent-secrets),
 # and agent-project-init (per-project, only the components a repo needs).
 #
 # Usage (install.sh clones or updates the kit, then runs this):
 #   ./bootstrap.sh                    install or update (idempotent)
-#   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node LTS (pinned), uv, Claude Code,
-#                                     bubblewrap, socat (+ AppArmor profile for bwrap when needed)
+#   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node LTS (pinned), uv, Claude Code
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --auto-update      turn on the daily kit update (agent-stack-update); --no-auto-update turns it off;
 #                                     without either flag the server keeps its current choice (UPGRADE.md)
@@ -72,7 +71,7 @@ FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
 FNOX_MUSL_SHA_x86_64="8035a2284187a7bdeb357128edabf455bbb685145ed3dca6b4f3264f3a4d88fa"   # musl build (Alpine)
 FNOX_MUSL_SHA_aarch64="a0f772d47161c885ca19ba143b3273ccea2dc9390668fc85a4fd9d708dbd49f9"
-CLAUDE_MIN="2.1.285"      # sandbox: user allowUnsandboxedCommands=false holds against a project's true
+CLAUDE_MIN="2.1.285"      # tested minimum (permission mode auto); older: warn only
 
 WITH_RETRO="${WITH_RETRO:-1}"
 ADHD_MODE="${ADHD_MODE:-}"   # empty: keep the mode the server has

@@ -22,9 +22,9 @@ Update an installed server (best way, roll back and the opt-in daily auto-update
 ~/agent-stack/install.sh --auto-update   # same, and update by itself every night from now on
 ```
 
-Server installed before the Bash sandbox (`c18f4e4`, 2026-12-05) or still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It adds bubblewrap and socat (plain `install.sh` stops with "bubblewrap and socat needed" and changes nothing) and moves the kit's Node to the pinned LTS.
+Server still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It moves the kit's Node to the pinned LTS. No Bash sandbox since decision 31: every Bash command runs with no prompt, and the agent can read every key and token on the server (owner choice).
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, turns on the Bash sandbox, sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, allows every Bash command (no sandbox), sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -44,7 +44,7 @@ agent-secrets allow DATABASE_URL 'npm run migrate'   # the only commands that ma
 agent-secrets set CONTEXT7_API_KEY --global          # kit tokens and MCP keys: --global
 ```
 
-The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The value goes to that process only, and its output is redacted. See `02-install.md` (secrets and sandbox).
+The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The value goes to that process only, and its output is redacted. With no sandbox the agent could still read the store key, so this keeps values out of the repo and the transcript, not out of reach. See `02-install.md` (secrets).
 
 Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commit stack lessons back to it.
 
@@ -70,14 +70,13 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
-| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, `agent-guard`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection. CI runs all of them. |
+| `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection. CI runs all of them. |
 | `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday |
 | `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
 | `secrets.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction |
-| `guard.sh` | Installed as `agent-guard`: PreToolUse hook that blocks git/gh shapes permission rules cannot see |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |
@@ -101,8 +100,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
 | Reply shape | i-have-adhd `v0.4.1` (compact rules in `MAIN.md`: simple English, tables for todos and comparisons, per-server deploy table) | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
-| Guards | Claude Code `permissions.deny` / `allow` / `ask`, `agent-guard` hook | server |
-| Bash sandbox | Claude Code sandbox (bubblewrap), auto-allow, strict | server, + per-repo domains |
+| Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
 | Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
