@@ -45,6 +45,7 @@ Kit repo checks (warnings, they do not fail the run):
 |---|---|
 | kit is N commit(s) behind | `~/agent-stack/install.sh` |
 | kit push not ready | `agent-lessons check-push`. Key not on GitHub: `agent-lessons push-key` (with `gh` logged in as repo admin it adds the key), or add it by hand with "Allow write access". |
+| unpushed stack lessons on N branch(es) | `stack-sync` commits lessons on a `lessons/<host>-<date>` branch in the kit clone and never pushes. `git -C ~/agent-stack push -u origin <branch>`, then open a PR. Until then they live only in that clone: deleting `~/agent-stack` and cloning again loses them. |
 | claude not logged in | run `claude` once |
 
 ## B. Repo checks
