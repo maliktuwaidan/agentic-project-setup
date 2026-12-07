@@ -45,6 +45,8 @@ jobs:
           bash tests/init-settings-test.sh "$PWD"
           bash tests/token-audit-test.sh "$PWD"
           bash tests/init-forge-test.sh "$PWD"
+          bash tests/lesson-route-test.sh "$PWD"
+          bash tests/retro-keep-test.sh "$PWD"
       - name: agent-secrets and agent-repo-access tests (fnox from the bootstrap pin, sha256 checked)
         run: |
           v="$(sed -n 's/^FNOX_V="\([^"]*\)".*/\1/p' bootstrap.sh)"
