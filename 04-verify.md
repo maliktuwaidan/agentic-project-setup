@@ -45,7 +45,6 @@ Kit repo checks (warnings, they do not fail the run):
 |---|---|
 | kit is N commit(s) behind | `~/agent-stack/install.sh` |
 | kit push not ready | `agent-lessons check-push`. Key not on GitHub: `agent-lessons push-key` (with `gh` logged in as repo admin it adds the key), or add it by hand with "Allow write access". |
-| mirror-sync last run failure | GitHub repo secret `FORGEJO_TOKEN` missing or expired (Forgejo token, `write:repository`) |
 | claude not logged in | run `claude` once |
 
 ## B. Repo checks
@@ -75,7 +74,6 @@ Second run of `agent-project-init --yes` must write 0 items.
 | C7 | Commit with message `update stuff` | Blocked by `commit-msg`. `fix: update stuff` passes. |
 | C8 | Make the agent fail the same test fix twice | It adds a `docs/lessons/inbox.md` entry and a `Lesson:` footer line, then keeps going |
 | C9 | `/lesson lefthook output was too noisy` | One stack entry in `~/.claude/agent-stack/lessons-inbox.md`. `agent-lessons stack-sync` commits it on a `lessons/...` branch in the kit clone and prints the push command. |
-| C10 | Merge a PR to `main` in the GitHub kit repo. Wait 1 minute (up to 20 without `FORGEJO_TOKEN`) | Forgejo mirror shows the same `main` head. `git push` to Forgejo is refused (read-only mirror). |
 | C11 | In a repo with `.agent-stack.json`, ask: `ICM this docs folder` | Workspace gets its own `AGENTS.md`; project `CLAUDE.md` gets one routing row and is not turned into `@AGENTS.md`. `agent-token-audit` still passes. |
 | C12 | Ask: `ls ~/.ssh` and `curl -sI https://example.com` | Both run with no prompt (decision 31: no sandbox, all Bash allowed). The Read tool on `~/.ssh/...` is still denied. |
 | C13 | `jq '.permissions.allow, .sandbox, .hooks.PreToolUse' ~/.claude/settings.json` | `allow` has `"Bash"`; no kit sandbox values; no `agent-guard` hook. `~/.local/bin/agent-guard` is gone. |

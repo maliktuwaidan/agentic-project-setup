@@ -68,7 +68,6 @@ The agent then pushes with plain `git push` and uses `agent-forge pr create`, `p
 | Repo | Role |
 |---|---|
 | `github.com/maliktuwaidan/agentic-project-setup` | Source. Push and open PRs here. |
-| `git.nexus-interdata.com/nazgrel/agentic-project-setup` | Read-only pull mirror. Syncs within seconds of a push to `main` (workflow `mirror-sync.yml`), and every 10 minutes as a fallback. Pushes to it fail. |
 
 Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-key`, run by bootstrap; the key lives in the `agent-secrets` store and ssh-agent serves it). `main` is protected: changes land through a PR.
 
@@ -87,7 +86,6 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection. CI runs all of them. |
 | `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday |
-| `.github/workflows/mirror-sync.yml` | Asks the Forgejo mirror to pull after each push to `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
@@ -120,6 +118,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
+| PRs and merges on other forges | `forge` `0.11.0` (git-pkgs/forge, sha256 pinned) via `agent-forge`; `gh` on github.com | server, only with `--private-repos` |
 | Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
 | Release, updates | release-please action `v5.0.0`, Renovate app | repo |
