@@ -85,7 +85,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection. CI runs all of them. |
-| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday. A `gate` job runs on every PR (Markdown-only ones too) and is the one check to require on `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |

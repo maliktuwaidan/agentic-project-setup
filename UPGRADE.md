@@ -93,7 +93,7 @@ A repo: revert the commit that `agent-project-init` made.
 4. Read the changes of plugins and skills (hooks run on every session). Look for new hooks, network calls or changed flag files.
 5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
 6. Test: `bash -n` and `shellcheck -S warning` on scripts, `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
-7. Open a PR. Wait for all `distro-install` jobs. Squash-merge.
+7. Open a PR. Wait for the `distro-install` `gate` job (it covers all jobs; Markdown-only PRs skip the rest). Squash-merge.
 8. Servers with auto-update take it the next night. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
 
 Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their files): Renovate updates those.
