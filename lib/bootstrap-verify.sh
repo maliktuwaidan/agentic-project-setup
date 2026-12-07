@@ -3,14 +3,26 @@
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
 
 # ---------- verify ----------
+unpushed_lessons() { # unpushed_lessons <kit clone>: lessons/* branches not on origin (a fresh clone would lose them)
+  local b
+  git -C "$1" for-each-ref --format='%(refname:short)' 'refs/heads/lessons/' | while IFS= read -r b; do
+    if ! git -C "$1" rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null \
+       || [ "$(git -C "$1" rev-list --count "origin/$b..$b")" != 0 ]; then printf '%s\n' "$b"; fi
+  done
+}
+
 verify_kit() { # C: kit clone current, push access, mirror workflow
-  local slug behind conc
+  local slug behind conc ul
   if ! git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then warn "kit is not a git clone: update with install.sh is off"; return 0; fi
   ok "kit is a git clone"
   if git -C "$HERE" fetch -q origin 2>/dev/null; then
     behind="$(git -C "$HERE" rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)"
     if [ "$behind" = "0" ]; then ok "kit up to date with origin"; else warn "kit is $behind commit(s) behind: run $HERE/install.sh"; fi
   else warn "cannot reach kit origin (offline?)"; fi
+  ul="$(unpushed_lessons "$HERE")"
+  if [ -n "$ul" ]; then
+    warn "unpushed stack lessons on $(printf '%s\n' "$ul" | grep -c .) branch(es) in $HERE ($(printf '%s' "$ul" | tr '\n' ' ' | sed 's/ $//')): push each (git push -u origin <branch>) and open a PR; a fresh clone would lose them"
+  else ok "no unpushed stack lessons in the kit clone"; fi
   local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/last-update" au age
   au="$("$BIN_DIR/agent-stack-update" --status 2>/dev/null | sed -n '1s/^auto-update: //p')"
   case "$au" in
