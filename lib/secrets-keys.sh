@@ -12,6 +12,7 @@ SSH_SOCK="${AGENT_SSH_SOCK:-$HOME/.local/state/agent-stack/ssh-agent.sock}"
 PUB_DIR="$HOME/.ssh/agent-stack"
 
 pub_path() { # pub_path NAME SCOPE -> .pub path (global, or one folder per repo)
+  [ "$2" = global ] || migrate_slug
   if [ "$2" = global ]; then printf '%s/global/%s.pub\n' "$PUB_DIR" "$1"
   else printf '%s/%s/%s.pub\n' "$PUB_DIR" "$(repo_slug)" "$1"; fi
 }
@@ -141,4 +142,22 @@ cmd_scan() {
   [ "$short" = 0 ] || echo "scan: $short value(s) under 12 chars not checked"
   [ "$found" = 1 ] && return 3
   echo "scan: no stored value found in Claude transcripts or shell history (${#names[@]} checked)"
+}
+
+# ---------- git credential helper ----------
+# git config credential.helper '!/path/agent-secrets git-credential NAME --user U [--repo-dir D]'
+# git adds the action (get, store, erase) last. Only 'get' answers; the token is the password.
+cmd_git_credential() {
+  local name="${1:-}" user="" dir="" action="${*: -1}" line
+  [ $# -ge 2 ] && [ -n "$name" ] || die "usage: agent-secrets git-credential NAME --user U [--repo-dir D] get"
+  valid_name "$name"; shift
+  while [ $# -gt 1 ]; do
+    case "$1" in --user) user="${2:-}"; shift 2 ;; --repo-dir) dir="${2:-}"; shift 2 ;; *) shift ;; esac
+  done
+  while IFS= read -r line && [ -n "$line" ]; do :; done   # read git's request
+  [ "$action" = get ] || return 0
+  [ -n "$user" ] || die "git-credential: --user is required"
+  [ -z "$dir" ] || cd "$dir" || die "no folder $dir"
+  need_fnox
+  printf 'username=%s\npassword=%s\n' "$user" "$(fx --non-interactive -c "$(run_cfg)" get "$name")"
 }

@@ -24,7 +24,7 @@ Update an installed server (best way, roll back and the opt-in daily auto-update
 
 Server still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It moves the kit's Node to the pinned LTS. No Bash sandbox since decision 31: every Bash command runs with no prompt, and the agent can read every key and token on the server (owner choice).
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, allows every Bash command (no sandbox), sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, allows every Bash command (no sandbox), sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed), `--private-repos` / `--no-private-repos` and `--gh-git` / `--no-gh-git` (asked once with a terminal, kept). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -48,6 +48,18 @@ agent-secrets ssh-new SSH_DEPLOY                     # SSH key in the store; pri
 The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The value goes to that process only, and its output is redacted. With no sandbox the agent could still read the store key, so this keeps values out of the repo and the transcript, not out of reach. See `02-install.md` (secrets).
 
 Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commit stack lessons back to it.
+
+## Private repos and other forges
+
+```bash
+~/agent-stack/install.sh --private-repos   # once per server: installs the pinned forge CLI
+cd ~/projects/private-app
+agent-repo-access setup                    # host, push auth (deploy key in the store), PR token, merge policy
+agent-repo-access deps                     # private dependency hosts: one read token each
+agent-repo-access check
+```
+
+The agent then pushes with plain `git push` and uses `agent-forge pr create`, `pr checks N`, `pr merge N` (merges only when checks are green). See `02-install.md` (private repos).
 
 ## Where the repo lives
 
@@ -82,6 +94,8 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |
 | `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
+| `repo-access.sh` + `lib/access-*.sh` | Installed as `agent-repo-access` (owner): private repo push auth, PR token, merge policy, private dependencies, on any forge |
+| `forge.sh` | Installed as `agent-forge` (agent): PR create, checks, merge on github.com (`gh`) and GitLab, Forgejo, Gitea, Bitbucket (`forge`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha or decision by hand |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |

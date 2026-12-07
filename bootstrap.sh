@@ -12,6 +12,9 @@
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --auto-update      turn on the daily kit update (agent-stack-update); --no-auto-update turns it off;
 #                                     without either flag the server keeps its current choice (UPGRADE.md)
+#   ./bootstrap.sh --private-repos    private repos, other forges or private deps here: installs forge (pinned);
+#                                     --no-private-repos turns it off; asked once with a terminal; kept until changed
+#   ./bootstrap.sh --gh-git           git uses the gh login on github.com (gh auth setup-git); --no-gh-git: off
 #   ./bootstrap.sh --verify           run the checks only
 #   ./bootstrap.sh --no-report        no automatic failure reports (GitHub issue on the kit repo); --report turns them
 #                                     back on; kept until changed. Env AGENT_STACK_REPORT=0|1 for one run (report.sh)
@@ -66,6 +69,10 @@ NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc o
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
 NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
+FORGE_V="0.11.0"          # git-pkgs/forge (MIT): checksums.txt is cosign-signed upstream; static Go binary (musl too);
+                          # installed only when private repos are on (--private-repos). Tag 2026-11-06.
+FORGE_SHA_x86_64="0c1f9e8753d2f6439bec86abb3f41ab0e58ea943fb0cda467cdce2d74475905d"
+FORGE_SHA_aarch64="9387570335066003a142d9e77f9a7e811c4e587e140f414edad04db4dbe57f9d"
 FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05
 FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc9"
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
@@ -147,9 +154,11 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
 . "$HERE/lib/bootstrap-config.sh"
 # shellcheck source=lib/bootstrap-verify.sh
 . "$HERE/lib/bootstrap-verify.sh"
+# shellcheck source=lib/bootstrap-access.sh
+. "$HERE/lib/bootstrap-access.sh"
 
 main() {
-  local only_verify=0 prereqs=0 auto=""
+  local only_verify=0 prereqs=0 auto="" priv="" ghgit=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
     case "$a" in
@@ -159,6 +168,10 @@ main() {
       --auto-update) auto=on ;;
       --no-auto-update) auto=off ;;
       --report|--no-report) ;;
+      --private-repos) priv=on ;;
+      --no-private-repos) priv=off ;;
+      --gh-git) ghgit=on ;;
+      --no-gh-git) ghgit=off ;;
       *) die "unknown option: $a" ;;
     esac
   done
@@ -176,6 +189,7 @@ main() {
   install_plugins
   install_skills
   install_config
+  setup_access "$priv" "$ghgit"
   setup_auto_update "$auto"
   prune_backups
   setup_github

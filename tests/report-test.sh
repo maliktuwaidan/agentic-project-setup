@@ -70,7 +70,7 @@ boot() { # boot <step to fail> <body>: run bootstrap main with every step stubbe
   ( # shellcheck disable=SC1091
     source "$KIT/bootstrap.sh" >/dev/null 2>&1
     for s in install_prereqs check_prereqs install_rtk install_graphify_cli install_security_tools install_plugins \
-             install_skills install_config setup_auto_update prune_backups setup_github verify; do eval "$s() { :; }"; done
+             install_skills install_config setup_access setup_auto_update prune_backups setup_github verify; do eval "$s() { :; }"; done
     eval "$1() { helper; }; helper() { $2; }"
     main
   ) >/dev/null 2>&1

@@ -29,6 +29,7 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 | `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
 | `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.secrets.ci` (CI secret names for `agent-secrets ci-check`), and any key you add (an old `.sandbox` key too). |
 | `.claude/settings.json` | not written by the kit (no sandbox, decision 31). An old kit `sandbox` block does nothing; delete it if you want. |
+| `.forge`, `.claude/rules/forge.md` | written by `agent-repo-access setup` (owner): forge type for a self-hosted host (no tokens), and the agent rule to use `agent-forge` for PRs and merges. `.agent-stack.json` gets `.forge`, `.merge` (`policy` auto, ask or none; `method`), `.private.deps`. Commit them. |
 
 | Component | Turns on when | Adds |
 |---|---|---|

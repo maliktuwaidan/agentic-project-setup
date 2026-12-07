@@ -68,7 +68,8 @@ else
     [ -n "${PREV_FILE[$f]:-}" ] && [ -e "$f" ] && gh_only="$gh_only $f"
   done
   [ -z "$gh_only" ] || step "GitHub-only files from an earlier run, unused on $FORGE: delete them unless you need them:$gh_only"
-  step "CI: add these checks to your own workflow$([ "$FORGE" = forgejo ] && echo ' in .forgejo/workflows/'): gitleaks, 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0), osv-scanner, opengrep. The kit writes no workflow here: runner labels and action sources differ per instance."
+  case "$FORGE" in forgejo|gitea) ciw=" in .$FORGE/workflows/" ;; gitlab) ciw=" in .gitlab-ci.yml" ;; bitbucket) ciw=" in bitbucket-pipelines.yml" ;; *) ciw="" ;; esac
+  step "CI: add these checks to your own workflow$ciw: gitleaks, 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0), osv-scanner, opengrep. The kit writes no workflow here: runner labels and action sources differ per instance."
 fi
 [ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
 # repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
@@ -81,13 +82,18 @@ fi
 step "Protect '$DEFAULT_BRANCH': require the CI checks, block force push."
 case "$FORGE" in
   github) step "Fill .github/CODEOWNERS and the contact in SECURITY.md." ;;
-  forgejo) step "Fill .forgejo/CODEOWNERS (path regex, then @owner) and the contact in SECURITY.md." ;;
+  forgejo|gitea) step "Fill .$FORGE/CODEOWNERS (path regex, then @owner) and the contact in SECURITY.md." ;;
+  gitlab) step "Fill .gitlab/CODEOWNERS (path, then @owner) and the contact in SECURITY.md." ;;
   *) step "Fill the contact in SECURITY.md; add CODEOWNERS where your forge reads it." ;;
 esac
 [ "${ON[web]}" = 1 ] && step "In $WEB_DIR: npm i -D @playwright/test@$PLAYWRIGHT_V @axe-core/playwright@$AXE_V ; check the dev command in playwright.config.ts"
 [ "${ON[api]}" = 1 ] && [ "$FORGE" = github ] && step "Set repo variable STAGING_URL to turn on contract tests."
 [ "${ON[mobile]}" = 1 ] && step "Install Maestro on the dev machine and set APP_ID; see .maestro/smoke.yaml."
 [ "${ON[brands]}" = 1 ] && step "Run 'sh scripts/build-tokens.sh', commit tokens/build/, then set up diagram style from brands/<slug>/tokens/build/css/."
+pr_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/private-repos"
+if [ "$FORGE" != github ] || [ "$(cat "$pr_cfg" 2>/dev/null)" = on ]; then
+  step "Private repo, other forge, or private dependencies: run 'agent-repo-access setup' (then 'agent-repo-access deps') in your terminal. It sets push auth, the PR token and the merge policy."
+fi
 step "Secrets (owner, in your terminal): 'agent-secrets set NAME', then 'agent-secrets allow NAME \"<exact command>\"'. CI secret names go in .agent-stack.json (.secrets.ci); check with 'agent-secrets ci-check'."
 [ "$OLD_SB" = 1 ] && step "The 'sandbox' block in .claude/settings.json is from an older kit and does nothing now (no sandbox): delete it if you want."
 exit 0

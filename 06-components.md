@@ -12,6 +12,8 @@
 | Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
+| Server, always | `agent-repo-access`, `agent-forge` | always installed; used only in repos the owner set up (`~/.config/agent-stack/repos/`) |
+| Server, on answer | `forge` CLI (pinned) | only when "private repos" is on (`--private-repos`, saved) |
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a CI failure, on security-trigger work, or after editing workflows |
 | Repo, always | lefthook.yml, ci.yml core jobs (secrets, sast, deps, workflows), release-please, Renovate, docs | after `agent-project-init` |
@@ -54,6 +56,8 @@
 | 24 | Retired by decision 31 (was: sandbox `credentials` vs Read deny rules) | |
 | 25 | Retired by decision 31 (was: `agent-guard` vs deny rules) | |
 | 26 | graphify CLI vs graphify MCP (same plugin) | The CLI owns code search (core rule 2). The MCP tools are denied: same graph, bigger default answers, fewer lookups. The plugin still starts the server (Claude Code has no global switch for one plugin server). |
+| 27 | `agent-forge` vs `gh` vs `forge` vs a merge skill | `agent-forge` owns PRs and merges in repos set up by `agent-repo-access` (`.claude/rules/forge.md`). It calls `gh` on github.com and `forge` elsewhere, waits for green checks and follows `.merge`. Repos not set up keep plain `gh`. |
+| 28 | Credential helpers: `gh auth setup-git` vs `agent-secrets git-credential` | Repo helper (HTTPS push) is local to the repo and resets other helpers first. Dependency helpers are per host in the global config; github.com is skipped when `gh auth setup-git` is on, so they never compete. |
 
 ## C. Deadlock and interference checks
 

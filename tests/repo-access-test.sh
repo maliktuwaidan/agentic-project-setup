@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Usage: tests/repo-access-test.sh <kit dir> <dir with the fnox binary>
+# agent-repo-access, agent-forge and private deps in a temp HOME: real agent-secrets store, stub gh and forge,
+# no network (host keys pre-trusted, forge probes off).
+set -uo pipefail
+KIT="$(cd "$1" && pwd)"; FNOXBIN="$(cd "$2" && pwd)"
+T=/tmp/repo-access-test; rm -rf /tmp/repo-access-test; mkdir -p "$T/bin" "$T/.ssh"
+export HOME="$T" PATH="$T/bin:$FNOXBIN:/usr/local/bin:/usr/bin:/bin" AGENT_ACCESS_PROBE=0 GIT_TERMINAL_PROMPT=0
+unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR AGENT_SSH_SOCK GH_TOKEN GITHUB_TOKEN
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"; ln -s "$KIT/repo-access.sh" "$T/bin/agent-repo-access"; ln -s "$KIT/forge.sh" "$T/bin/agent-forge"
+fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
+tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null >/dev/null 2>&1; }   # owner at a terminal
+# stubs: log their arguments; 'pr checks' exits with the code in $T/checks
+for s in gh forge; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
+    "$s" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
+done
+agent-secrets init >/dev/null 2>&1
+echo "git.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$T/.ssh/known_hosts"
+
+# ---------- URL parsing ----------
+out="$(bash -c ". '$KIT/lib/access-detect.sh'
+  for u in git@github.com:o/r.git https://gitlab.example.com/g/sub/r.git ssh://git@git.example.net:2222/o/r.git https://u@bitbucket.org/ws/r; do
+    parse_url \"\$u\"; echo \"\$U_SCHEME|\$U_HOST|\$U_PORT|\$U_PATH|\$(ssh_url)|\$(https_url)\"; done")"
+[ "$out" = "ssh|github.com||o/r|git@github.com:o/r.git|https://github.com/o/r.git
+https|gitlab.example.com||g/sub/r|git@gitlab.example.com:g/sub/r.git|https://gitlab.example.com/g/sub/r.git
+ssh|git.example.net|2222|o/r|ssh://git@git.example.net:2222/o/r.git|https://git.example.net/o/r.git
+https|bitbucket.org||ws/r|git@bitbucket.org:ws/r.git|https://bitbucket.org/ws/r.git" ] && ok "parse_url, ssh_url, https_url" || no "parse_url: $out"
+
+# ---------- HTTPS token (self-hosted GitLab) ----------
+R="$T/work/app"; mkdir -p "$R"; cd "$R" || exit 1; git init -q; git remote add origin https://gitlab.example.com/g/app.git
+tty "agent-secrets set FORGE_TOKEN" 'glpat-test-token-123\nglpat-test-token-123\n'
+agent-repo-access setup --forge gitlab --access https --yes >"$T/out" 2>&1; rc=$?
+[ "$rc" = 3 ] && grep -q 'WARN .*fetch' "$T/out" && ok "setup ends with a check (no network: WARN, exit 3)" || no "setup rc=$rc: $(tail -3 "$T/out")"
+[ "$(git config --local --get-all credential.helper | head -1)" = "" ] && git config --local --get-all credential.helper | grep -q 'git-credential FORGE_TOKEN --user oauth2' \
+  && ok "credential helper: reset, then the store (user oauth2)" || no "credential helper"
+pw="$(printf 'protocol=https\nhost=gitlab.example.com\n\n' | git credential fill 2>/dev/null | sed -n 's/^password=//p')"
+[ "$pw" = glpat-test-token-123 ] && ok "git credential fill gets the token" || no "credential fill: $pw"
+S="$T/.config/agent-stack/repos/gitlab.example.com__g__app.json"
+[ -f "$S" ] && jq -e '.forge == "gitlab" and .access == "https" and .token == "FORGE_TOKEN" and .remote == "origin" and .user == "oauth2"' "$S" >/dev/null \
+  && ok "server state file" || no "state: $(cat "$S" 2>/dev/null)"
+jq -e '.forge == "gitlab" and .merge.policy == "auto" and .merge.method == "squash"' .agent-stack.json >/dev/null && ok ".agent-stack.json forge and merge" || no ".agent-stack.json"
+grep -q '^type = gitlab' .forge && [ -s .claude/rules/forge.md ] && ok ".forge and .claude/rules/forge.md written" || no ".forge / rule"
+
+# ---------- agent-forge ----------
+tty "agent-secrets allow FORGE_TOKEN 'forge *'"
+echo 8 > "$T/checks"; out="$(agent-forge pr merge 7 2>&1)"; grep -q 'still pending' <<<"$out" && ok "merge waits for pending checks" || no "pending: $out"
+echo 1 > "$T/checks"; out="$(agent-forge pr merge 7 2>&1)"; grep -q 'failed' <<<"$out" && ok "merge refused on failed checks" || no "failed: $out"
+echo 0 > "$T/checks"; : > "$T/calls"; agent-forge pr merge 7 >/dev/null 2>&1
+grep -q '^forge --forge-type gitlab --remote origin pr merge 7 --method squash --delete-branch$' "$T/calls" && ! grep -q 'no token' "$T/calls" \
+  && ok "merge on green checks, token passed" || no "merge: $(cat "$T/calls")"
+jq '.merge.policy = "ask"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.json
+out="$(agent-forge pr merge 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "policy ask: owner merges" || no "ask: $out"
+: > "$T/calls"; agent-forge pr create --title t >/dev/null 2>&1; grep -q 'forge --forge-type gitlab --remote origin pr create --title t' "$T/calls" && ok "pr create" || no "create"
+
+# ---------- SSH deploy key (self-hosted, port 22) ----------
+R2="$T/work/svc"; mkdir -p "$R2"; cd "$R2" || exit 1; git init -q; git remote add origin https://git.example.net/o/svc.git
+agent-repo-access setup --forge forgejo --access ssh --merge none --yes >"$T/out" 2>&1
+[ "$(git remote get-url origin)" = git@git.example.net:o/svc.git ] && ok "private: remote moved to SSH" || no "ssh url: $(git remote get-url origin)"
+git config --local core.sshCommand | grep -q 'agent-secrets ssh SSH_DEPLOY$' && ok "core.sshCommand uses the store key" || no "sshCommand"
+grep -q 'settings/keys' "$T/out" && grep -q 'ssh-ed25519 ' "$T/out" && ok "deploy key printed with its page" || no "deploy key text"
+[ -s "$T/.ssh/agent-stack/git.example.net__o__svc/SSH_DEPLOY.pub" ] && ok "repo-scoped key .pub" || no "pub"
+out="$(agent-forge pr merge 1 2>&1)"; grep -q "policy 'none'" <<<"$out" && ok "merge none: push only" || no "none: $out"
+
+# ---------- github.com with the gh login ----------
+R3="$T/work/gh"; mkdir -p "$R3"; cd "$R3" || exit 1; git init -q; git remote add origin git@github.com:acme/gh.git
+echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> "$T/.ssh/known_hosts"
+agent-repo-access setup --access ssh --yes >"$T/out" 2>&1
+jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github.com__acme__gh.json" >/dev/null && ok "github.com: gh login, no token" || no "github state"
+[ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
+: > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
+
+# ---------- private dependencies ----------
+cd "$R" || exit 1
+printf '{"dependencies":{"lib":"git+https://git.example.net/o/lib.git"}}\n' > package.json
+printf '[submodule "x"]\n\tpath = x\n\turl = https://git.example.net/o/x.git\n' > .gitmodules
+tty "agent-secrets set GIT_TOKEN_GIT_EXAMPLE_NET --global" 'read-token-456\nread-token-456\n'
+agent-repo-access deps --dep-host git.example.net --user bot --yes >"$T/out" 2>&1
+grep -q 'git.example.net https' "$T/out" && ok "deps: hosts found in package.json and .gitmodules" || no "deps scan: $(cat "$T/out")"
+pw="$(cd "$T" && printf 'protocol=https\nhost=git.example.net\n\n' | git credential fill 2>/dev/null | sed -n 's/^password=//p')"
+[ "$pw" = read-token-456 ] && ok "deps: global helper gives the read token" || no "deps helper: $pw"
+jq -e '.private.deps == ["git.example.net"]' .agent-stack.json >/dev/null && ok "deps recorded in .agent-stack.json" || no "deps record"
+
+# ---------- check --all, remove ----------
+out="$(agent-repo-access check --all 2>&1)"; rc=$?
+[ "$rc" = 3 ] && [ "$(grep -c '^WARN .*fetch' <<<"$out")" = 3 ] && ok "check --all: every repo, WARN without network" || no "check --all rc=$rc: $out"
+cd "$R2" && agent-repo-access remove >/dev/null 2>&1
+! git config --local core.sshCommand >/dev/null && [ ! -f "$T/.config/agent-stack/repos/git.example.net__o__svc.json" ] && ok "remove" || no "remove"
+
+pkill -f "ssh-agent -a $T" 2>/dev/null
+echo "fails=$fails"; rm -rf /tmp/repo-access-test; [ "$fails" = 0 ]
