@@ -21,7 +21,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 
 | Rank | Severity | Mandatory | Why | Action |
 |---|---|---|---|---|
-| 1 | High | Yes | The server still runs the old kit: sandbox settings, plain kit deploy key | `~/agent-stack/install.sh` (auto-update servers: the next night), then start a new Claude session |
+| 1 | High | Yes | The server still runs the old kit: sandbox settings, plain kit deploy key | `~/agent-stack/install.sh` in your own terminal, not from a Claude session started before the update (its old sandbox blocks the install); auto-update servers: the next night. Then start a new Claude session |
 | 2 | High | Yes | Without the store key, every stored secret and SSH key is lost | Copy `~/.config/fnox/agent-stack-ed25519` to offline storage |
 | 3 | High | Yes | The update moves `~/.ssh/agent-stack-kit` into the store; the push must still work | `agent-lessons check-push` shows "push to kit repo OK" |
 | 4 | High | Yes, if a repo is private or off GitHub | Agents cannot push or merge there until it is set up | `~/agent-stack/install.sh --private-repos`, then in each such repo `agent-repo-access setup` (section 3) |
@@ -62,4 +62,4 @@ Choose the narrowest push auth that works:
 | 5 | Medium | No | Allowed commands grow over time | Every 3 months: `agent-secrets list`; `agent-secrets revoke` what is no longer needed |
 | 6 | Medium | No | Tokens have no expiry in the kit (owner choice) | Set an expiry on the forge side where it offers one, and rotate before it ends (`agent-repo-access rotate`) |
 | 7 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
-| 8 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing) |
+| 8 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |

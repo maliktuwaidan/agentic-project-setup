@@ -8,6 +8,8 @@
 #   agent-project-init --with fastlane,context7 --without web
 #   agent-project-init --forge gitlab    github | gitlab | forgejo | gitea | bitbucket | gerrit | other
 #                                      (default: detected, then kept in .agent-stack.json; agent-repo-access sets it too)
+#   agent-project-init --drop-old-sandbox   remove an old kit 'sandbox' block from .claude/settings.json
+#                                      (only when every value in it is one the kit wrote)
 #
 # Components:
 #   auto-detected: web, api, mobile, container, brands
@@ -39,17 +41,18 @@ MOBSF_V="v4.6.9"
 ALL=(web api mobile container brands fastlane mobsf context7)
 OPT_IN=(fastlane mobsf context7)
 
-YES=0; DRY=0; WITH=""; WITHOUT=""; FORGE_ARG=""
+YES=0; DRY=0; WITH=""; WITHOUT=""; FORGE_ARG=""; DROP_SB=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) YES=1 ;;
     --dry-run) DRY=1 ;;
+    --drop-old-sandbox) DROP_SB=1 ;;
     --with) WITH="${2:-}"; shift ;;
     --without) WITHOUT="${2:-}"; shift ;;
     --forge) FORGE_ARG="${2:-}"; shift
              case "$FORGE_ARG" in github|gitlab|forgejo|gitea|bitbucket|gerrit|other) ;;
                *) echo "--forge: github, gitlab, forgejo, gitea, bitbucket, gerrit or other" >&2; exit 2 ;; esac ;;
-    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
