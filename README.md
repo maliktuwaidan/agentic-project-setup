@@ -49,6 +49,8 @@ The agent runs `agent-secrets run --only DATABASE_URL -- npm run migrate`. The v
 
 Clone this kit with git (not a zip copy) so `agent-lessons stack-sync` can commit stack lessons back to it.
 
+Recommended flags, per-repo checklist and maintenance tasks: `RECOMMENDATIONS.md`.
+
 ## Private repos and other forges
 
 ```bash
@@ -93,6 +95,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |
+| `RECOMMENDATIONS.md` | Recommended server and repo config, owner tasks after an upgrade, per-repo checklist, periodic maintenance |
 | `lessons.sh` | Installed as `agent-lessons`: inbox status, sends stack lessons to this repo, deploy key (`push-key`, `check-push`) |
 | `repo-access.sh` + `lib/access-*.sh` | Installed as `agent-repo-access` (owner): private repo push auth, PR token, merge policy, private dependencies, on any forge |
 | `forge.sh` | Installed as `agent-forge` (agent): PR create, checks, merge on github.com (`gh`) and GitLab, Forgejo, Gitea, Bitbucket (`forge`) |
