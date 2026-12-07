@@ -110,11 +110,11 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Code style | ponytail `v5.3.3` | server |
 | Shell output | RTK `v1.3.0` OSS | server |
 | Code search | graphify `0.9.127` CLI on Python `>=3.11.5,<3.15` (plugin MCP tools denied) | server |
-| Diagrams | diagram-design (commit `d493a68`, no tags upstream) | server |
+| Diagrams | diagram-design (commit `bba73a8`, no tags upstream) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
-| Reply shape | i-have-adhd `v0.4.1` (compact rules in `MAIN.md`: simple English, `DO`/`WHY` progress lines, `ANSWER`/`COMPLETED`/`TODO` replies, todo and comparison tables, per-server deploy table) | server |
+| Reply shape | i-have-adhd `v0.5.0` (compact rules in `MAIN.md`: simple English, `DO`/`WHY` progress lines, `ANSWER`/`COMPLETED`/`TODO` replies, todo and comparison tables, per-server deploy table) | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
@@ -126,7 +126,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | API | Schemathesis `4.35.0` | repo, only if `api` |
 | Mobile | Maestro; opt-in fastlane `2.242.0`, MobSF `v4.6.9` | repo, only if `mobile` |
 | Brands | Style Dictionary `5.8.0` | repo, only if `brands` |
-| Library docs | context7 MCP `4.9.4` | repo, opt-in |
+| Library docs | context7 MCP `4.9.6` | repo, opt-in |
 
 ## Flow of one task
 
