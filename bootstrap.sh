@@ -30,7 +30,7 @@
 #   WITH_ICM=0         skip the icm-architect skill (ICM workspaces)
 set -euo pipefail
 
-# ---------- pinned versions (reviewed 2026-12-06) ----------
+# ---------- pinned versions (reviewed 2026-12-07) ----------
 SUPERPOWERS_REF="v7.0.2"
 PONYTAIL_REF="v5.3.3"
 GRAPHIFY_REF="v0.9.127"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
@@ -62,9 +62,9 @@ OPENGREP_MUSL_SHA_x86_64="aa03c3bfff105dc122cbbe6e239dc39a5cae486f1837bba3af7a16
 OPENGREP_MUSL_SHA_aarch64="17c6917b53d8f8af794d8effb13c1a068018c602435d33fefc105aaa23d96f4b"
 
 # prereqs as user-space binaries in ~/.local (same on every distro, no root): --install-prereqs
-GH_V="2.106.0"        # cli/cli gh_<v>_checksums.txt; 2.106.1 (2026-12-03) can go in on or after 2026-12-07
-GH_SHA_x86_64="a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033"
-GH_SHA_aarch64="5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67"
+GH_V="2.106.1"        # cli/cli gh_<v>_checksums.txt; released 2026-12-03, bumped 2026-12-07 (3-day rule)
+GH_SHA_x86_64="1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
+GH_SHA_aarch64="b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024"
 NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"

@@ -6,7 +6,7 @@
 
 | # | Step | Writes to |
 |---|---|---|
-| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.106.0` and Node `24.23.0` LTS tarballs (replaces the kit's own older Node, and a gh in `~/.local/bin` older than the pin) (sha256 pinned; musl: distro `nodejs`), uv, Claude Code | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
+| 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.106.1` and Node `24.23.0` LTS tarballs (replaces the kit's own older Node, and a gh in `~/.local/bin` older than the pin) (sha256 pinned; musl: distro `nodejs`), uv, Claude Code | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
 | 1 | Check prereqs: stops if a base tool or ssh-keygen is missing; warns if Claude Code is older than 2.1.285 or git identity is missing | nothing |
 | 2 | RTK `v1.3.0`, OSS edition | `~/.local/bin/rtk` |
 | 3 | graphify CLI `0.9.127` on Python `>=3.11.5,<3.15`; pins uv's global default to that range only if the default is outside it and you have no pin | `uv tool`, `~/.local/bin/graphify`, maybe `~/.config/uv/.python-version` |
