@@ -118,6 +118,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
+| PRs and merges on other forges | `forge` `0.11.0` (git-pkgs/forge, sha256 pinned) via `agent-forge`; `gh` on github.com | server, only with `--private-repos` |
 | Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
 | Release, updates | release-please action `v5.0.0`, Renovate app | repo |
