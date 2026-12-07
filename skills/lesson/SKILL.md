@@ -31,3 +31,16 @@ Record one lesson now. It is promoted later by `/retro`.
 One footer line: `Lesson: <Rule>` (`stack` or `project` in brackets).
 
 Do not promote it now. Promotion happens in `/retro` with user approval.
+
+## 4. Promote (in `/retro`, not now)
+
+Offer `/retro` after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows over 15 entries. Read both inboxes with the session log. For each entry pick the first rung that fits, then ask for approval:
+
+1. automated check (test, lint, `.opengrep/rules/`, hook, CI)
+2. ADR (architecture)
+3. `GLOSSARY.md` (a word)
+4. `CODING_STANDARDS.md` (judgment, review time)
+5. one pointer line in `CLAUDE.md`
+6. drop (one-off)
+
+After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.

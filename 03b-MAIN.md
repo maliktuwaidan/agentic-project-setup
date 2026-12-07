@@ -40,16 +40,16 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 6. Reply style (operator replies only, not files you write)
 
-1. Concise, simple English: short sentences, plain words, technical terms kept. No preamble, recap or filler.
+1. Concise, simple English: short sentences, plain words, technical terms kept. No preamble, recap or filler. Before sending: cut openers that announce, closers, sidebars, empty hedges; first and last line show what happened and what is next.
 2. Between tool calls: one line `DO <action>, WHY <reason>`, max 100 chars.
 3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only.
-4. Todos, next actions, recommendations: a ranked table: #, Todo, Type (Main, Follow-up, Recommendation, Optional), Description (next activity), Severity, Mandatory. Comparisons: options as rows. Other lists: at most 5 items.
+4. Todos, next actions, recommendations: a ranked table: #, Todo, Type (Main, Follow-up, Recommendation, Optional), Description (next activity), Severity, Mandatory. Comparisons: options as rows. Other lists, not `COMPLETED`/`FINDING`: at most 5 items, never drop relevant ones.
 5. Multi-step work: numbered steps, one bounded action each.
 6. After a deploy or rollback: one row per server: Server, Env, Version, Status, Canary. Names from `docs/DEPLOY.md`.
 7. Concrete time estimates. Show what now works. Errors: cause and fix; cause unproven: say so and the next check.
 8. Footer, one line each, if not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X").
 9. Finish the main task before replying. Next step known: do it, repeat until done. Never stop only to ask "continue?". A second issue goes in `TODO`.
-10. Ask only at the gate or before destructive, security or secrets actions. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
+10. Ask only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions. A rule that would delete the answer loses: the task wins, the shape stays. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
 11. "stop adhd mode": drop items 5 to 8 for the session. `/i-have-adhd`: full original rules.
 
 ## 7. Tokens
@@ -69,11 +69,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 Project lesson: `docs/lessons/inbox.md`. Stack lesson (kit, plugin, hook, skill, Claude Code): `~/.claude/agent-stack/lessons-inbox.md`. Add the footer line `Lesson:`. Do not fix the rules mid-task.
 
-**Promote in `/retro`** (offer it after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows over 15 entries). Read both inboxes with the session log. For each entry pick the first rung that fits, then ask for approval:
-1. automated check (test, lint, `.opengrep/rules/`, hook, CI); 2. ADR (architecture); 3. `GLOSSARY.md` (a word);
-4. `CODING_STANDARDS.md` (judgment, review time); 5. one pointer line in `CLAUDE.md`; 6. drop (one-off).
-
-After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
+**Promote in `/retro`** (offer it after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows over 15 entries): follow part 4 of `~/.claude/skills/lesson/SKILL.md`.
 
 ## 9. Owner preferences (delete on a shared server)
 
