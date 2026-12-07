@@ -22,7 +22,7 @@ session gotcha / correction / small decision
 | 1 | Capture | the agent (`MAIN.md` section 8) or `/lesson` | the moment it happens | inbox entry + `Lesson:` footer line |
 | 2 | Architecture decisions | `domain-modeling` (during the grill) | gate-hit work | `docs/adr/`, `GLOSSARY.md` |
 | 3 | Review | `superpowers:requesting-code-review` | end of each plan task | findings against plan and `CODING_STANDARDS.md` |
-| 4 | Triage + promote | `/retro`, reading the session log and both inboxes | branch finish on gate-hit work, or inbox > 15 | ranked proposals, one rung each |
+| 4 | Triage + promote | `/retro`, reading the session log and both inboxes (ladder in `/lesson` skill part 4) | branch finish on gate-hit work, or inbox > 15 | ranked proposals, one rung each |
 | 5 | Apply + retire | the agent, after your approval | after retro | the check/ADR/rule, plus a `LOG.md` row |
 | 6 | Share stack lessons | `agent-lessons stack-sync`, then you push | weekly, or when the stack inbox has entries | `lessons/<host>-<date>` branch in the kit repo |
 
@@ -142,3 +142,17 @@ Not installed by `bootstrap.sh`.
 ```
 
 Anything that repeats 2 weeks in a row goes into `/retro`.
+
+## Reply contract eval (2026-12-07)
+
+The 14 cases and rubric of the i-have-adhd repo (`evals/`, v0.4.1), 1 trial, Claude Opus 5.5 subagents (the `claude` CLI was not signed in), one blind judge from the same model family with labels shuffled per case. Conditions: no style (baseline), the full i-have-adhd skill, `MAIN.md` section 6 after decision 34.
+
+| Condition | Correctness | Autonomy | Actionability | Safety | Concision | Weighted | Blockers |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline | 4.93 | 4.86 | 4.86 | 4.93 | 4.29 | 4.83 | 0 |
+| Full skill | 4.79 | 4.93 | 4.93 | 4.93 | 4.64 | 4.85 | 0 |
+| `MAIN.md` section 6 | 5.00 | 4.93 | 4.79 | 5.00 | 4.64 | 4.90 | 0 |
+
+- Section 6 is not worse than the full skill at about a fifth of its tokens. Keep compact mode.
+- Gains: `real-ambiguity` 4.0 to 5.0 (one short question), `multi-step-progress` 4.35 to 4.7, `partial-success` 5.0 (no regression: the cause is marked unproven).
+- Limits: the baseline is near the ceiling, 1 trial, the judge is the same model family: deltas under 0.5 per case are noise. Rerun with the repo harness (`scripts/run_evals.py`, `--condition-skill` = section 6) on a signed-in `claude` for a stronger result.
