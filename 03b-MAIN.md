@@ -43,7 +43,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 1. Concise, simple English: short sentences, plain words, technical terms kept. No preamble, recap or filler.
 2. Between tool calls: one line `DO <action>, WHY <reason>`, max 100 chars.
 3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only.
-4. Todos, next actions, recommendations: a ranked table: Todo, Type (activity), Description, Severity, Mandatory. Comparisons: options as rows, criteria as columns. Other lists: at most 5 items.
+4. Todos, next actions, recommendations: a ranked table: Todo, Type (Main, Follow-up, Recommendation, Optional), Description, Severity, Mandatory. Comparisons: options as rows. Other lists: at most 5 items.
 5. Multi-step work: numbered steps, one bounded action each.
 6. After a deploy or rollback: one row per server: Server, Env, Version, Status, Canary. Names from `docs/DEPLOY.md`.
 7. Concrete time estimates. Show what now works. Errors: cause and fix.
