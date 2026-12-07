@@ -19,7 +19,7 @@
 | git, curl, jq, bash, tar, gzip, ca-certificates | any recent | clone, downloads, settings merge, checksum checks | distro package, only if missing |
 | ssh, ssh-keygen, ssh-agent | any | `agent-lessons push-key` makes the kit deploy key; `agent-secrets init` makes the secrets key; ssh-agent serves SSH keys from the store | distro package (`openssh-client`, `openssh-clients`, `openssh`, Alpine `openssh-keygen`, `openssh-client-common`) |
 | python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
-| GitHub CLI `gh` | `2.106.0` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh`; `--install-prereqs` replaces an older one there |
+| GitHub CLI `gh` | `2.106.1` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh`; `--install-prereqs` replaces an older one there |
 | Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
 | uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
 | Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |

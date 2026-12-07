@@ -105,7 +105,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 
 | Role | Tool | Scope |
 |---|---|---|
-| Prereqs | gh `2.106.0`, Node `24.23.0` LTS (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
+| Prereqs | gh `2.106.1`, Node `24.23.0` LTS (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
 | Agent workflow | superpowers `v7.0.2` | server |
 | Code style | ponytail `v5.3.3` | server |
 | Shell output | RTK `v1.3.0` OSS | server |
