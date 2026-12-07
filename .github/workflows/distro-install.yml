@@ -43,6 +43,7 @@ jobs:
           bash tests/update-test.sh "$PWD"
           bash tests/report-test.sh "$PWD"
           bash tests/init-settings-test.sh "$PWD"
+          bash tests/token-audit-test.sh "$PWD"
           bash tests/init-forge-test.sh "$PWD"
       - name: agent-secrets and agent-repo-access tests (fnox from the bootstrap pin, sha256 checked)
         run: |

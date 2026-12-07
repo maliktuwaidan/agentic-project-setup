@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: tests/init-settings-test.sh <kit dir>
-# agent-project-init leaves .claude/settings.json alone (no project sandbox block, decision 31) (temp repos, temp HOME)
+# agent-project-init leaves .claude/settings.json alone (no project sandbox block, decision 31); --drop-old-sandbox
+# removes an old kit block only when every value in it is one the kit wrote (temp repos, temp HOME)
 set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T=/tmp/init-settings-test
 rm -rf /tmp/init-settings-test; mkdir -p "$T/home"
@@ -24,6 +25,23 @@ grep -q "older kit" "$T/out" && no "old-sandbox note without a sandbox block" ||
 init_repo '{\n    "sandbox": { "network": { "allowedDomains": ["x.com"] }, "filesystem": { "denyWrite": ["./.git/hooks"] } },\n    "env": {"A": "1"}\n}\n'
 same && ok "old sandbox block left as it is" || no "old sandbox block changed"
 grep -q "older kit and does nothing now" "$T/out" && ok "old-sandbox note shown" || no "old-sandbox note missing"
+
+grep -q -- '--drop-old-sandbox' "$T/out" && ok "note names --drop-old-sandbox" || no "note without the flag"
+
+# --drop-old-sandbox: kit values only (component domain, owner domain from .agent-stack.json, kit denyWrite)
+drop_run() { (cd "$T/repo" && bash "$KIT/project-init.sh" --yes --drop-old-sandbox >"$T/out" 2>&1); }
+init_repo '{\n    "env": {"A": "1"},\n    "sandbox": {\n        "network": {"allowedDomains": ["cdn.playwright.dev", "owner.example.com"]},\n        "filesystem": {"denyWrite": ["./.git/hooks", "./.mcp.json"]}\n    }\n}\n'
+jq '.sandbox = {"allowedDomains": ["owner.example.com"]}' "$T/repo/.agent-stack.json" > "$T/a.tmp" && mv "$T/a.tmp" "$T/repo/.agent-stack.json"
+drop_run
+jq -e '(has("sandbox") | not) and .env.A == "1"' "$T/repo/$S" >/dev/null && grep -q '^    "env"' "$T/repo/$S" \
+  && ok "drop: kit-only block removed, owner keys and 4-space indent kept" || no "drop kit-only: $(cat "$T/repo/$S")"
+grep -q 'old kit sandbox block removed' "$T/out" && ok "drop: reported" || no "drop report"
+
+# --drop-old-sandbox: a value the kit never wrote keeps the block, and the report names it
+init_repo '{\n  "sandbox": {"network": {"allowedDomains": ["cdn.playwright.dev", "mine.example.org"]}, "enabled": false}\n}\n'
+drop_run
+same && ok "drop: block with owner values kept byte for byte" || no "drop changed owner block"
+grep -q 'kept: it has values the kit never wrote (enabled, mine.example.org)' "$T/out" && ok "drop: extra values named" || no "drop extra: $(grep -i sandbox "$T/out")"
 
 init_repo ''
 [ ! -e "$T/repo/$S" ] && ok "no settings file: none created" || no "settings file created"

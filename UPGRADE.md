@@ -10,11 +10,11 @@ Two parts: server owners (update a server and its repos) and kit maintainers (bu
 |---|---|---|
 | 1 | `cd ~/agent-stack && git fetch -q && git log --oneline HEAD..origin/main` | See what changes before it runs. |
 | 2 | Close your Claude sessions on this server. | Bootstrap changes plugins, hooks and settings. A running session keeps the old ones. |
-| 3 | `~/agent-stack/install.sh` | Fast-forwards the kit, runs bootstrap, then the checks. Safe to run again. |
+| 3 | `~/agent-stack/install.sh`, in your own terminal (not from inside a Claude session) | Fast-forwards the kit, runs bootstrap, then the checks. Safe to run again. A session started before the update keeps its old rules: before decision 31 its sandbox makes `~/.local/bin` read-only, so the install fails there. With a terminal it also asks the new questions once (private repos, gh-git). |
 | 4 | Read the checks at the end. Each `WARN` line says what to do. | For example "rerun with --install-prereqs" or "add the deploy key". |
 | 5 | Only when a check asks: `~/agent-stack/install.sh --install-prereqs` | Needs root, `sudo` or `doas`. Moves Node and gh to the pins, adds missing base packages. Works on every supported distro (apt, dnf, zypper, pacman, apk), not only Debian. |
 | 6 | Start a NEW Claude session. | New hooks, skills and rules load only at session start. |
-| 7 | In each repo, on a new branch: `agent-project-init --dry-run`, then `agent-project-init`. Commit, open a PR. | Adds new kit files to the repo. Older repos print lines to add to `lefthook.yml` and `ci.yml` by hand. |
+| 7 | In each repo, on a new branch: `agent-project-init --dry-run`, then `agent-project-init` (add `--drop-old-sandbox` once after decision 31). Commit, open a PR. | Adds new kit files to the repo. Older repos print lines to add to `lefthook.yml` and `ci.yml` by hand. `--drop-old-sandbox` removes the old kit `sandbox` block from `.claude/settings.json`, but only when every value in it is one the kit wrote. |
 | 8 | Several servers: update one first, use it for a day, then the rest. | A canary: a problem hits one server, not all. |
 
 Claude Code updates itself. When a check warns about Claude Code older than 2.1.285, run `claude update`.
