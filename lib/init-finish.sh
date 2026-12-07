@@ -27,11 +27,42 @@ if [ ! -f .agent-stack.json ] || [ "$(jq -S 'del(.updated)' .agent-stack.json)" 
   echo "$state" > .agent-stack.json; WROTE+=(".agent-stack.json")
 fi
 
-# ---------- no project sandbox block (decision 31) ----------
-# The kit no longer writes .claude/settings.json. An old kit sandbox block is left as it is: with no
-# "enabled": true it does nothing; the report says so once.
+# ---------- old project sandbox block (decision 31) ----------
+# The kit no longer writes .claude/settings.json. An old kit sandbox block does nothing (no "enabled": true).
+# It is reported; --drop-old-sandbox removes it, but only when every value in it is one the kit wrote:
+# component domains, the owner's .agent-stack.json .sandbox.allowedDomains, and the kit denyWrite paths.
 OLD_SB=0
-[ -f .claude/settings.json ] && jq -e 'has("sandbox")' .claude/settings.json >/dev/null 2>&1 && OLD_SB=1
+KIT_SB_DOMAINS='["cdn.playwright.dev","playwright.download.prss.microsoft.com","services.gradle.org","plugins.gradle.org",
+  "dl.google.com","maven.google.com","repo.maven.apache.org","repo1.maven.org","pub.dev","storage.googleapis.com",
+  "rubygems.org","index.rubygems.org"]'
+KIT_SB_DENY='["./.git/hooks","./.git/config","./.claude/settings.json","./.claude/settings.local.json","./.mcp.json"]'
+json_indent() { # json_indent <file>: jq flags for the file's own indent (tab or 1 to 7 spaces, default 2)
+  local ind; ind="$(grep -m1 -oE '^[[:space:]]+"' "$1" 2>/dev/null | tr -d '"' || true)"
+  case "$ind" in "") echo "--indent 2" ;; *$'\t'*) echo "--tab" ;; *) [ "${#ind}" -le 7 ] && echo "--indent ${#ind}" || echo "--indent 2" ;; esac
+}
+if [ -f .claude/settings.json ] && jq -e 'has("sandbox")' .claude/settings.json >/dev/null 2>&1; then
+  OLD_SB=1
+  if [ "$DROP_SB" = 1 ]; then
+    sb_extra="$(jq -r --argjson d "$KIT_SB_DOMAINS" --argjson w "$KIT_SB_DENY" --argjson o "$OWNER_KEYS" '
+      .sandbox as $s | ($d + ($o.sandbox.allowedDomains // [])) as $kd
+      | [ (($s | keys) - ["network", "filesystem"])[],
+          ((($s.network // {}) | keys) - ["allowedDomains"] | map("network." + .))[],
+          ((($s.filesystem // {}) | keys) - ["denyWrite"] | map("filesystem." + .))[],
+          ((($s.network.allowedDomains // []) - $kd)[]),
+          ((($s.filesystem.denyWrite // []) - $w)[]) ] | join(", ")' .claude/settings.json)"
+    if [ -n "$sb_extra" ]; then
+      OLD_SB=2
+    else
+      # shellcheck disable=SC2046  # json_indent prints jq flags
+      sb_new="$(jq $(json_indent .claude/settings.json) 'del(.sandbox)' .claude/settings.json)"
+      if [ "$sb_new" = "{}" ] && [ -n "${PREV_FILE[.claude/settings.json]:-}" ]; then
+        rm -f .claude/settings.json && WROTE+=(".claude/settings.json (removed: only the old kit sandbox block)") && OLD_SB=0
+      elif printf '%s\n' "$sb_new" > .claude/settings.json 2>/dev/null; then
+        WROTE+=(".claude/settings.json (old kit sandbox block removed)"); OLD_SB=0
+      else OWNER_TODO+=(".claude/settings.json"); fi
+    fi
+  fi
+fi
 
 # ---------- install hooks ----------
 if git rev-parse --git-dir >/dev/null 2>&1; then
@@ -95,5 +126,6 @@ if [ "$FORGE" != github ] || [ "$(cat "$pr_cfg" 2>/dev/null)" = on ]; then
   step "Private repo, other forge, or private dependencies: run 'agent-repo-access setup' (then 'agent-repo-access deps') in your terminal. It sets push auth, the PR token and the merge policy."
 fi
 step "Secrets (owner, in your terminal): 'agent-secrets set NAME', then 'agent-secrets allow NAME \"<exact command>\"'. CI secret names go in .agent-stack.json (.secrets.ci); check with 'agent-secrets ci-check'."
-[ "$OLD_SB" = 1 ] && step "The 'sandbox' block in .claude/settings.json is from an older kit and does nothing now (no sandbox): delete it if you want."
+[ "$OLD_SB" = 1 ] && step "The 'sandbox' block in .claude/settings.json is from an older kit and does nothing now (no sandbox): 'agent-project-init --drop-old-sandbox' removes it."
+[ "$OLD_SB" = 2 ] && step "The old 'sandbox' block in .claude/settings.json was kept: it has values the kit never wrote ($sb_extra). It does nothing now; edit it by hand."
 exit 0
