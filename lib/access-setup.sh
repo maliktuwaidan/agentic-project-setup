@@ -100,7 +100,7 @@ write_facts() { # repo facts (committed): forge type and merge policy; .forge fo
     cat > .claude/rules/forge.md <<'EOF'
 # PRs and merges (agent-repo-access)
 - Push with plain `git push`. Auth is set up; do not change remotes or git config.
-- Open, check and merge PRs only with `agent-forge` (`pr create`, `pr checks N`, `pr merge N`). It waits for green checks and follows `.merge` in `.agent-stack.json`.
+- Open, check and merge PRs only with `agent-forge` (`pr create`, `pr checks N`, `pr land N`: waits for checks, then merges). It merges only on green checks and follows `.merge` in `.agent-stack.json`.
 - When `agent-forge` says "merge by hand", tell the owner. Do not merge another way.
 EOF
     info "wrote .claude/rules/forge.md (commit it)"

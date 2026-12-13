@@ -29,4 +29,10 @@ grep -q 'std@m descriptions (1)' <<<"$out" && ok "plugin.json search still works
 grep -q 'legacy@old descriptions (1)' <<<"$out" && ok "v1 installed_plugins.json entry" || no "legacy plugin"
 [ "$(grep -c 'install folder not found' <<<"$out")" = 1 ] && grep -q 'plugin ghost@m.*install folder not found' <<<"$out" \
   && ok "only the missing plugin warns" || no "warnings: $(grep 'install folder' <<<"$out")"
+# agents in ~/.claude/agents are listed to the main session: they count in the descriptions budget
+desc() { (cd "$T" && python3 "$KIT/token-audit.py" --global 2>&1) | sed -n 's/^.*All descriptions[^0-9]*\([0-9][0-9]*\).*$/\1/p' | head -1; }
+before="$(desc)"; mkdir -p "$T/.claude/agents"
+printf -- '---\nname: big\ndescription: %s\n---\nbody\n' "$(printf 'x%.0s' $(seq 1 360))" > "$T/.claude/agents/big.md"
+after="$(desc)"
+[ -n "$before" ] && [ "$((after - before))" -ge 100 ] && ok "user agent descriptions counted ($before -> $after tok)" || no "agent descriptions: $before -> $after"
 echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]

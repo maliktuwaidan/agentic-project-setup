@@ -7,6 +7,7 @@
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
+#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 1800 s), then merge N
 #   agent-forge ci           CI runs
 set -euo pipefail
 
@@ -14,7 +15,7 @@ die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,10p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,11p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
 STATE="$STATE_DIR/$("$SECRETS" slug).json"
@@ -59,13 +60,30 @@ merge() {
   else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
 }
 
+land() { # wait while checks are pending, stop at the first failure, then merge (merge checks again)
+  local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-1800}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc
+  [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr land N"
+  case "$POLICY" in none|ask) merge "$n" ;; esac
+  while :; do
+    rc=0; tool pr checks "$n" >/dev/null 2>&1 || rc=$?
+    case "$rc" in
+      0) break ;;
+      8) [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
+         sleep "$step"; waited=$((waited + step)) ;;
+      *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
+    esac
+  done
+  merge "$n"
+}
+
 case "$1" in
   pr)
-    sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|merge"
+    sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|merge|land"
     case "$sub" in
       create|view|list|checks) tool pr "$sub" "$@" ;;
       merge) merge "$@" ;;
-      *) die "agent-forge pr: create, view, list, checks or merge" ;;
+      land) land "$@" ;;
+      *) die "agent-forge pr: create, view, list, checks, merge or land" ;;
     esac ;;
   ci) shift; if [ "$TOOL" = gh ]; then tool run list "$@"; else tool ci list "$@"; fi ;;
   *) die "unknown command: $1 (agent-forge --help)" ;;

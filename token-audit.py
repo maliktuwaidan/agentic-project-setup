@@ -275,11 +275,12 @@ def main():
             rows.append((f"{key} SubagentStart", "each general-purpose subagent", tok(sa)))
         if dc:
             rows.append((f"{key} descriptions ({dn})", "main", tok(dc)))
-    for p in glob.glob(str(CLAUDE / "skills" / "*" / "SKILL.md")):
+    for p in glob.glob(str(CLAUDE / "skills" / "*" / "SKILL.md")) + glob.glob(str(CLAUDE / "agents" / "*.md")):
         fm = frontmatter(read(p))
+        name = Path(p).parent.name if p.endswith("SKILL.md") else Path(p).stem  # agents: listed in the Agent tool
         if not re.search(r"^disable-model-invocation:\s*true", fm, re.M):
-            desc_total += len(description(fm)) + len(Path(p).parent.name) + 4
-    rows.append(("All descriptions (plugins + ~/.claude/skills)", "main", tok(desc_total)))
+            desc_total += len(description(fm)) + len(name) + 4
+    rows.append(("All descriptions (plugins + ~/.claude/skills and agents)", "main", tok(desc_total)))
 
     add("PASS" if tok(start_total) <= BUDGET["SESSION_START"] else "FAIL", "main session start (no descriptions)",
         f"{tok(start_total)} / {BUDGET['SESSION_START']} tok")

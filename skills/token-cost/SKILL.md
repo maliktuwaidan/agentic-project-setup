@@ -32,7 +32,7 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
 ## 3. Checks, ships and repeated runs
 
 - Before a full gate: the touched toolchain's fast checks (lint, the touched app's tests) and ask "what re-breaks this". Then one gate run, read by its FAIL/WARN lines and summary. Why: 4 gate runs and 2 revalidate passes for one feature.
-- Ship tail (after push, PR and review PASS): one call that waits for checks and merges, first failure stops it. GitHub: `agent-forge pr checks N --watch && agent-forge pr merge N`. Never checks, waits and merge as separate calls. Why: 10 and 12 calls on those steps in two sessions; one chained call took 2.
+- Ship tail (after push, PR and review PASS): `agent-forge pr land N`: one call that waits for checks and merges, first failure stops it. Never checks, waits and merge as separate calls. Why: 10 and 12 calls on those steps in two sessions; one chained call took 2.
 - The same check run by hand a third time (CI state, a live page, a dashboard query): write one script for it (repo `scripts/`, or `~/.local/bin` for server checks) and capture a `cost` lesson. Why: 228 and 127 hand runs in 30 sessions.
 
 ## 4. Not a cost
