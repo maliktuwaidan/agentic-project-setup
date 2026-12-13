@@ -54,16 +54,15 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 7. Tokens
 
-- Subagent prompts: the task, the files and the acceptance check. Point to the plan path; never paste this file or the plan.
-- Read-only searches: Explore (skips `CLAUDE.md` and ponytail).
-- `graphify update .` after each finished plan task, not after each edit.
+- Before planning, any Agent call, a ship or a check run by hand before: load the `token-cost` skill. It beats plugin skills on agent size, briefs and resume.
+- Subagent prompts: the task, files with line ranges, the acceptance check; the plan path, never this file or the plan. Read-only: Explore. Edits needing no MCP, skill or subagent: `lean-worker`.
+- `graphify update .` after each finished plan task only.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
-- Session slow or costly: `superpowers:diagnosing-superpowers`.
 
 ## 8. Lessons and self-improvement
 
 **Capture now** (no approval, append only, format: `/lesson` skill). Triggers:
-- the same fix failed twice; the user corrected you; a tool, plugin or hook surprised you;
+- the same fix failed twice; the user corrected you; a tool, plugin or hook surprised you; a step cost far more than needed (`cost`);
 - a decision too small for an ADR; an approved ignore;
 - a subagent returned a `Lesson candidate:` line.
 

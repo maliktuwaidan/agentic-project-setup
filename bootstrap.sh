@@ -11,6 +11,7 @@
 #   ./bootstrap.sh --install-prereqs  also install git, curl, jq (distro packages), gh, Node LTS (pinned), uv, Claude Code
 #   ./bootstrap.sh --no-push-key      skip the kit deploy key (server never sends stack lessons)
 #   ./bootstrap.sh --auto-update      turn on the daily kit update (agent-stack-update); --no-auto-update turns it off;
+#   ./bootstrap.sh --token-report     turn on the weekly agent-token-usage report; --no-token-report turns it off;
 #                                     without either flag the server keeps its current choice (UPGRADE.md)
 #   ./bootstrap.sh --private-repos    private repos, other forges or private deps here: installs forge (pinned);
 #                                     --no-private-repos turns it off; asked once with a terminal; kept until changed
@@ -158,7 +159,7 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
 . "$HERE/lib/bootstrap-access.sh"
 
 main() {
-  local only_verify=0 prereqs=0 auto="" priv="" ghgit=""
+  local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
     case "$a" in
@@ -167,6 +168,8 @@ main() {
       --no-push-key) PUSH_KEY=0 ;;
       --auto-update) auto=on ;;
       --no-auto-update) auto=off ;;
+      --token-report) tokrep=on ;;
+      --no-token-report) tokrep=off ;;
       --report|--no-report) ;;
       --private-repos) priv=on ;;
       --no-private-repos) priv=off ;;
@@ -188,9 +191,11 @@ main() {
   install_security_tools
   install_plugins
   install_skills
+  install_agents
   install_config
   setup_access "$priv" "$ghgit"
   setup_auto_update "$auto"
+  setup_token_report "$tokrep"
   prune_backups
   setup_github
   verify

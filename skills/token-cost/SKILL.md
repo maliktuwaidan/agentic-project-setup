@@ -1,0 +1,46 @@
+---
+name: token-cost
+description: "Token cost rules for agent work. Load before planning a multi-step task, before any Agent call (size, brief, resume, fix round), and before a ship, a full gate or a check you have run by hand before."
+---
+
+# Token cost
+
+Every model call reads the whole context again. Cost = calls x context per call. Cut the calls, keep each context small.
+These rules beat a plugin skill's advice on agent size, briefs and resume. Each `Why` is a measurement from a real server (2026-11 and 2026-12).
+
+## 1. Plan for cost before acting
+
+- Multi-step task: in the plan, name the phases, one agent per phase, and the checks you will run. Pick the path with fewer calls for the same result.
+- New feature or ship: start a fresh session (`/clear` or new) that reads only the plan or state file, never a whole handover. Why: main context 271k per call at the median, 164k after a compaction, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M.
+- Context over 150k before a ship: `/clear` first, or hand the ship to one agent. The owner's word per merge still applies. Why: 14 PRs in one session, about 3.2 ship-step calls each at about 237k context.
+- Each agent result or background notice is one read of the parent's context. Several ships ahead: `/clear`, or one agent for all of them. Why: 106 of 117 calls read 150k+.
+- Tool schemas: load only what the next step needs, in one `ToolSearch` with exact names. A browser look goes to a subagent. Why: 30 schema loads were re-read for 9.7M tokens before a compaction dropped them.
+
+## 2. Subagents: size, brief, resume
+
+- One agent, one deliverable, about 40 tool calls or 150k context at most. Larger: split it in the plan. An agent at the cap reports done and left; a fresh agent continues from that report. Why: agents with 80+ calls took 69% of agent tokens; calls after an agent's 40th read 239k each against 131k before.
+- An agent is a context too: a brief with several phases (build, figures, docs, translations) gets one agent per phase, each given the previous summary. Why: one build agent ran 237 calls up to 622k context.
+- Every brief names the files with line ranges (`graphify def|callers`, or `grep -n`) and the acceptance check, and says:
+  - read by `offset`/`limit`; never print a whole file over 5 KB; never read the same lines twice. Why: 5,605 file prints, 1,089 whole-file reads and 522 repeat reads put about 10.5M tokens into agent contexts.
+  - independent commands and reads go in one message. Why: 72% of agent calls carried one tool call.
+  - long checks (gate, full test run) run in the foreground with a timeout, never as a background job. Why: 67 parent calls (17.7M) woke on an agent's interim notice and did nothing (cause read off the notices, not proven).
+- `lean-worker` already carries these brief rules: its brief needs only the task, files with lines and the check.
+- Which agent: read-only search: Explore (starts at about 23k). Edit or doc work that needs no MCP tool, skill or subagent: `lean-worker`, with `model` (and `effort` where the Agent tool takes it) in the call. Else general-purpose (starts at about 60k). Measure `lean-worker`'s first-call context on first use and record it as a `cost` lesson.
+- Fix round: resume the implementer only while it ended under 150k; over that, a fresh agent gets the finding with files and lines. Why: one fix wave of 42 calls cost 10.8M at 258k per call; fresh agents of that length average 158k.
+- Bug report: a subagent reproduces it first (test, script, or a real browser for UI), with test data. The main session does not debug by reading code and logs. Why: 44 main calls (14.2M) before one local browser run found the cause.
+
+## 3. Checks, ships and repeated runs
+
+- Before a full gate: the touched toolchain's fast checks (lint, the touched app's tests) and ask "what re-breaks this". Then one gate run, read by its FAIL/WARN lines and summary. Why: 4 gate runs and 2 revalidate passes for one feature.
+- Ship tail (after push, PR and review PASS): one call that waits for checks and merges, first failure stops it. GitHub: `agent-forge pr checks N --watch && agent-forge pr merge N`. Never checks, waits and merge as separate calls. Why: 10 and 12 calls on those steps in two sessions; one chained call took 2.
+- The same check run by hand a third time (CI state, a live page, a dashboard query): write one script for it (repo `scripts/`, or `~/.local/bin` for server checks) and capture a `cost` lesson. Why: 228 and 127 hand runs in 30 sessions.
+
+## 4. Not a cost
+
+Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1,000 characters per run). Never cut a review or wrap test output to save tokens.
+
+## 5. Measure and learn
+
+- `agent-token-usage` (last 7 days; `--project <path>`, `--days N`, `--json`) shows calls, context per call, agents over 40 calls, whole-file and repeat reads, one-tool calls, schema loads and repeated hand runs. `--lessons` prints draft `cost` entries.
+- A step cost far more than it should: capture a `cost` lesson (`/lesson` skill), with the numbers.
+- After a cost rule or script is promoted, the next `agent-token-usage` run must show the drop. No drop: rework or drop the rule.

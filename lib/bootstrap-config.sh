@@ -203,6 +203,8 @@ install_config() {
   [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
   sed "1s|.*|#!$py|" "$HERE/token-audit.py" > "$BIN_DIR/agent-token-audit"
   chmod 755 "$BIN_DIR/agent-token-audit"
+  sed "1s|.*|#!$py|" "$HERE/token-usage.py" > "$BIN_DIR/agent-token-usage"
+  chmod 755 "$BIN_DIR/agent-token-usage"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
   ln -sfn "$HERE/report.sh" "$BIN_DIR/agent-stack-report"   # link: it reads install.sh from the kit
@@ -233,6 +235,15 @@ setup_auto_update() { # setup_auto_update <on|off|"">
          else "$BIN_DIR/agent-stack-update" --enable --no-push-key; fi || warn "auto-update not turned on: see message above" ;;
     off) "$BIN_DIR/agent-stack-update" --disable ;;
     *)   "$BIN_DIR/agent-stack-update" --refresh ;;
+  esac
+}
+
+# ---------- weekly token report: opt-in, the owner's choice is kept on later runs ----------
+setup_token_report() { # setup_token_report <on|off|"">
+  case "$1" in
+    on)  "$BIN_DIR/agent-token-usage" --enable || warn "token report not turned on: see message above" ;;
+    off) "$BIN_DIR/agent-token-usage" --disable ;;
+    *)   "$BIN_DIR/agent-token-usage" --refresh ;;
   esac
 }
 

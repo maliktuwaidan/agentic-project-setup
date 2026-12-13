@@ -34,6 +34,8 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
+| Weekly token report on or off | Kept. Changes only with `--token-report` or `--no-token-report` (or `agent-token-usage --enable` / `--disable`). |
+| Agent `lean-worker`, skill `token-cost` | Kit files, replaced on each update. Your own agent named `lean-worker.md` is moved to the backup folder once. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
 | Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
 

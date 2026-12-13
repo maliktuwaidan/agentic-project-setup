@@ -1,6 +1,6 @@
 ---
 name: lesson
-description: "Capture a gotcha, correction or small decision as a lesson. Invoke with /lesson followed by the lesson text."
+description: "Capture a gotcha, correction, small decision or token cost hot spot as a lesson. Invoke with /lesson followed by the lesson text."
 disable-model-invocation: true
 ---
 
@@ -16,14 +16,18 @@ Ask: where does the fix live?
 - **Stack lesson**: the fix is in the kit (`bootstrap.sh`, `install.sh`, `lessons.sh`, the `lesson` skill, `project-template`, `agent-project-init`) or in server-wide config (`~/.claude`, plugin pins). File: `~/.claude/agent-stack/lessons-inbox.md`.
 - Not sure: project. Not inside a repo: stack.
 - A stack entry is sent to the public kit repo. Never put a project, repo, path, host, customer or person name in it.
+- Cost lessons route the same way: a repo script or project rule is project; a `token-cost` rule, `lean-worker`, an audit budget or a kit script is stack.
 
 ## 2. Append one entry (never rewrite the file)
 
 ```
-- YYYY-MM-DD | <gotcha|decision|correction|false-positive> | <path, tool or area>
+- YYYY-MM-DD | <gotcha|decision|correction|false-positive|cost> | <path, tool or area>
   What: <what happened, one sentence, facts only>
+  Cost: <cost entries only: calls, context per call, tokens; source (agent-token-usage, /context)>
   Rule: <what to do next time, one sentence>
 ```
+
+- `cost` triggers: an agent over 40 calls or 150k context; the same check run by hand a third time; a step that took many calls where one script or chained call would do; an `agent-token-usage` finding. No numbers yet: run `agent-token-usage --project .` first.
 
 - Use today's date. Use the user's words for a correction.
 - No secrets, tokens, customer data or personal data in an entry.
@@ -49,5 +53,9 @@ For each entry pick the first rung that fits, then ask for approval:
 4. `CODING_STANDARDS.md` (judgment, review time)
 5. one pointer line in `CLAUDE.md`
 6. drop (one-off)
+
+For a `cost` entry the first rung is a script or check (one command for repeated hand runs, a budget in `agent-token-audit`); next a row in the `token-cost` skill (stack) or a project rule, with its `Why:` numbers and date. Never drop a cost entry without numbers that show it is gone. After promotion, the next `agent-token-usage` run must show the drop; no drop: back to the inbox with `(no drop YYYY-MM-DD)`.
+
+Also read the newest weekly report (`agent-token-usage --last --project .`) for this repo's cost findings, and offer each as a `cost` entry.
 
 After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
