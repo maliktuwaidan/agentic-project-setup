@@ -139,7 +139,7 @@ agent-token-usage (by hand, or weekly with --token-report)
 | Small-context worker | `~/.claude/agents/lean-worker.md`: 6 tools, brief rules built in | its description in the Agent tool list (counted by `agent-token-audit`) |
 | Hot spot report | `agent-token-usage` | 0 (local, no model call) |
 
-`lean-worker`'s first-call context is not measured yet: record it as a `cost` lesson on first use.
+First-call context, measured 2026-12-13 on one server (median): Explore about 25k (6 agents), `lean-worker` about 27k (2), general-purpose about 64k (651).
 
 ### Diagnose an expensive session
 

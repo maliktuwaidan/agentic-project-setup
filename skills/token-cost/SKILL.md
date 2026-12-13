@@ -25,7 +25,7 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
   - independent commands and reads go in one message. Why: 72% of agent calls carried one tool call.
   - long checks (gate, full test run) run in the foreground with a timeout, never as a background job. Why: 67 parent calls (17.7M) woke on an agent's interim notice and did nothing (cause read off the notices, not proven).
 - `lean-worker` already carries these brief rules: its brief needs only the task, files with lines and the check.
-- Which agent: read-only search: Explore (starts at about 23k). Edit or doc work that needs no MCP tool, skill or subagent: `lean-worker`, with `model` (and `effort` where the Agent tool takes it) in the call. Else general-purpose (starts at about 60k). Measure `lean-worker`'s first-call context on first use and record it as a `cost` lesson.
+- Which agent: read-only search: Explore (first call about 25k). Edit or doc work that needs no MCP tool, skill or subagent: `lean-worker` (about 27k), with `model` (and `effort` where the Agent tool takes it) in the call. Else general-purpose (about 64k). Why: first-call context medians on one server, 2026-12-13: Explore 6 agents, `lean-worker` 2, general-purpose 651.
 - Fix round: resume the implementer only while it ended under 150k; over that, a fresh agent gets the finding with files and lines. Why: one fix wave of 42 calls cost 10.8M at 258k per call; fresh agents of that length average 158k.
 - Bug report: a subagent reproduces it first (test, script, or a real browser for UI), with test data. The main session does not debug by reading code and logs. Why: 44 main calls (14.2M) before one local browser run found the cause.
 
