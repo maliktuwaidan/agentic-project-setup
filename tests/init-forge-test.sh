@@ -58,4 +58,22 @@ new_repo https://git.example.net/o/r.git; mkdir -p "$T/repo/.gitea"; init
 new_repo https://bitbucket.org/ws/r.git; init
 [ "$(forge)" = bitbucket ] && has_none "${GH_ONLY[@]}" .gitlab/CODEOWNERS && grep -q 'bitbucket-pipelines.yml' "$T/out" && ok "bitbucket.org: no forge files, CI step" || no "bitbucket.org"
 
+# Detection without an 'origin' remote, and Elixir (plan only: --dry-run)
+plan() { (cd "$T/repo" && bash "$KIT/project-init.sh" --dry-run > "$T/out" 2>&1); }
+new_repo ""; git -C "$T/repo" remote add gitlab https://gitlab.com/g/r.git
+git -C "$T/repo" symbolic-ref refs/remotes/gitlab/HEAD refs/remotes/gitlab/master; plan
+grep -q 'default branch: master,' "$T/out" && ok "non-origin remote HEAD: default branch master" || no "non-origin remote HEAD"
+grep -q '^Forge: gitlab (gitlab on gitlab.com)' "$T/out" && ok "non-origin remote on gitlab.com: forge gitlab" || no "non-origin gitlab.com"
+new_repo ""; git -C "$T/repo" symbolic-ref HEAD refs/heads/master; plan
+grep -q 'default branch: master,' "$T/out" && ok "no remote HEAD, on master: default branch master" || no "current branch master"
+new_repo ""; git -C "$T/repo" symbolic-ref HEAD refs/heads/topic; plan
+grep -q 'default branch: main,' "$T/out" && ok "no remote HEAD, on a topic branch: default branch main" || no "topic branch"
+new_repo ""; git -C "$T/repo" remote add upstream git@git.example.net:o/r.git; plan
+grep -q '^Forge: other (upstream on git.example.net' "$T/out" && ok "non-origin remote on a self-hosted host: forge other" || no "non-origin self-hosted"
+init; [ "$(forge)" = other ] && has_none "${GH_ONLY[@]}" && ok "non-origin self-hosted: no GitHub files" || no "non-origin self-hosted files"
+new_repo ""; printf 'defp deps, do: [\n  {:phoenix, "~> 1.7"}\n]\n' > "$T/repo/mix.exs"; plan
+grep -q 'release type: elixir)' "$T/out" && grep -qE '^web +yes +.*mix.exs' "$T/out" && ok "Phoenix mix.exs: release type elixir, web on" || no "Phoenix mix.exs"
+new_repo ""; printf 'defp deps, do: [\n  {:jason, "~> 1.4"}\n]\n' > "$T/repo/mix.exs"; plan
+grep -q 'release type: elixir)' "$T/out" && grep -qE '^web +no ' "$T/out" && ok "plain mix.exs: release type elixir, web off" || no "plain mix.exs"
+
 exit "$fails"
