@@ -105,7 +105,7 @@ def analyse(threads):
     tool_calls = [n for t in agents for _, n in t["calls"] if n]
     whole = repeat = 0
     schema = []
-    hand = defaultdict(lambda: [0, set()])
+    hand = defaultdict(lambda: [0, set(), Counter()])  # by command: worktrees of one repo must add up
     for t in threads:
         seen, ts = set(), 0
         for name, inp, size in t["uses"]:
@@ -118,13 +118,15 @@ def analyse(threads):
                 c = norm_cmd(str(inp.get("command", "")))
                 whole += bool(re.match(r"cat \S+$", c)) and size > BIG_READ
                 if c and not TRIVIAL.match(c):
-                    hand[(t["cwd"], c)][0] += 1
-                    hand[(t["cwd"], c)][1].add(t["session"])
+                    h = hand[c]
+                    h[0] += 1
+                    h[1].add(t["session"])
+                    h[2][t["cwd"]] += 1
             elif name == "ToolSearch":
                 ts += 1
         if not t["agent"]:
             schema.append(ts)
-    runs = sorted(((n, len(s), cwd, c) for (cwd, c), (n, s) in hand.items() if n >= HAND_RUNS and len(s) >= 3), reverse=True)
+    runs = sorted(((n, len(s), w, c) for c, (n, s, w) in hand.items() if n >= HAND_RUNS and len(s) >= 3), reverse=True)
     med = lambda xs: int(statistics.median(xs)) if xs else 0
     return {
         "sessions": len(main), "agents": len(agents), "tokens": tok(threads), "main_tokens": tok(main),
@@ -136,7 +138,8 @@ def analyse(threads):
         "ctx_before_cap": med(ctx_before), "ctx_after_cap": med(ctx_after),
         "one_tool_share": round(100 * sum(1 for n in tool_calls if n == 1) / len(tool_calls)) if tool_calls else 0,
         "whole_reads": whole, "repeat_reads": repeat, "schema_max": max(schema or [0]),
-        "hand_runs": [{"count": n, "sessions": s, "project": cwd, "command": c} for n, s, cwd, c in runs[:10]],
+        "hand_runs": [{"count": n, "sessions": s, "project": w.most_common(1)[0][0], "folders": sorted(w), "command": c}
+                      for n, s, w, c in runs[:10]],
         "projects": per_project(threads),
     }
 
@@ -147,7 +150,7 @@ def per_project(threads):
         by[t["cwd"] or "?"].append(t)
     rows = []
     for cwd, ts in by.items():
-        rows.append({"project": cwd, "sessions": sum(1 for t in ts if not t["agent"]),
+        rows.append({"project": cwd, "sessions": len({t["session"] for t in ts}),  # agents count by their parent session
                      "tokens": sum(c for t in ts for c, _ in t["calls"]),
                      "agents_over_cap": sum(1 for t in ts if t["agent"] and len(t["calls"]) > AGENT_CAP)})
     return sorted(rows, key=lambda r: -r["tokens"])[:10]
@@ -170,8 +173,9 @@ def findings(a):
     if a["schema_max"] > SCHEMA_CAP:
         out.append(("schema-loads", "1", f"{a['schema_max']} ToolSearch loads in one session", "loaded schemas are re-read on every call", True))
     for r in a["hand_runs"][:3]:
-        out.append(("hand-run", "3", f"`{r['command']}` run {r['count']} times in {r['sessions']} sessions in {r['project']}",
-                    "one script would replace the hand runs", False))
+        more = f" (+{len(r['folders']) - 1} folders)" if len(r.get("folders", [])) > 1 else ""
+        out.append(("hand-run", "3", f"`{r['command']}` run {r['count']} times in {r['sessions']} sessions in {r['project']}{more}",
+                    "one script, or one chained call, would replace the repeated calls", False))
     return out
 
 
@@ -190,7 +194,7 @@ def report(a, days, lessons):
 
 def entry(key, sec, txt, cost, safe):
     rule = {"1": "start fresh or hand the step to one agent (token-cost 1)", "2": "split and brief agents as token-cost 2 says",
-            "3": "write one script for it (token-cost 3)"}[sec]
+            "3": "write one script for it, or chain the steps into one call (token-cost 3)"}[sec]
     return (f"- {datetime.date.today()} | cost | token-usage {key}{'' if safe else ' [project]'}\n"
             f"  What: {txt} (agent-token-usage).\n  Cost: {cost}\n  Rule: {rule}; rule already followed: tighten it.")
 
@@ -296,7 +300,7 @@ def main():
             print(f"{last[-1]}\n" + open(last[-1]).read())
             return 0
         a = json.load(open(last[-1][:-3] + ".json"))  # one repo: its hand runs and table row only
-        a["hand_runs"] = [r for r in a["hand_runs"] if inside(r["project"], o.project)]
+        a["hand_runs"] = [r for r in a["hand_runs"] if any(inside(f, o.project) for f in r.get("folders", [r["project"]]))]
         a["projects"] = [r for r in a["projects"] if r["project"] != "?" and inside(r["project"], o.project)]
         print(f"{last[-1]} (hand runs and table: only {o.project})\n" + report(a, a.get("days", 7), True))
         return 0

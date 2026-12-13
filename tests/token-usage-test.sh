@@ -46,6 +46,9 @@ for s in range(3):
             tools = [("ToolSearch", {"query": "x"})] * 12
         lines += call(i, 200_000, tools, sid, A)
     w(f"{P}/-a/{sid}.jsonl", lines)
+for s in range(3):  # one command from 3 worktrees, 4 runs each: counted together
+    sid = f"sw{s}"; wt = os.path.join(T, f"wt/w{s}")
+    w(f"{P}/-w{s}/{sid}.jsonl", [x for i in range(4) for x in call(i, 200_000, [("Bash", {"command": "scripts/check-ci.sh 42"})], sid, wt)])
 lines = []
 for i in range(45):
     lines += call(i, 50_000 + i * 5_000, [("Read", {"file_path": f"{A}/f{i % 20}.py"})], "sa0", A, True)
@@ -58,7 +61,7 @@ EOF
 
 echo "report"
 out="$("${U[@]}" 2>&1)"
-has "$out" "4 sessions, 1 agents" "sessions and agents counted, old file ignored"
+has "$out" "7 sessions, 1 agents" "sessions and agents counted, old file ignored"
 has "$out" "1 of 1 agents ran over 40 calls" "agent over 40 calls"
 has "$out" "main session context median 200k" "main context over 150k"
 has "$out" "100% of agent calls carried one tool call" "one-tool calls"
@@ -66,9 +69,11 @@ has "$out" "whole-file reads over 5 KB and 25 repeat reads" "whole-file and repe
 has "$out" "12 ToolSearch loads in one session" "schema loads"
 has "$out" "run 11 times in 3 sessions" "hand runs across sessions"
 has "$out" "\`gh run list --limit N\`" "env prefix dropped, numbers normalized"
+has "$out" "\`scripts/check-ci.sh N\` run 12 times in 3 sessions in $T/wt/w" "hand runs add up across worktrees"
+has "$out" "(+2 folders)" "other worktree folders named by count"
 hasnt "$out" "ghp_secret" "no token in the report"
 j="$("${U[@]}" --json)"
-if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["main_calls"]==13' "$j"; then ok "json, one call per message id"; else no "json main_calls"; fi
+if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["main_calls"]==25' "$j"; then ok "json, one call per message id"; else no "json main_calls"; fi
 out="$("${U[@]}" --project "$T/repo-b")"
 has "$out" "ok: no hot spot" "project filter: clean repo"
 out="$("${U[@]}" --lessons)"
