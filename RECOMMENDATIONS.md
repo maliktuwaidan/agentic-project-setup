@@ -11,6 +11,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | Private repos, other forges, private deps | `--private-repos` only where needed | installs the pinned `forge` CLI; servers without it stay smaller | `~/agent-stack/install.sh --private-repos` (`--no-private-repos` turns it off) |
 | git over HTTPS with the gh login | `--no-gh-git` (default) | a per-repo deploy key reaches one repo; the gh login reaches every repo your account can see | turn on (`--gh-git`) only on a server that works only on your own GitHub repos |
 | Auto-update | On for dev servers; off for servers that can deploy to production | whatever merges to the kit's `main` runs there the next night | `--auto-update` / `--no-auto-update` (kept) |
+| Weekly token report | On for servers where agents do real work | it finds the costly steps (agents over 40 calls, long contexts, repeated hand runs) and adds numbers-only cost lessons to the stack inbox; no model call | `--token-report` / `--no-token-report` (kept); `agent-token-usage --project <repo>` any time |
 | Failure reports | On (default) | the summary is redacted and has no logs; it helps fix install bugs | `--no-report` only if even redacted distro and tool names must stay private |
 | Stack lessons | Keep the kit deploy key (default) | lets the server send lessons back to the kit by PR | `--no-push-key` on client servers that must not push anywhere |
 | Permission mode | `auto` (kit default when unset) | no prompts for routine work; Read and Edit deny rules still apply | leave `permissions.defaultMode` unset, or set `auto` |
@@ -61,5 +62,6 @@ Choose the narrowest push auth that works:
 | 4 | Medium | Yes | Old keys on forges are open doors | Every 3 months, and when a server is removed: delete unused deploy keys (`agent-stack <host>`) on each forge; `agent-repo-access remove` and `agent-secrets rm` on the server |
 | 5 | Medium | No | Allowed commands grow over time | Every 3 months: `agent-secrets list`; `agent-secrets revoke` what is no longer needed |
 | 6 | Medium | No | Tokens have no expiry in the kit (owner choice) | Set an expiry on the forge side where it offers one, and rotate before it ends (`agent-repo-access rotate`) |
-| 7 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
-| 8 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |
+| 7 | Medium | No | Rules alone drift; cost lessons need numbers | Weekly (or with `--token-report`): `agent-token-usage`, then `/retro` in the repos it names; after a cost rule is promoted, check the next report shows the drop |
+| 8 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
+| 9 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |

@@ -109,6 +109,21 @@ copy_skill() { # copy_skill <src-skill-dir> <origin-label>
   log "skill $name <- $2"
 }
 
+# Kit agents: one file each in ~/.claude/agents, marked as a kit file; an owner file of the same name is backed up.
+install_agents() {
+  local f dest
+  mkdir -p "$CLAUDE_DIR/agents"
+  for f in "$HERE"/agents/*.md; do
+    dest="$CLAUDE_DIR/agents/$(basename "$f")"
+    if [ -f "$dest" ] && ! grep -q '<!-- agent-stack: kit file' "$dest"; then
+      mkdir -p "$BACKUP_DIR/agents"; mv "$dest" "$BACKUP_DIR/agents/"
+      warn "moved user-owned agent $(basename "$f") to $BACKUP_DIR/agents/"
+    fi
+    install -m 644 "$f" "$dest"
+    log "agent $(basename "$f" .md) <- agent-stack"
+  done
+}
+
 install_skills() {
   mkdir -p "$SRC_DIR"
   fetch_src mattpocock/skills "$MATTPOCOCK_REF" mattpocock
@@ -121,6 +136,7 @@ install_skills() {
     copy_skill "$mp/productivity/writing-for-agents" "mattpocock/skills@$MATTPOCOCK_REF"
   fi
   copy_skill "$HERE/skills/lesson"                 "agent-stack"
+  copy_skill "$HERE/skills/token-cost"             "agent-stack"
   fetch_src affaan-m/ECC "$ECC_REF" ecc
   copy_skill "$SRC_DIR/ecc/skills/deployment-patterns" "affaan-m/ECC@$ECC_REF"
   copy_skill "$SRC_DIR/ecc/skills/canary-watch"        "affaan-m/ECC@$ECC_REF"

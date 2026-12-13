@@ -113,14 +113,37 @@ Run it after: adding a plugin, editing any `CLAUDE.md` or `MAIN.md`, upgrading a
 
 | Command | Shows | Act when |
 |---|---|---|
+| `agent-token-usage` (`--project .`, `--lessons`) | calls, context per call, agents over 40 calls, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs; no model call | a `WARN` line: capture the `cost` lesson it drafts, `/retro` promotes it |
 | `npx ccusage@20.1.2 daily` / `session` | real token use and cost | one session type costs far more: run `diagnosing-superpowers` on one |
 | `rtk gain` | tokens RTK saved | savings drop: check the hook is in `settings.json` |
 | `rtk discover --all --since 7` | commands RTK missed | a frequent one: add it to `.rtk/filters.toml` |
 | `/context` in a session | what fills the context now | something large and unexpected: run `agent-token-audit` |
 
+### Token cost loop (decision 36)
+
+Rules alone drift. The loop measures, captures, promotes and checks the drop.
+
+```text
+agent-token-usage (by hand, or weekly with --token-report)
+  -> WARN hot spot -> cost lesson (/lesson, type cost, with a Cost: line of numbers)
+       generic (agent size, context, reads, one-tool calls, schema loads) -> stack inbox, numbers only
+       repo-specific (a command run by hand again and again)              -> saved report -> /retro in that repo
+  -> /retro: first rung a script or check, then a token-cost skill row (stack) or a project rule, with the numbers
+  -> next agent-token-usage run shows the drop; no drop -> back to the inbox "(no drop DATE)"
+```
+
+| Part | Where | Cost per session |
+|---|---|---|
+| Cost rules with measured `Why` | `token-cost` skill, loaded before planning, an Agent call, a ship or a repeated check | about 70 tok of description; the body only when loaded |
+| Pointer and precedence over plugin skills | `MAIN.md` section 7 | inside the 2,200 tok budget |
+| Small-context worker | `~/.claude/agents/lean-worker.md`: 6 tools, brief rules built in | its description in the Agent tool list |
+| Hot spot report | `agent-token-usage` | 0 (local, no model call) |
+
+`lean-worker`'s first-call context is not measured yet: record it as a `cost` lesson on first use.
+
 ### Diagnose an expensive session
 
-1. Say: `This session was too expensive. Diagnose it.` (runs `superpowers:diagnosing-superpowers`).
+1. Run `agent-token-usage --project .` and read the `WARN` lines. Then say: `This session was too expensive. Diagnose it.` (runs `superpowers:diagnosing-superpowers`).
 2. Run `/retro` and approve the "tool economy" proposals.
 
 ### Known costs not changed

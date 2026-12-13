@@ -85,7 +85,10 @@ verify() {
   chk "agent-project-init"     test -x "$BIN_DIR/agent-project-init"
   chk "agent-lessons"          test -x "$BIN_DIR/agent-lessons"
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
-  local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson)
+  chk "agent-token-usage"      test -x "$BIN_DIR/agent-token-usage"
+  chk "agent lean-worker"      test -f "$CLAUDE_DIR/agents/lean-worker.md"
+  ok "$("$BIN_DIR/agent-token-usage" --status 2>/dev/null | head -1) (opt-in: install.sh --token-report)"
+  local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson token-cost)
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
   [ "$WITH_ICM" = "1" ] && sk+=(icm-architect)
   for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
