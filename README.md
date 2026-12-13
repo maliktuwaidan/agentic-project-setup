@@ -62,7 +62,7 @@ agent-repo-access deps                     # private dependency hosts: one read 
 agent-repo-access check
 ```
 
-The agent then pushes with plain `git push` and uses `agent-forge pr create`, `pr checks N`, `pr merge N` (merges only when checks are green). See `02-install.md` (private repos).
+The agent then pushes with plain `git push` and uses `agent-forge pr create`, `pr checks N`, `pr merge N` (merges only when checks are green), `pr land N` (waits for checks, then merges: the ship tail in one call). See `02-install.md` (private repos).
 
 ## Where the repo lives
 

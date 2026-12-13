@@ -47,11 +47,16 @@ grep -q '^type = gitlab' .forge && [ -s .claude/rules/forge.md ] && ok ".forge a
 tty "agent-secrets allow FORGE_TOKEN 'forge *'"
 echo 8 > "$T/checks"; out="$(agent-forge pr merge 7 2>&1)"; grep -q 'still pending' <<<"$out" && ok "merge waits for pending checks" || no "pending: $out"
 echo 1 > "$T/checks"; out="$(agent-forge pr merge 7 2>&1)"; grep -q 'failed' <<<"$out" && ok "merge refused on failed checks" || no "failed: $out"
+echo 8 > "$T/checks"; out="$(AGENT_FORGE_LAND_TIMEOUT=0 AGENT_FORGE_POLL=0 agent-forge pr land 7 2>&1)"; grep -q 'still pending after 0s' <<<"$out" && ok "land stops when checks stay pending" || no "land pending: $out"
+echo 1 > "$T/checks"; : > "$T/calls"; out="$(agent-forge pr land 7 2>&1)"; grep -q 'failed' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "land stops at a failed check, no merge" || no "land failed: $out"
+echo 0 > "$T/checks"; : > "$T/calls"; agent-forge pr land 7 >/dev/null 2>&1
+grep -q '^forge --forge-type gitlab --remote origin pr merge 7 --method squash --delete-branch$' "$T/calls" && ok "land merges on green" || no "land merge: $(cat "$T/calls")"
 echo 0 > "$T/checks"; : > "$T/calls"; agent-forge pr merge 7 >/dev/null 2>&1
 grep -q '^forge --forge-type gitlab --remote origin pr merge 7 --method squash --delete-branch$' "$T/calls" && ! grep -q 'no token' "$T/calls" \
   && ok "merge on green checks, token passed" || no "merge: $(cat "$T/calls")"
 jq '.merge.policy = "ask"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.json
 out="$(agent-forge pr merge 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "policy ask: owner merges" || no "ask: $out"
+out="$(agent-forge pr land 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "land: policy ask stops before waiting" || no "land ask: $out"
 : > "$T/calls"; agent-forge pr create --title t >/dev/null 2>&1; grep -q 'forge --forge-type gitlab --remote origin pr create --title t' "$T/calls" && ok "pr create" || no "create"
 
 # ---------- SSH deploy key (self-hosted, port 22) ----------

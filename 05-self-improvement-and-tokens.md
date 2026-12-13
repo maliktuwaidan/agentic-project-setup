@@ -136,7 +136,7 @@ agent-token-usage (by hand, or weekly with --token-report)
 |---|---|---|
 | Cost rules with measured `Why` | `token-cost` skill, loaded before planning, an Agent call, a ship or a repeated check | about 70 tok of description; the body only when loaded |
 | Pointer and precedence over plugin skills | `MAIN.md` section 7 | inside the 2,200 tok budget |
-| Small-context worker | `~/.claude/agents/lean-worker.md`: 6 tools, brief rules built in | its description in the Agent tool list |
+| Small-context worker | `~/.claude/agents/lean-worker.md`: 6 tools, brief rules built in | its description in the Agent tool list (counted by `agent-token-audit`) |
 | Hot spot report | `agent-token-usage` | 0 (local, no model call) |
 
 `lean-worker`'s first-call context is not measured yet: record it as a `cost` lesson on first use.
