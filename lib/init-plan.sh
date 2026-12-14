@@ -34,6 +34,7 @@ if [ "${ON[web]}" = 0 ]; then
     [ -f "$p" ] && { ON[web]=1; WEB_DIR="."; WHY[web]="$p"; break; }
   done
 fi
+[ "${ON[web]}" = 0 ] && grep -q '{:phoenix,' mix.exs 2>/dev/null && { ON[web]=1; WEB_DIR="."; WHY[web]="phoenix in mix.exs"; }
 [ -f pubspec.yaml ] && { ON[mobile]=1; WHY[mobile]="pubspec.yaml (Flutter)"; }
 compgen -G "android/build.gradle*" >/dev/null && { ON[mobile]=1; WHY[mobile]="android/ project"; }
 compgen -G "android/app/build.gradle*" >/dev/null && { ON[mobile]=1; WHY[mobile]="android/ project"; }
@@ -95,17 +96,24 @@ if   [ -f package.json ] && [ "$(pkg_files | wc -l)" -eq 1 ]; then RELEASE_TYPE=
 elif [ -f pyproject.toml ]; then RELEASE_TYPE=python
 elif [ -f go.mod ]; then RELEASE_TYPE=go
 elif [ -f Cargo.toml ]; then RELEASE_TYPE=rust
+elif [ -f mix.exs ]; then RELEASE_TYPE=elixir
 fi
-DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
-DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+# origin/HEAD, else the first <remote>/HEAD, else the current branch when it is main or master, else main
+DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null \
+  || git for-each-ref --format='%(symref:short)' 'refs/remotes/*/HEAD' 2>/dev/null | grep -m1 . || true)"
+DEFAULT_BRANCH="${DEFAULT_BRANCH#*/}"
+if [ -z "$DEFAULT_BRANCH" ]; then
+  case "$(git symbolic-ref --short HEAD 2>/dev/null || true)" in main) DEFAULT_BRANCH=main ;; master) DEFAULT_BRANCH=master ;; *) DEFAULT_BRANCH=main ;; esac
+fi
 
 # ---------- forge ----------
 # github: Actions CI, release-please, Renovate app, .github/CODEOWNERS. forgejo, gitea: CODEOWNERS (path regex) and
 # PR template in .forgejo/ or .gitea/. gitlab: .gitlab/CODEOWNERS and MR template. No GitHub-only files elsewhere
 # (runner labels and action sources differ per instance). bitbucket, gerrit, other: no forge files.
-# Order: --forge, .agent-stack.json, .forgejo/ .gitea/ .gitlab/ folder, origin host. Kept in .agent-stack.json.
-# Self-hosted hosts are 'other' here: 'agent-repo-access setup' probes them and records the real type.
-ORIGIN_HOST="$(git remote get-url origin 2>/dev/null | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##' || true)"
+# Order: --forge, .agent-stack.json, .forgejo/ .gitea/ .gitlab/ folder, remote host (origin, else the first remote).
+# Kept in .agent-stack.json. Self-hosted hosts are 'other' here: 'agent-repo-access setup' probes them and records the real type.
+REMOTE=origin; git remote get-url origin >/dev/null 2>&1 || REMOTE="$(git remote 2>/dev/null | sed -n 1p)"
+REMOTE_HOST="$( [ -z "$REMOTE" ] || git remote get-url "$REMOTE" 2>/dev/null | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##' || true)"
 FORGE_PREV="$(jq -r '.forge // empty' .agent-stack.json 2>/dev/null || true)"
 if [ -n "$FORGE_ARG" ]; then FORGE="$FORGE_ARG"; FORGE_WHY="--forge"
 elif [ -n "$FORGE_PREV" ]; then FORGE="$FORGE_PREV"; FORGE_WHY="kept in .agent-stack.json (change: --forge)"
@@ -113,13 +121,13 @@ elif [ -d .forgejo ]; then FORGE=forgejo; FORGE_WHY=".forgejo/ folder"
 elif [ -d .gitea ]; then FORGE=gitea; FORGE_WHY=".gitea/ folder"
 elif [ -d .gitlab ] || [ -f .gitlab-ci.yml ]; then FORGE=gitlab; FORGE_WHY=".gitlab/ folder or .gitlab-ci.yml"
 else
-  case "$ORIGIN_HOST" in
-    "") FORGE=github; FORGE_WHY="no origin remote (default; change: --forge)" ;;
-    github.com) FORGE=github; FORGE_WHY="origin on github.com" ;;
-    codeberg.org) FORGE=forgejo; FORGE_WHY="origin on codeberg.org" ;;
-    gitlab.com) FORGE=gitlab; FORGE_WHY="origin on gitlab.com" ;;
-    bitbucket.org) FORGE=bitbucket; FORGE_WHY="origin on bitbucket.org" ;;
-    *) FORGE=other; FORGE_WHY="origin on $ORIGIN_HOST: no forge files (self-hosted: agent-repo-access setup detects the type, or --forge)" ;;
+  case "$REMOTE_HOST" in
+    "") FORGE=github; FORGE_WHY="no remote (default; change: --forge)" ;;
+    github.com) FORGE=github; FORGE_WHY="$REMOTE on github.com" ;;
+    codeberg.org) FORGE=forgejo; FORGE_WHY="$REMOTE on codeberg.org" ;;
+    gitlab.com) FORGE=gitlab; FORGE_WHY="$REMOTE on gitlab.com" ;;
+    bitbucket.org) FORGE=bitbucket; FORGE_WHY="$REMOTE on bitbucket.org" ;;
+    *) FORGE=other; FORGE_WHY="$REMOTE on $REMOTE_HOST: no forge files (self-hosted: agent-repo-access setup detects the type, or --forge)" ;;
   esac
 fi
 
