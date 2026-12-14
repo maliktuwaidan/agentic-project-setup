@@ -152,7 +152,7 @@ cmd_check() {
   if [ "$ALL" = 0 ]; then in_repo; check_one; return; fi
   for f in "$STATE_DIR"/*.json; do
     [ -f "$f" ] || continue; d="$(jq -r .repo_dir "$f")"
-    if [ ! -d "$d/.git" ]; then echo "WARN $d: repo folder gone (agent-repo-access remove there, or delete $f)"; r=3; continue; fi
+    if [ ! -e "$d/.git" ]; then echo "WARN $d: repo folder gone (agent-repo-access remove there, or delete $f)"; r=3; continue; fi
     (ROOT="$d"; cd "$d" && check_one) || r=3
   done
   return "$r"

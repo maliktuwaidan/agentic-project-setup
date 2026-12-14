@@ -42,6 +42,12 @@ save install_rtk 1 "again" "f.sh:1 g" "$KIT"
 save install_tools 1 "other" "f.sh:2 g" "$KIT"
 [ "$(n_reports)" = 2 ] && ok "other step: second file" || no "other step"
 rm -f "$R"/*.report
+# a kit checked out as a git worktree (.git is a file there) still reports its commit
+git init -q "$T/repo" && git -C "$T/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init \
+  && git -C "$T/repo" worktree add -q "$T/wt" 2>/dev/null
+save install_rtk 1 "wt" "f.sh:1 g" "$T/wt"
+grep -q "^kit=$(git -C "$T/wt" rev-parse --short HEAD) " "$(one)" && ok "kit commit from a worktree" || no "worktree kit commit: $(fld kit)"
+rm -f "$R"/*.report
 
 # off switch: env for one run, remembered choice, env wins over choice
 AGENT_STACK_REPORT=0 save s 1 m w "$KIT"; [ "$(n_reports)" = 0 ] && ok "AGENT_STACK_REPORT=0: nothing saved" || no "env off"
