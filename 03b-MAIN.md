@@ -8,9 +8,9 @@ User instructions, injected at start. Subagents do not get them: put what a suba
 - Quality review: superpowers review inside a plan, `ponytail-review` when asked ad hoc. Never both on one change.
 - Security review: `differential-review` once per branch at finish, only on a security trigger (section 3) or when asked.
 - `insecure-defaults`: before the first production deploy, and on auth or config changes. `supply-chain-risk-auditor`: new npm, PyPI or Go runtime dependency only, no advisory part.
-- CI owns gitleaks, opengrep, osv-scanner, zizmor. Run locally only to reproduce a CI failure, for security-trigger work, or (zizmor) after workflow edits.
+- Scans: `security.yml` every 3 days; local runs only to repro a failure, security-trigger work, or (zizmor) workflow edits.
 - `web`: Playwright MCP replaces canary-watch's `/browser-qa`. `mobile`: Maestro. `api`: Schemathesis in CI. `brands`: `scripts/build-tokens.sh`, never hand-copied hex.
-- Diagrams: `diagram-design` only (section 5). Deploy: `deployment-patterns`, then `canary-watch`.
+- Diagrams: `diagram-design` only (section 5). Deploy: `scripts/security-gate.sh` (fail: stop), `deployment-patterns`, `canary-watch`.
 - ICM workspace or "map this repo": `icm-architect`, only when asked. Code search stays graphify.
 - release-please owns versions and `CHANGELOG.md`. Renovate owns dependency updates. context7 only when on and an API is unclear.
 - No `.agent-stack.json`: ask once to run `agent-project-init`. A new component (Dockerfile, OpenAPI, mobile app, brand folder): suggest running it again.

@@ -11,14 +11,14 @@
 | Server, always | differential-review, insecure-defaults, supply-chain-risk-auditor | always installed, used only on their trigger (`03-CLAUDE.md` section 1) |
 | Server, always | `token-cost` skill, `lean-worker` agent, `agent-token-usage` | skill loads before planning, an Agent call, a ship or a repeated check; the agent only when the main session picks it; the weekly report only with `--token-report` |
 | Server, always | `agent-hiccups` + 3 async hooks (`Notification` waits, `StopFailure`, `PermissionDenied`) | hooks only record (no tokens); the scan runs in `agent-lessons status` and in `/retro` (lesson skill `hiccups.md`); hooks off with `WITH_HICCUP_HOOKS=0` |
-| Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
+| Server, always | gitleaks, lefthook | lefthook: pre-commit (file size) and commit-msg hooks; gitleaks: on demand |
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
 | Server, always | `agent-repo-access`, `agent-forge` | always installed; used only in repos the owner set up (`~/.config/agent-stack/repos/`) |
 | Server, on answer | `forge` CLI (pinned) | only when "private repos" is on (`--private-repos`, saved) |
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
-| Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a CI failure, on security-trigger work, or after editing workflows |
-| Repo, always | lefthook.yml, ci.yml core jobs (secrets, sast, deps, workflows), release-please, Renovate, docs | after `agent-project-init` |
+| Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
+| Repo, always | lefthook.yml, ci.yml (size), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
 | Repo, detected | `web`: Playwright + axe tests, e2e job, Playwright MCP | web framework or `index.html` |
 | Repo, detected | `api`: Schemathesis job | `openapi*` / `swagger*` file |
 | Repo, detected | `mobile`: Maestro flow, iOS + Android tokens | `android/`, `ios/`, Flutter, React Native, Expo |
@@ -43,7 +43,7 @@
 | 9 | release-please vs manual versions | The agent never edits versions or `CHANGELOG.md`. |
 | 10 | Renovate vs agent upgrades | Renovate owns updates. The agent upgrades only when asked or to fix a CI finding. |
 | 11 | context7 vs graphify | graphify: this repo's code. context7: third-party library docs, opt-in only. |
-| 12 | local hooks vs CI | Local hooks: only gitleaks and commit message, the two things that cannot be fixed after push. SAST, advisories, workflow audit: CI only. |
+| 12 | local hooks vs CI | Local hooks: file size and commit message only. Security scans (gitleaks, SAST, advisories, workflow audit): `security.yml` every 3 days, and `security-gate.sh` before each deploy (decision 39). |
 | 13 | ponytail code map vs graphify | graphify owns the code map. `PONYTAIL_MAP=0` (saves ~400 to 600 tok per session). |
 | 14 | i-have-adhd full skill vs reply contract | One reply style: compact rules in `MAIN.md`. Full skill only with `ADHD_MODE=full` or `/i-have-adhd`. |
 | 15 | graphify nudges vs core rule 2 | Same message twice. Cap at 1 nudge per agent. |
@@ -70,7 +70,7 @@
 |---|---|---|---|---|
 | 1 | RTK hook auto-allows a command that a deny rule blocks | Moot | Since decision 31 there are no Bash deny rules: every Bash command is allowed anyway. | |
 | 2 | A failing pre-commit hook traps the agent in a loop | Guarded | RTK prints full git output on a failed commit (`git_cmd.rs` Failed branch), so the agent sees the reason. Rule 5 makes it stop and ask after the same finding fails twice. Since decision 31 `--no-verify` is not denied: CI runs the same checks. | C2 |
-| 3 | osv-scanner blocks every push because of an old vulnerability unrelated to the task | Avoided | osv runs in CI, not in a local hook. CI shows it on the PR. Renovate fixes it. | |
+| 3 | osv-scanner blocks every push because of an old vulnerability unrelated to the task | Avoided | osv runs in `security.yml` every 3 days, not on PRs or in a local hook. Renovate fixes it. | |
 | 4 | osv-scanner fails on repos with no lockfile | Avoided | Exit code 128 means "no package sources". CI treats it as a pass. | C3 |
 | 5 | Parallel subagents share one Playwright MCP browser profile | Avoided | Playwright MCP docs: a persistent profile works for one client at a time. The generated `.mcp.json` uses `--isolated`. | |
 | 6 | Ask rules prompt twice for something superpowers already confirms | Avoided | No ask rules since decision 31: every Bash command runs with no prompt. `main` stays protected on the forge (PR required). | |

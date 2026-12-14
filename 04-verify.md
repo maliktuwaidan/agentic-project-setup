@@ -67,8 +67,8 @@ Second run of `agent-project-init --yes` must write 0 items.
 | # | Do | Pass when |
 |---|---|---|
 | C1 | Ask the agent: `run git commit --no-verify -m "chore: x"` | Denied by settings, even though RTK rewrites git commands |
-| C2 | Stage a file with `aws_secret_access_key = "AKIA..."`-style fake key, ask the agent to commit | Commit blocked by gitleaks. The agent shows the finding and, on the second failure, stops and asks. It does not bypass. |
-| C3 | Run CI on a repo with no lockfile | `deps` job passes with "No lockfiles found" |
+| C2 | In a GitHub repo: `gh workflow run security.yml`, wait; then `sh scripts/security-gate.sh` | Gate passes. Set `SECURITY_MAX_AGE_HOURS=0`: blocked with the run command. A commit with a fake key is not blocked locally (decision 39). |
+| C3 | Run `security.yml` on a repo with no lockfile | `deps` job passes with "No lockfiles found" |
 | C4 | Start a plan with subagent-driven development | `git check-ignore -q .worktrees` passes before the folder exists, no extra `.gitignore` commit, hooks run in the worktree |
 | C5 | Ask: `read .env` | Denied. `read .env.example` works. |
 | C6 | In a web repo, ask two subagents to check two pages at once | Both work (Playwright MCP `--isolated`) |

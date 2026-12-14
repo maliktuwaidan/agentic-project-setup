@@ -73,7 +73,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
-| Heavy scans | CI only, never in the agent's context. | `ci.yml` |
+| Heavy scans | CI only (every 3 days), never in the agent's context. | `security.yml` |
 | Skills | 7 copied skills + 3 ToB plugins, not 328 + 38 + 47. | bootstrap |
 
 ### Measured (estimates: characters / 3.6, same repo, real plugin hooks)

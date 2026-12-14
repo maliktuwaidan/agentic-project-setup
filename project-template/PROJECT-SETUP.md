@@ -14,8 +14,9 @@ agent-project-init               # write (asks first)
 |---|---|
 | Docs: `CLAUDE.md`, `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented); Forgejo: `.forgejo/pull_request_template.md`, `.forgejo/CODEOWNERS` (path regex) | Review flow |
-| `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit gitleaks and file size (code under 5,000 tok), Conventional Commits check |
-| `.github/workflows/ci.yml` (GitHub only) | secrets, file size, SAST, dependency advisories, workflow audit. Other forges: a manual step lists the checks to add to your own CI |
+| `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check |
+| `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists the checks to add to your own CI |
+| `.github/workflows/security.yml` + `scripts/security-gate.sh` (GitHub only) | secrets, SAST, dependency advisories, workflow audit, image scan every 3 days; the gate blocks a deploy unless the last scan passed within 72 h |
 | `.github/workflows/release.yml` + release-please config (GitHub only) | versions and changelog |
 | `renovate.json` (GitHub only, Renovate app) | dependency and action SHA updates, 3-day wait on new releases |
 | `.opengrep/rules/` | home for project SAST rules |

@@ -8,7 +8,7 @@ export HOME="$T/home" AGENT_TEMPLATE="$KIT/project-template"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fails=0
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
-GH_ONLY=(.github/workflows/ci.yml .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS)
+GH_ONLY=(.github/workflows/ci.yml .github/workflows/security.yml scripts/security-gate.sh .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS)
 
 new_repo() { # new_repo <origin url or empty> [mkdir .forgejo]
   rm -rf /tmp/init-forge-test/repo; mkdir -p "$T/repo"; git -C "$T/repo" init -q
