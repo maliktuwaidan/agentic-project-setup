@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Usage: tests/e2e-push-test.sh <kit dir>
+# Decision 40: web repos run e2e before push (scripts/e2e-push.sh, only when the push has web files);
+# CI e2e runs every 3 days; the server keeps Chromium (bootstrap-browser.sh). Temp repos, temp HOME, stub npx.
+set -uo pipefail
+KIT="$(cd "$1" && pwd)"; T=/tmp/e2e-push-test
+rm -rf /tmp/e2e-push-test; mkdir -p "$T/home" "$T/bin"
+export HOME="$T/home" AGENT_TEMPLATE="$KIT/project-template"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+fails=0
+ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
+
+# pins and package lists
+pw_init="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/project-init.sh")"
+pw_boot="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/bootstrap.sh")"
+[ -n "$pw_boot" ] && [ "$pw_boot" = "$pw_init" ] && ok "PLAYWRIGHT_V same in bootstrap and project-init ($pw_boot)" || no "PLAYWRIGHT_V differs: $pw_boot vs $pw_init"
+# shellcheck source=../lib/bootstrap-browser.sh
+. "$KIT/lib/bootstrap-browser.sh"
+for t in apt dnf yum zypper pacman; do [ -n "$(chromium_pkgs "$t")" ] && ok "Chromium packages for $t" || no "no Chromium packages for $t"; done
+
+# generated files
+mkdir -p "$T/remote" && git init -q --bare "$T/remote/r.git"
+git init -q -b main "$T/repo"; R="$T/repo"; git -C "$R" remote add origin "$T/remote/r.git"
+mkdir -p "$R/web" && echo '{"name":"w","dependencies":{"react":"19"}}' > "$R/web/package.json"
+(cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out" 2>&1) || no "agent-project-init exit"
+grep -q 'run: sh scripts/e2e-push.sh' "$R/lefthook.yml" && ok "lefthook pre-push e2e" || no "lefthook pre-push e2e"
+grep -q "if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" "$R/.github/workflows/ci.yml" \
+  && grep -q 'cron: "41 3 \*/3 \* \*"' "$R/.github/workflows/ci.yml" && ok "CI e2e every 3 days only" || no "CI e2e trigger"
+
+# the push filter (run the script as lefthook would, from the repo root)
+printf '#!/bin/sh\n[ "$2" = test ] && { echo E2E-RAN; exit "${E2E_RC:-0}"; }\nexit 0\n' > "$T/bin/npx"; chmod +x "$T/bin/npx"
+mkdir -p "$R/web/node_modules/@playwright/test"; echo node_modules >> "$R/.gitignore"
+g() { git -C "$R" "$@"; }
+run() { (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true); }
+g add -A >/dev/null; g commit -qm "chore: init"; g push -q -u origin main 2>/dev/null
+g remote set-head origin main >/dev/null 2>&1
+change() { mkdir -p "$R/$(dirname "$1")"; echo "/*$RANDOM*/" >> "$R/$1"; g add -A; g commit -qm "feat: x"; }
+g switch -qc b1; change README.md;          run | grep -q 'skipped' && ok "new branch, docs only: skipped" || no "docs only"
+g switch -q main; g switch -qc b2; change src/a.ts; run | grep -q 'skipped' && ok "new branch, backend only: skipped" || no "backend only"
+g switch -q main; g switch -qc b3; change web/src/x/a.ts; run | grep -q E2E-RAN && ok "new branch, web file: runs" || no "web file"
+g push -q -u origin b3 2>/dev/null; change NOTES.md; run | grep -q skipped && ok "pushed branch, docs since last push: skipped" || no "pushed branch docs"
+change web/b.css; run | grep -q E2E-RAN && ok "pushed branch, web since last push: runs" || no "pushed branch web"
+(cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1) && no "failing e2e must block" || ok "failing e2e blocks the push"
+rm -rf "$R/web/node_modules"; (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true) | grep -q "npm ci" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
+
+# older web repo: owner steps
+printf 'pre-commit:\n  commands: {}\n' > "$R/lefthook.yml"
+printf 'jobs:\n  e2e:\n    runs-on: x\n' > "$R/.github/workflows/ci.yml"
+(cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out2" 2>&1)
+grep -q 'run: sh scripts/e2e-push.sh' "$T/out2" && grep -q 'ci.yml: give the e2e job' "$T/out2" && ok "older web repo: owner steps" || no "older web repo steps"
+
+exit "$fails"

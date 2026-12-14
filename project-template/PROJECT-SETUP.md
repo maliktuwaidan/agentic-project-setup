@@ -14,7 +14,7 @@ agent-project-init               # write (asks first)
 |---|---|
 | Docs: `CLAUDE.md`, `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented); Forgejo: `.forgejo/pull_request_template.md`, `.forgejo/CODEOWNERS` (path regex) | Review flow |
-| `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check |
+| `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check; web repos: pre-push e2e |
 | `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists the checks to add to your own CI |
 | `.github/workflows/security.yml` + `scripts/security-gate.sh` (GitHub only) | secrets, SAST, dependency advisories, workflow audit, image scan every 3 days; the gate blocks a deploy unless the last scan passed within 72 h |
 | `.github/workflows/release.yml` + release-please config (GitHub only) | versions and changelog |
@@ -34,7 +34,7 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 
 | Component | Turns on when | Adds |
 |---|---|---|
-| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `e2e` CI job, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only) |
+| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `scripts/e2e-push.sh` (lefthook pre-push, only when the push has web files; the server keeps Chromium), `e2e` CI job every 3 days, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only) |
 | `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
 | `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
 | `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |

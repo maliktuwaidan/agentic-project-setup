@@ -117,6 +117,13 @@ fi
 if [ "$FORGE" = github ] && grep -qs 'gitleaks' .github/workflows/ci.yml && [ -f .github/workflows/security.yml ]; then
   step "ci.yml: delete the jobs secrets, sast, deps, workflows and image (if present): security.yml runs them every 3 days. Then remove them from the required checks on '$DEFAULT_BRANCH'."
 fi
+# web repos set up before decision 40: e2e moves from every PR to pre-push on the server
+if [ "${ON[web]}" = 1 ] && [ -f lefthook.yml ] && ! grep -q e2e-push lefthook.yml; then
+  step "lefthook.yml: add 'pre-push: {commands: {e2e: {glob: \"<web dir>/*.{js,jsx,ts,tsx,mjs,cjs,vue,svelte,astro,css,scss,html,json}\", run: sh scripts/e2e-push.sh}}}', then 'lefthook install'."
+fi
+if [ "${ON[web]}" = 1 ] && [ "$FORGE" = github ] && grep -qs '^  e2e:' .github/workflows/ci.yml && ! grep -qs "event_name == 'schedule'" .github/workflows/ci.yml; then
+  step "ci.yml: give the e2e job \"if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\" and set the schedule to every 3 days ('41 3 */3 * *'): pre-push runs e2e now. Then remove e2e from the required checks."
+fi
 if [ "$FORGE" = github ] && [ -f scripts/security-gate.sh ]; then
   step "Deploy: run 'sh scripts/security-gate.sh' as the first step of every deploy (job permissions 'actions: read', env GH_TOKEN). It blocks unless security.yml passed in the last 72 h. See docs/DEPLOY.md."
 fi

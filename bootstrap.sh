@@ -68,6 +68,7 @@ GH_V="2.106.1"        # cli/cli gh_<v>_checksums.txt; released 2026-12-03, bumpe
 GH_SHA_x86_64="1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
 GH_SHA_aarch64="b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024"
 NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
+PLAYWRIGHT_V="1.65.2"   # server Chromium for web e2e (decision 40); keep equal to project-init.sh PLAYWRIGHT_V
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
 NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
@@ -151,6 +152,8 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
 # ---------- parts (each file stays under 5,000 tok) ----------
 # shellcheck source=lib/bootstrap-tools.sh
 . "$HERE/lib/bootstrap-tools.sh"
+# shellcheck source=lib/bootstrap-browser.sh
+. "$HERE/lib/bootstrap-browser.sh"
 # shellcheck source=lib/bootstrap-plugins.sh
 . "$HERE/lib/bootstrap-plugins.sh"
 # shellcheck source=lib/bootstrap-config.sh
@@ -191,6 +194,7 @@ main() {
   install_rtk
   install_graphify_cli
   install_security_tools
+  install_browsers "$prereqs"
   install_plugins
   install_skills
   install_agents

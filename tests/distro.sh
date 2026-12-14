@@ -50,4 +50,12 @@ agent-stack-report status | grep -qx 'failure reports: off' || { echo "[distro-t
 # graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
 v="$(sed -n 's/^GRAPHIFY_PY="\(.*\)"/\1/p' "$HOME/agent-stack/bootstrap.sh")"
 uvx -q --from "graphifyy[sql,mcp]==$v" graphify --help >/dev/null
+# decision 40: Chromium for web e2e is on every glibc server, finds its libraries and starts
+if ! ls /lib/ld-musl-* >/dev/null 2>&1; then
+  b="$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome-headless-shell -o -name headless_shell \) 2>/dev/null | sort | tail -n 1)"
+  [ -n "$b" ] || { echo "[distro-test] Chromium not installed"; exit 1; }
+  if command -v ldd >/dev/null 2>&1 && ldd "$b" | grep 'not found'; then echo "[distro-test] Chromium libraries missing"; exit 1; fi
+  "$b" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom 'data:text/html,<p>ok</p>' 2>/dev/null \
+    | grep -q '<p>ok</p>' || { echo "[distro-test] Chromium does not start"; exit 1; }
+fi
 echo "[distro-test] PASS $(. /etc/os-release && echo "$PRETTY_NAME") $(uname -m) user=$(id -un)"

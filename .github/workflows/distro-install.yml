@@ -76,6 +76,7 @@ jobs:
           bash tests/token-usage-test.sh "$PWD"
           bash tests/hiccups-test.sh "$PWD"
           bash tests/security-schedule-test.sh "$PWD"
+          bash tests/e2e-push-test.sh "$PWD"
       - name: agent-secrets and agent-repo-access tests (fnox from the bootstrap pin, sha256 checked)
         run: |
           v="$(sed -n 's/^FNOX_V="\([^"]*\)".*/\1/p' bootstrap.sh)"
