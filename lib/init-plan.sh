@@ -95,8 +95,8 @@ RELEASE_TYPE=simple
 if   [ -f package.json ] && [ "$(pkg_files | wc -l)" -eq 1 ]; then RELEASE_TYPE=node
 elif [ -f pyproject.toml ]; then RELEASE_TYPE=python
 elif [ -f go.mod ]; then RELEASE_TYPE=go
+elif [ -f mix.exs ]; then RELEASE_TYPE=elixir   # before Cargo.toml: a root Cargo workspace there holds NIFs
 elif [ -f Cargo.toml ]; then RELEASE_TYPE=rust
-elif [ -f mix.exs ]; then RELEASE_TYPE=elixir
 fi
 # origin/HEAD, else the first <remote>/HEAD, else the current branch when it is main or master, else main
 DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null \
