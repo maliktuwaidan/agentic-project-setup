@@ -63,5 +63,6 @@ Choose the narrowest push auth that works:
 | 5 | Medium | No | Allowed commands grow over time | Every 3 months: `agent-secrets list`; `agent-secrets revoke` what is no longer needed |
 | 6 | Medium | No | Tokens have no expiry in the kit (owner choice) | Set an expiry on the forge side where it offers one, and rotate before it ends (`agent-repo-access rotate`) |
 | 7 | Medium | No | Rules alone drift; cost lessons need numbers | Weekly (or with `--token-report`): `agent-token-usage`, then `/retro` in the repos it names; after a cost rule is promoted, check the next report shows the drop |
-| 8 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
-| 9 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |
+| 8 | Medium | No | Hiccups repeat until a rule or trigger stops them | After a hard session, or when `agent-lessons status` shows a `hiccups` count: `/retro` in that repo (audits up to 5 sessions, flagged first); monthly: `agent-hiccups triggers`, and fix NOISY or DEAD triggers |
+| 9 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
+| 10 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |

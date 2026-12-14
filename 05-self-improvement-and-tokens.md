@@ -166,6 +166,32 @@ Not installed by `bootstrap.sh`.
 
 Anything that repeats 2 weeks in a row goes into `/retro`.
 
+## D. Hiccup audit (decision 37)
+
+Goal: fewer tokens and less time on the next request, from what went wrong in past sessions.
+
+```text
+hooks (async, no tokens): owner waits, API error type, denial reason -> ~/.local/state/agent-stack/hiccups/live/
+agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per hiccup -> details on the server
+  -> /retro step 1 (lesson skill hiccups.md): every session once, flagged first, at most 5 per run
+       review the listed lines only, plus 10 review-only types (lost constraint, false "done", scope, ...)
+       confirmed cause -> hiccup lesson: General (fix reusable, stack inbox) or Specific (fix in the repo)
+       missed hiccup   -> detector-gap lesson -> new trigger + test (kit PR)
+       false alarm     -> agent-hiccups done <id> --fp <IDs> -> triggers shows NOISY or DEAD
+  -> promote ladder (first rung: a check, script or trigger), processed entries to LOG.md
+  -> next scan shows fewer hits; none fewer -> back to the inbox "(no drop DATE)"
+```
+
+| Command | Does |
+|---|---|
+| `agent-hiccups scan [--project P] [--days 14]` | analyse new or changed sessions (main + subagents) |
+| `agent-hiccups pending [--project P] [--count]` | sessions not audited, flagged first; a session changed in the last 10 minutes waits |
+| `agent-hiccups show <id>` | wall and active time, first edit, calls, tokens, findings with `file:line` evidence |
+| `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms |
+| `agent-hiccups triggers` | threshold, home (G, P, GP), sessions hit, false alarms, NOISY or DEAD |
+
+Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention: newest 8 audited details per repo, live hook files 30 days. Evidence is redacted like `agent-token-usage`.
+
 ## Reply contract eval (2026-12-07)
 
 The 14 cases and rubric of the i-have-adhd repo (`evals/`, v0.4.1), 1 trial, Claude Opus 5.5 subagents (the `claude` CLI was not signed in), one blind judge from the same model family with labels shuffled per case. Conditions: no style (baseline), the full i-have-adhd skill, `MAIN.md` section 6 after decision 34.

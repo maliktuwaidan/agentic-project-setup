@@ -31,6 +31,8 @@ chk "user ask kept"           '.permissions.ask | index(["Bash(docker *)"]) != n
 chk "agent-guard hook gone"   '[.hooks.PreToolUse[].hooks[].command | select(contains("agent-guard"))] | length == 0'
 chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rtk hook claude") != null'
 chk "MAIN hook once"          '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
+chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
+chk "hiccup wait matcher"     '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
 chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
 chk "kit excluded gone, own kept" '.sandbox.excludedCommands == ["docker *"]'
 chk "kit allowWrite gone"     '.sandbox | has("filesystem") | not'
@@ -56,5 +58,12 @@ chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
 chk "fresh: no sandbox, Bash allowed, no PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and (.hooks | has("PreToolUse") | not)'
+# opt out: WITH_HICCUP_HOOKS=0 removes the kit hiccup hooks and keeps a user Notification hook
+echo '{"hooks":{"Notification":[{"matcher":"","hooks":[{"type":"command","command":"notify-send x"}]}]}}' > "$s2"
+merge_settings "$s2" >/dev/null
+chk "user Notification hook kept beside the kit one" '(.hooks.Notification | length) == 2'
+WITH_HICCUP_HOOKS=0 merge_settings "$s2" >/dev/null
+chk "opt out: hiccup hooks gone"  '([.hooks[][].hooks[] | select(.command | contains("agent-hiccups"))] | length) == 0 and (.hooks | has("StopFailure") | not)'
+chk "opt out: user hook kept"     '.hooks.Notification[0].hooks[0].command == "notify-send x"'
 rm -rf "$T"
 [ "$fails" -eq 0 ]

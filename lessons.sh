@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # agent-lessons: lesson inbox helper (agent-stack v4).
 #
-#   agent-lessons status               count entries in the project and stack inboxes
+#   agent-lessons status               count entries in the project and stack inboxes, and sessions
+#                                      not audited yet (agent-hiccups)
 #   agent-lessons stack-sync [--repo PATH] [--force]
 #                                      move stack lessons into the kit repo's LESSONS-INBOX.md,
 #                                      commit them on a new branch, and print the push command.
@@ -27,7 +28,7 @@ ENTRY_RE='^- [0-9]{4}-[0-9]{2}-[0-9]{2} \|'
 count() { if [ -f "$1" ]; then grep -cE "$ENTRY_RE" "$1" || true; else echo 0; fi; }
 
 status() {
-  local root proj stack rc=0
+  local root proj stack hic rc=0
   root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   stack="$(count "$STACK_INBOX")"
   printf '%-8s %5s  %s\n' INBOX COUNT PATH
@@ -35,6 +36,12 @@ status() {
     proj="$(count "$root/docs/lessons/inbox.md")"
     printf '%-8s %5s  %s\n' project "$proj" "$root/docs/lessons/inbox.md"
     [ "$proj" -gt "$LIMIT" ] && { echo "project inbox over $LIMIT: run /retro in this repo"; rc=2; }
+  fi
+  if [ -n "$root" ] && command -v agent-hiccups >/dev/null 2>&1; then   # sessions with no audit yet (agent-hiccups)
+    agent-hiccups scan --project "$root" >/dev/null 2>&1 || true
+    hic="$(agent-hiccups pending --project "$root" --count 2>/dev/null || echo 0)"
+    printf '%-8s %5s  %s\n' hiccups "$hic" "agent-hiccups pending --project $root"
+    [ "${hic:-0}" -gt 0 ] && echo "sessions not audited yet: run /retro in this repo"
   fi
   printf '%-8s %5s  %s\n' stack "$stack" "$STACK_INBOX"
   [ "$stack" -gt 0 ] && echo "stack lessons waiting: run 'agent-lessons stack-sync' (after /retro if you want to drop some first)"
