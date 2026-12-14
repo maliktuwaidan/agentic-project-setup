@@ -5,8 +5,11 @@
 # wrapped to run install_config alone, secrets.sh and rtk are stubs. Known gap, reported as GAP: unpushed
 # lessons/* branches live only in the kit clone, so a fresh clone loses them.
 set -uo pipefail
-KIT_SRC="$(cd "$1" && pwd)"; W=/tmp/retro-keep-test
-rm -rf "$W"; mkdir -p "$W/stub" "$W/home/.local/bin"
+# No argument once left KIT_SRC empty and the copy below took "/." (the whole root): refuse anything but the kit.
+KIT_SRC="$(cd "${1:-}" 2>/dev/null && pwd)" || KIT_SRC=""
+[ -n "${1:-}" ] && [ -f "$KIT_SRC/03b-MAIN.md" ] && [ -f "$KIT_SRC/install.sh" ] || { echo "usage: $0 <kit dir> (got '${1:-}')" >&2; exit 2; }
+W="$(mktemp -d "${TMPDIR:-/tmp}/retro-keep-test.XXXXXX")"; echo "work dir: $W"
+mkdir -p "$W/stub" "$W/home/.local/bin"
 export HOME="$W/home" XDG_CONFIG_HOME="$W/home/.config" XDG_STATE_HOME="$W/home/.local/state"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset CLAUDE_CONFIG_DIR
@@ -88,5 +91,5 @@ mkdir -p "$W/fake/retro"; echo "---" > "$W/fake/retro/SKILL.md"
 [ -f "$C/skills/retro/my-notes.md" ] && ok "own file in kit-owned skill kept" || echo "NOTE own files inside a kit-owned skill folder are deleted on update (skill is stateless; keep notes elsewhere)"
 [ -f "$C/skills/retro/SKILL.md" ] && ok "retro skill reinstalled and present" || no "retro skill missing"
 
-echo; [ "$fails" -eq 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+echo; [ "$fails" -eq 0 ] && { echo "ALL CHECKS PASSED"; rm -rf "$W"; } || echo "SOME CHECKS FAILED (work dir kept: $W)"
 exit "$fails"

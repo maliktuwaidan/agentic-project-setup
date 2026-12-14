@@ -80,6 +80,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `02-install.md` | What the script installs, and why |
 | `03-CLAUDE.md` | Core rules for every agent, copied to `~/.claude/CLAUDE.md` |
 | `03b-MAIN.md` | Main-session rules, injected at session start from `~/.claude/agent-stack/MAIN.md` |
+| `03c-ICM.md` | `icm-architect` rules, read on demand from `~/.claude/agent-stack/ICM.md` (moved out of `MAIN.md` 2.8 for its budget) |
 | `04-verify.md` | Checks, smoke tests, deadlock tests |
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |

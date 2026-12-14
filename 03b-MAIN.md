@@ -24,7 +24,8 @@ User instructions, injected at start. Subagents do not get them: put what a suba
 5. Hit: `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches", "Play It Back" (approach choice = one grilling question with your recommendation). `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`. Max 5 questions per round. Then brainstorming "Size the Work" and "The Written Design" only; the doc links ADRs, does not repeat them. Builder check: only unsettled items. One approval (the design doc) ends the grill. Then `writing-plans`.
 6. Gate found mid-brainstorm: switch to 5, never re-ask. Found mid-execution: stop, grill only new decisions, update ADR and plan.
 7. User opts out: brainstorming opt-out; still state each architecture choice in one line.
-8. `icm-architect`: its step 1 is the interview and its approval (migration map or walk test) the one approval; no brainstorming or grilling. With `.agent-stack.json`: `CLAUDE.md` stays the entry, never a `@AGENTS.md` pointer; `<workspace>/AGENTS.md` plus one routing row in it. Link `GLOSSARY.md` and ADRs, never copy. Never move `.agent-stack.json`, `lefthook.yml`, `.github/`, `docs/adr/`, `docs/lessons/`.
+8. `icm-architect`: first read `~/.claude/agent-stack/ICM.md`.
+9. Building to a reference design (mockup, template, screenshot): the plan's acceptance table is its every screen x element x state x effect (light/dark, phone/wide); a row is done only after a side-by-side screenshot check.
 
 ## 3. Security trigger
 
@@ -54,7 +55,8 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 7. Tokens
 
-- Before planning, any Agent call, a ship or a check run by hand before: load the `token-cost` skill. It beats plugin skills on agent size, briefs and resume.
+- Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on agent size, briefs and resume.
+- Request wrapped up, context over 150k: first offer a fresh session (`/clear` or new) for the next one, reading only the state or plan file.
 - Subagent prompts: the task, files with line ranges, the acceptance check; the plan path, never this file or the plan. Read-only: Explore. Edits needing no MCP, skill or subagent: `lean-worker`.
 - `graphify update .` after each finished plan task only.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
