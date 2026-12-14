@@ -10,6 +10,7 @@
 | Server, default on | icm-architect | used only when asked to build, restructure or map a workspace. `WITH_ICM=0` skips it. |
 | Server, always | differential-review, insecure-defaults, supply-chain-risk-auditor | always installed, used only on their trigger (`03-CLAUDE.md` section 1) |
 | Server, always | `token-cost` skill, `lean-worker` agent, `agent-token-usage` | skill loads before planning, an Agent call, a ship or a repeated check; the agent only when the main session picks it; the weekly report only with `--token-report` |
+| Server, always | `agent-hiccups` + 3 async hooks (`Notification` waits, `StopFailure`, `PermissionDenied`) | hooks only record (no tokens); the scan runs in `agent-lessons status` and in `/retro` (lesson skill `hiccups.md`); hooks off with `WITH_HICCUP_HOOKS=0` |
 | Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
@@ -61,6 +62,7 @@
 | 28 | Credential helpers: `gh auth setup-git` vs `agent-secrets git-credential` | Repo helper (HTTPS push) is local to the repo and resets other helpers first. Dependency helpers are per host in the global config; github.com is skipped when `gh auth setup-git` is on, so they never compete. |
 | 29 | `token-cost` skill vs superpowers subagent-driven-development (resume the implementer) and `superpowers:diagnosing-superpowers` | `token-cost` owns agent size, briefs and resume: `MAIN.md` section 7 says it beats plugin skills there (a fix round goes to a fresh agent once the implementer is over 150k). superpowers still owns the plan and the run order. `agent-token-usage` measures first; `diagnosing-superpowers` then explains one session. |
 | 30 | `lean-worker` vs general-purpose vs Explore | Explore: read-only search. `lean-worker`: one bounded edit with no MCP tool, skill or subagent. General-purpose: everything else. Reviews stay with the reviewer the plan names. |
+| 31 | `agent-hiccups` vs `agent-token-usage` vs upstream `retro` | `agent-token-usage`: token hot spots across sessions (weekly). `agent-hiccups`: hiccups and time lost per session, for the audit. `retro` keeps its 7 environment categories; the kit's `hiccups.md` (lesson skill) runs first in `/retro` and feeds the same inboxes and ladder. |
 
 ## C. Deadlock and interference checks
 
@@ -98,3 +100,4 @@
 | 30 | An agent edits the timer or runner so the nightly run runs its code | Known limit | Deny `Edit(~/.local/bin/**)`, `Edit(~/.config/agent-stack/**)`, `Edit(~/.config/systemd/**)` stop the Edit tool only. Since decision 31 Bash can write there. | `PERM_DENY` |
 | 31 | The weekly `agent-token-usage` run rewrites the stack inbox (to mark "seen again") while an agent appends a lesson | Known limit, small | It reads and writes the file in one step, Monday about 04:30; an append in that same moment can be lost | Entries are short; the next week finds the same hot spot again |
 | 32 | Weekly cost entries in the stack inbox and the `stack-sync` project guard | Avoided | Weekly entries carry numbers only: no path, command, repo or host. Repo-specific findings (hand runs) stay in the saved report on the server | `tests/token-usage-test.sh` checks no path or command reaches the inbox |
+| 33 | Hiccup hooks slow down or block a session | Avoided | The 3 hooks are `async` with a 10 s timeout, print nothing and always exit 0, so they never block or inject text. `PostToolUse` is not hooked (it fires on every call); the transcript scan covers tool errors and slow commands | `tests/settings-merge-test.sh`, `tests/hiccups-test.sh` (bad input exits 0) |

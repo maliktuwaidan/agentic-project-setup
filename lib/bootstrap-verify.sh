@@ -87,6 +87,7 @@ verify() {
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
   chk "agent-token-usage"      test -x "$BIN_DIR/agent-token-usage"
   chk "agent lean-worker"      test -f "$CLAUDE_DIR/agents/lean-worker.md"
+  chk "agent-hiccups"          "$BIN_DIR/agent-hiccups" triggers
   ok "$("$BIN_DIR/agent-token-usage" --status 2>/dev/null | head -1) (opt-in: install.sh --token-report)"
   local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson token-cost)
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
@@ -95,6 +96,7 @@ verify() {
   chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
   chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
   chk "ICM.md installed"       test -s "$CLAUDE_DIR/agent-stack/ICM.md"
+  [ "$WITH_HICCUP_HOOKS" = "1" ] && chk "hiccup hooks (3, async)" jq -e '[.hooks[]?[]?.hooks[]? | select((.command // "") | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3' "$CLAUDE_DIR/settings.json"
   chk "MAIN.md hook once"      jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
   chk "CLAUDE.md imports RTK.md" grep -q "^@RTK.md" "$CLAUDE_DIR/CLAUDE.md"

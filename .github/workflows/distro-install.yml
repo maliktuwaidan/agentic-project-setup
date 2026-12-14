@@ -8,7 +8,7 @@ on:
   pull_request:   # every PR runs: the gate job below must always report
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, hiccups.py, hiccup_rules.py, skills/lesson/**, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
   schedule:
     - cron: "17 2 * * 1"   # Monday 02:17 UTC
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
+          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|hiccups\.py|hiccup_rules\.py|skills/lesson/|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
             echo code=true >> "$GITHUB_OUTPUT"
           else
             echo code=false >> "$GITHUB_OUTPUT"
@@ -72,6 +72,7 @@ jobs:
           bash tests/lesson-route-test.sh "$PWD"
           bash tests/retro-keep-test.sh "$PWD"
           bash tests/token-usage-test.sh "$PWD"
+          bash tests/hiccups-test.sh "$PWD"
       - name: agent-secrets and agent-repo-access tests (fnox from the bootstrap pin, sha256 checked)
         run: |
           v="$(sed -n 's/^FNOX_V="\([^"]*\)".*/\1/p' bootstrap.sh)"

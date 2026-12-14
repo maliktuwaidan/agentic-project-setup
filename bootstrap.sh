@@ -25,6 +25,7 @@
 #
 # Options (env):
 #   WITH_RETRO=0       skip /retro + writing-for-agents
+#   WITH_HICCUP_HOOKS=0  no async hooks for agent-hiccups (waits, API errors, denials); the transcript scan still runs
 #   ADHD_MODE=full     inject the full i-have-adhd skill every session (~1900 tok); kept on later updates;
 #                      default 'compact' keeps its rules inside MAIN.md (~250 tok)
 #   WITH_TOB=0         skip Trail of Bits security plugins
@@ -82,6 +83,7 @@ FNOX_MUSL_SHA_aarch64="a0f772d47161c885ca19ba143b3273ccea2dc9390668fc85a4fd9d708
 CLAUDE_MIN="2.1.285"      # tested minimum (permission mode auto); older: warn only
 
 WITH_RETRO="${WITH_RETRO:-1}"
+WITH_HICCUP_HOOKS="${WITH_HICCUP_HOOKS:-1}"
 ADHD_MODE="${ADHD_MODE:-}"   # empty: keep the mode the server has
 WITH_TOB="${WITH_TOB:-1}"
 WITH_ICM="${WITH_ICM:-1}"

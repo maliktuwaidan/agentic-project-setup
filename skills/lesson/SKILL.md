@@ -13,7 +13,7 @@ Record one lesson now. It is promoted later by `/retro`.
 Ask: where does the fix live?
 
 - **Project lesson**: the fix is in this repo (its code, config, CI, hooks, data, product, brand, deploy), even when a plugin, hook or Claude Code caused it. File: `docs/lessons/inbox.md` in the repo.
-- **Stack lesson**: the fix is in the kit (`bootstrap.sh`, `install.sh`, `lessons.sh`, the `lesson` skill, `project-template`, `agent-project-init`) or in server-wide config (`~/.claude`, plugin pins). File: `~/.claude/agent-stack/lessons-inbox.md`.
+- **Stack lesson**: the fix is in the kit (`bootstrap.sh`, `install.sh`, `lessons.sh`, the `lesson` skill, `agent-hiccups` triggers, `project-template`, `agent-project-init`) or in server-wide config (`~/.claude`, plugin pins). File: `~/.claude/agent-stack/lessons-inbox.md`.
 - Not sure: project. Not inside a repo: stack.
 - A stack entry is sent to the public kit repo. Never put a project, repo, path, host, customer or person name in it.
 - Cost lessons route the same way: a repo script or project rule is project; a `token-cost` rule, `lean-worker`, an audit budget or a kit script is stack.
@@ -21,9 +21,9 @@ Ask: where does the fix live?
 ## 2. Append one entry (never rewrite the file)
 
 ```
-- YYYY-MM-DD | <gotcha|decision|correction|false-positive|cost> | <path, tool or area>
+- YYYY-MM-DD | <gotcha|decision|correction|false-positive|cost|hiccup|detector-gap> | <path, tool or area>
   What: <what happened, one sentence, facts only>
-  Cost: <cost entries only: calls, context per call, tokens; source (agent-token-usage, /context)>
+  Cost: <cost and hiccup entries: calls, context per call, tokens, time lost; source (agent-token-usage, agent-hiccups)>
   Rule: <what to do next time, one sentence>
 ```
 
@@ -41,7 +41,7 @@ Do not promote it now. Promotion happens in `/retro` with user approval.
 
 ## 4. Promote (in `/retro`, not now)
 
-Offer `/retro` after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` shows over 15 entries. Read this repo's `docs/lessons/inbox.md` and `LOG.md`, then the stack inbox, with the session log.
+Offer `/retro` after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` says run `/retro`. First run the hiccup audit: `hiccups.md` in this skill folder. Then read this repo's `docs/lessons/inbox.md` and `LOG.md`, then the stack inbox, with the session log.
 
 Misfiled stack entry: its fix is in this repo, or it names this project. Ask approval, then (1) append it to this repo's `docs/lessons/inbox.md`, same format, adding `(moved from stack inbox YYYY-MM-DD)` to its `What:` line, (2) check it is there, (3) remove it from the stack inbox. Never remove first. Entries about another project or the kit stay.
 
