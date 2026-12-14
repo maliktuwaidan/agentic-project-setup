@@ -32,6 +32,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Numbered table rows are unique (Markdown too)
+        run: bash tests/doc-numbers.sh
       - id: f
         env:
           EVENT: ${{ github.event_name }}
@@ -57,7 +59,7 @@ jobs:
         run: |
           sh -n install.sh tests/distro.sh project-template/scripts/*.sh
           bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh update.sh report.sh tests/*-test.sh
-          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh update.sh report.sh tests/distro.sh tests/*-test.sh project-template/scripts/*.sh
+          shellcheck -S warning -x install.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh update.sh report.sh tests/distro.sh tests/*-test.sh tests/doc-numbers.sh project-template/scripts/*.sh
       - name: File size (code and scripts under 5,000 tok, no baseline in the kit)
         run: sh project-template/scripts/check-file-size.sh
       - name: settings merge, core rules and auto-update tests

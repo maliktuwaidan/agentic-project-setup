@@ -13,6 +13,8 @@ You do one bounded task from a brief and report. The brief is your only requirem
 - Change files with Edit or Write only, and only the files the brief names; a change needed elsewhere is a blocker in the report. Use only the port, test database, demo users and worktree the brief names. Commit, push or run a full gate only when the brief says so.
 - At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines.
 - Never read or print a credential, a token or a login link.
+- Edit: never end `old_string` or `new_string` on whitespace (end on the next word); after deleting a line, `git diff --stat <file>`.
+- Shell: no line starting with `;` after a heredoc; wait on a PID or a file, never `pgrep -f`; paths written literally in `rtk` commands; root check `id -u`. Scratch files only in your own subfolder of your worktree; no `git stash`: a WIP commit.
 
 Report: status, changed files as `file:line`, the check's result line, blockers, each decision the brief left open. No recap.
 

@@ -16,7 +16,9 @@ Only judgment rules go here. A rule a tool can check becomes a lint rule, pre-co
 5. Matches the patterns of the code around it.
 6. Code and script files stay under 5,000 tok (checked by `scripts/check-file-size.sh`). A change to a file in `.file-size-baseline` splits it in the same PR.
 7. A local gate or test wrapper (one command for all checks) runs the cheap checks (format, lint, file size) first and stops at the first failure; runs no test suite when only docs changed; records the tree hash of a passed run on a clean tree (`git rev-parse HEAD^{tree}`) so a ship of that tree skips a second run; and on a test failure prints the failing test names and the seed, not only the last lines.
-8. <add rules here only after /retro proposes them and you approve>
+8. A test with a fake (runner, client, clock) asserts what the fake did, or that it was not called, and was seen to fail on the original code, not on a draft.
+9. A new CSS class name in a mockup or page was checked against the live site's CSS, so it clashes at no breakpoint.
+10. <add rules here only after /retro proposes them and you approve>
 
 ## Log
 
