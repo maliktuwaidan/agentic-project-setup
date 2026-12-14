@@ -15,6 +15,9 @@ pw_init="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/project-init.sh")"
 pw_boot="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/bootstrap.sh")"
 [ -n "$pw_boot" ] && [ "$pw_boot" = "$pw_init" ] && ok "PLAYWRIGHT_V same in bootstrap and project-init ($pw_boot)" || no "PLAYWRIGHT_V differs: $pw_boot vs $pw_init"
 have() { command -v "$1" >/dev/null 2>&1; }   # from bootstrap.sh
+mcp_init="$(sed -n 's/.*PW_MCP_V="\([^"]*\)".*/\1/p' "$KIT/project-init.sh")"
+mcp_boot="$(sed -n 's/^PW_MCP_V="\([^"]*\)".*/\1/p' "$KIT/bootstrap.sh")"
+[ -n "$mcp_boot" ] && [ "$mcp_boot" = "$mcp_init" ] && ok "PW_MCP_V same in bootstrap and project-init ($mcp_boot)" || no "PW_MCP_V differs: $mcp_boot vs $mcp_init"
 # shellcheck source=../lib/bootstrap-browser.sh
 . "$KIT/lib/bootstrap-browser.sh"
 for t in apt dnf yum zypper pacman; do [ -n "$(chromium_pkgs "$t")" ] && ok "Chromium packages for $t" || no "no Chromium packages for $t"; done
@@ -25,6 +28,9 @@ git init -q -b main "$T/repo"; R="$T/repo"; git -C "$R" remote add origin "$T/re
 mkdir -p "$R/web" && echo '{"name":"w","dependencies":{"react":"19"}}' > "$R/web/package.json"
 (cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out" 2>&1) || no "agent-project-init exit"
 grep -q 'run: sh scripts/e2e-push.sh' "$R/lefthook.yml" && ok "lefthook pre-push e2e" || no "lefthook pre-push e2e"
+jq -e '.mcpServers.playwright.args | index("--browser") as $i | $i != null and .[$i + 1] == "chromium"' "$R/.mcp.json" >/dev/null \
+  && ok "Playwright MCP uses --browser chromium" || no "MCP browser arg"
+grep -q '.mcp.json' "$T/out" && ok "new .mcp.json recorded in the report" || no ".mcp.json not in the report"
 grep -q "if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'" "$R/.github/workflows/ci.yml" \
   && grep -q 'cron: "41 3 \*/3 \* \*"' "$R/.github/workflows/ci.yml" && ok "CI e2e every 3 days only" || no "CI e2e trigger"
 
@@ -43,6 +49,14 @@ g push -q -u origin b3 2>/dev/null; change NOTES.md; run | grep -q skipped && ok
 change web/b.css; run | grep -q E2E-RAN && ok "pushed branch, web since last push: runs" || no "pushed branch web"
 (cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1) && no "failing e2e must block" || ok "failing e2e blocks the push"
 rm -rf "$R/web/node_modules"; (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true) | grep -q "npm ci" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
+
+# older .mcp.json from the kit (Google Chrome default) gets the browser arg; an owner entry stays
+jq '.mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
+(cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out3" 2>&1)
+jq -e '.mcpServers.playwright.args | index("chromium") != null' "$R/.mcp.json" >/dev/null && ok "kit MCP entry from #50 upgraded" || no "old MCP entry"
+jq '.mcpServers.playwright.args += ["--viewport-size","800x600"] | .mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
+(cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out4" 2>&1)
+jq -e '.mcpServers.playwright.args | index("--viewport-size") != null' "$R/.mcp.json" >/dev/null && ok "owner-changed MCP entry kept" || no "owner MCP entry"
 
 # older web repo: owner steps
 printf 'pre-commit:\n  commands: {}\n' > "$R/lefthook.yml"

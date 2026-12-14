@@ -46,11 +46,15 @@ install_browsers() { # install_browsers <prereqs 0|1>
     # shellcheck disable=SC2086  # one package per word
     if [ -n "$pkgs" ]; then pkg_install $pkgs; else warn "no Chromium package list for $(pkg_type): install its libraries by hand"; fi
   fi
-  log "Playwright $PLAYWRIGHT_V Chromium (no-op when present)"
+  log "Playwright $PLAYWRIGHT_V and Playwright MCP $PW_MCP_V Chromium (no-op when present)"
   local out; out="$(mktemp)"
   if ! npx -y "playwright@$PLAYWRIGHT_V" install chromium >"$out" 2>&1; then
     tail -n 5 "$out" >&2; rm -f "$out"
     warn "Chromium download failed: web pre-push e2e downloads it on first use"; return 0
+  fi
+  # Playwright MCP (web repos run it with --browser chromium) bundles its own Playwright: install its revision too
+  if ! npx -y -p "@playwright/mcp@$PW_MCP_V" playwright install chromium >"$out" 2>&1; then
+    tail -n 5 "$out" >&2; warn "Chromium for Playwright MCP $PW_MCP_V failed: run npx -y -p @playwright/mcp@$PW_MCP_V playwright install chromium"
   fi
   rm -f "$out"
   local miss; miss="$(chromium_missing_libs)"

@@ -59,26 +59,28 @@ MCP_ADD='{}'
 # Lean flags: images only from an explicit screenshot (.claude/rules/browser.md keeps them to the changed
 # element), errors-only console, no generated code, no page-registered tools, in-memory profile so
 # parallel subagents do not collide. Snapshots after actions go to .playwright-mcp/ files, not the reply.
-PW_ARGS='["--headless","--isolated","--image-responses","allow","--console-level","error","--codegen","none","--no-webmcp"]'
+# --browser chromium: the Chromium bootstrap keeps on the server (decision 41); the default, Google Chrome, is not installed.
+PW_ARGS='["--headless","--isolated","--image-responses","allow","--console-level","error","--codegen","none","--no-webmcp","--browser","chromium"]'
 [ "${ON[web]}" = 1 ] && MCP_ADD="$(jq -n --arg v "$PW_MCP_V" --argjson a "$PW_ARGS" '{playwright:{command:"npx",args:(["-y",("@playwright/mcp@"+$v)] + $a)}}')"
 [ "${ON[context7]}" = 1 ] && MCP_ADD="$(jq --arg v "$CONTEXT7_V" '. + {context7:{command:"npx",args:["-y",("@upstash/context7-mcp@"+$v)]}}' <<<"$MCP_ADD")"
 if [ "$MCP_ADD" != '{}' ]; then
   if [ -f .mcp.json ]; then
     before="$(jq -S . .mcp.json)"
     # Existing entries win, except an unchanged playwright entry from an earlier agent-project-init
-    # (v2: no lean flags, v3: --image-responses omit), which gets the current pin and flags.
+    # (v2: no lean flags, v3: --image-responses omit, v4: Google Chrome), which gets the current pin and flags.
     jq --argjson add "$MCP_ADD" '
       (.mcpServers.playwright.args // []) as $a
       | ["--headless","--isolated"] as $v2
       | ($v2 + ["--image-responses","omit","--console-level","error","--codegen","none","--no-webmcp"]) as $v3
-      | (if ($a | length) > 2 and $a[0] == "-y" and ($a[1] | tostring | startswith("@playwright/mcp@")) and ($a[2:] == $v2 or $a[2:] == $v3)
+      | ($v2 + ["--image-responses","allow","--console-level","error","--codegen","none","--no-webmcp"]) as $v4
+      | (if ($a | length) > 2 and $a[0] == "-y" and ($a[1] | tostring | startswith("@playwright/mcp@")) and ($a[2:] == $v2 or $a[2:] == $v3 or $a[2:] == $v4)
          then del(.mcpServers.playwright) else . end)
       | .mcpServers = ($add + (.mcpServers // {}))' .mcp.json > .mcp.json.tmp
     if [ "$before" = "$(jq -S . .mcp.json.tmp)" ]; then rm -f .mcp.json.tmp
     elif cat .mcp.json.tmp > .mcp.json 2>/dev/null; then rm -f .mcp.json.tmp; WROTE+=(".mcp.json (merged)")
     else rm -f .mcp.json.tmp; OWNER_TODO+=(".mcp.json"); fi
   else
-    jq -n --argjson add "$MCP_ADD" '{mcpServers:$add}' | put .mcp.json
+    put .mcp.json < <(jq -n --argjson add "$MCP_ADD" '{mcpServers:$add}')   # no pipe: put records in arrays
   fi
 fi
 

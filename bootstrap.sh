@@ -69,6 +69,7 @@ GH_SHA_x86_64="1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
 GH_SHA_aarch64="b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024"
 NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
 PLAYWRIGHT_V="1.65.2"   # server Chromium for web e2e (decision 40); keep equal to project-init.sh PLAYWRIGHT_V
+PW_MCP_V="0.0.86"       # Playwright MCP: its Chromium is installed too (decision 41); keep equal to project-init.sh PW_MCP_V
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
 NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"

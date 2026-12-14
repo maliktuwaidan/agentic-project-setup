@@ -256,6 +256,9 @@ def main():
                     add("FAIL", "playwright MCP while web is off", "remove it from .mcp.json")
                 miss = [f for f in ("--codegen none", "--console-level error", "--isolated") if f not in a]
                 want("playwright MCP lean flags", not miss, "missing: " + ", ".join(miss) if miss else "ok")
+                if not any(f in a for f in ("--browser", "--executable-path", "--extension", "--cdp-endpoint")):
+                    add("WARN", "playwright MCP browser", "no --browser: it starts Google Chrome, which the kit does not install; "
+                        "add --browser chromium (server Chromium, decision 41)")
                 vis = "vision" in a
                 want("playwright MCP no vision caps", not vis,
                      "--caps vision makes the agent work from screenshots: remove it" if vis else "ok")
