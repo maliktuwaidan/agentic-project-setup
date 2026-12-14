@@ -19,7 +19,7 @@
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
 | Repo, always | lefthook.yml, ci.yml (size), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
-| Server, always | Chromium for Playwright e2e (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl) | install and update (decision 40) |
+| Server, always | Chromium for Playwright e2e and Playwright MCP (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl) | install and update (decisions 40, 41) |
 | Repo, detected | `web`: Playwright + axe tests, `scripts/e2e-push.sh` pre-push (web files only), CI e2e every 3 days, Playwright MCP | web framework or `index.html` |
 | Repo, detected | `api`: Schemathesis job | `openapi*` / `swagger*` file |
 | Repo, detected | `mobile`: Maestro flow, iOS + Android tokens | `android/`, `ios/`, Flutter, React Native, Expo |
@@ -39,7 +39,7 @@
 | 4 | ToB `semgrep-rule-creator` | Not installed: it calls `semgrep --test`, which is not in this stack. Project rules go in `.opengrep/rules/` via `/retro`. |
 | 5 | ToB `gh-cli` | Not installed: its hooks catch WebFetch and curl calls, which would collide with RTK and graphify hooks. |
 | 6 | insecure-defaults vs gitleaks vs opengrep | gitleaks: secrets in code. opengrep: code patterns. insecure-defaults: config defaults (fail-open, debug, weak crypto), before the first production deploy and on auth or config changes only. |
-| 7 | canary-watch `/browser-qa` (missing) vs Playwright MCP | Playwright MCP does the browser step when `web` is on. The Playwright CLI is not added: same engine, more tokens here (it broke in the Bash sandbox before decision 31). |
+| 7 | canary-watch `/browser-qa` (missing) vs Playwright MCP | Playwright MCP does the browser step when `web` is on, with the server Chromium (`--browser chromium`, decision 41). The Playwright CLI is not added: same engine, more tokens here (it broke in the Bash sandbox before decision 31). |
 | 8 | Trivy vs osv-scanner for images | osv-scanner scans images too, so Trivy is not added (one tool less, and no `trivy-action` tag risk). |
 | 9 | release-please vs manual versions | The agent never edits versions or `CHANGELOG.md`. |
 | 10 | Renovate vs agent upgrades | Renovate owns updates. The agent upgrades only when asked or to fix a CI finding. |

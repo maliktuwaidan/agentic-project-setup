@@ -41,4 +41,10 @@ before="$(desc)"; mkdir -p "$T/.claude/agents"
 printf -- '---\nname: big\ndescription: %s\n---\nbody\n' "$(printf 'x%.0s' $(seq 1 360))" > "$T/.claude/agents/big.md"
 after="$(desc)"
 [ -n "$before" ] && [ "$((after - before))" -ge 100 ] && ok "user agent descriptions counted ($before -> $after tok)" || no "agent descriptions: $before -> $after"
+# Playwright MCP with no --browser starts Google Chrome, which the kit does not install (decision 41)
+R="$T/repo"; mkdir -p "$R"
+echo '{"mcpServers":{"playwright":{"command":"npx","args":["-y","@playwright/mcp@0.0.86","--headless","--isolated","--console-level","error","--codegen","none"]}}}' > "$R/.mcp.json"
+grep -q 'playwright MCP browser' <<<"$(cd "$R" && python3 "$KIT/token-audit.py" --repo . 2>&1)" && ok "MCP with no --browser warns" || no "no MCP browser warning"
+jq '.mcpServers.playwright.args += ["--browser","chromium"]' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
+grep -q 'playwright MCP browser' <<<"$(cd "$R" && python3 "$KIT/token-audit.py" --repo . 2>&1)" && no "warns with --browser chromium" || ok "MCP with --browser chromium: no warning"
 echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]
