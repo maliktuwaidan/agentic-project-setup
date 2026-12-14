@@ -114,24 +114,28 @@ def hook_entries(hooks_obj, event, source):
 def plugin_dirs():
     """name@market -> install dir for each enabled plugin.
     First the paths Claude Code records in plugins/installed_plugins.json (they cover plugins with no
-    .claude-plugin/plugin.json, such as ones a marketplace defines inline); then a search for plugin.json."""
+    .claude-plugin/plugin.json, such as ones a marketplace defines inline); then a directory marketplace's
+    own folder (read in place: the recorded cache path does not exist); then a search for plugin.json."""
     enabled = [k for k, v in (settings.get("enabledPlugins") or {}).items() if v]
     recorded = {}
     for key, entry in (load_json(CLAUDE / "plugins" / "installed_plugins.json", {}).get("plugins") or {}).items():
         entries = entry if isinstance(entry, list) else [entry]   # v2: a list per plugin, v1: one object
-        dirs = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("installPath")]
-        dirs = [d for d in dirs if d.is_dir()]
-        user = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("scope") == "user"
-                and e.get("installPath") and Path(e["installPath"]).is_dir()]
-        if user or dirs:
-            recorded[key] = (user or dirs)[-1]
+        dirs = [e for e in entries if isinstance(e, dict) and e.get("installPath") and Path(e["installPath"]).is_dir()]
+        if dirs:   # the user-scope install wins
+            recorded[key] = Path(([e for e in dirs if e.get("scope") == "user"] or dirs)[-1]["installPath"])
+    in_place = {}
+    for market, m in load_json(CLAUDE / "plugins" / "known_marketplaces.json", {}).items():
+        root = Path(m["installLocation"]) if isinstance(m, dict) and m.get("installLocation") else None
+        for p in (load_json(root / ".claude-plugin" / "marketplace.json", {}) if root else {}).get("plugins") or []:
+            if isinstance(p, dict) and isinstance(p.get("source"), str) and (root / p["source"]).is_dir():
+                in_place[f"{p.get('name')}@{market}"] = root / p["source"]   # git or url sources are cached
     found = {}
     for pj in glob.glob(str(CLAUDE / "plugins" / "**" / ".claude-plugin" / "plugin.json"), recursive=True):
         d = Path(pj).parent.parent
         name = load_json(pj, {}).get("name", d.name)
         if name not in found or d.stat().st_mtime > found[name].stat().st_mtime:
             found[name] = d
-    return {k: recorded.get(k) or found.get(k.split("@")[0]) for k in enabled}
+    return {k: recorded.get(k) or in_place.get(k) or found.get(k.split("@")[0]) for k in enabled}
 
 
 def plugin_hook_files(d):
