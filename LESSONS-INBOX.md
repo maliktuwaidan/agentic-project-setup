@@ -87,3 +87,6 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-10 | gotcha | subagent-driven-development, cannot-verify items
   What: the controller "confirmed" a reviewer's cannot-verify item by reading a dependency and was wrong.
   Rule: resolve a cannot-verify item with a failing-first test in the fix round, and tell the implementer to stop if the test passes.
+- 2026-12-14 | gotcha | `02-install.md` decision rows
+  What: a new decision row took number 37 after a grep for rows 35 and 36 only; row 37 already existed, so two rows had number 37 until a fix PR.
+  Rule: before adding a numbered row, read the last row number in the file (`grep -n '^| [0-9]' FILE | tail -1`), never only the numbers you expect.

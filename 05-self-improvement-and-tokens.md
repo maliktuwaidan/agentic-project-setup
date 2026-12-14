@@ -166,7 +166,7 @@ Not installed by `bootstrap.sh`.
 
 Anything that repeats 2 weeks in a row goes into `/retro`.
 
-## D. Hiccup audit (decision 37)
+## D. Hiccup audit (decision 38)
 
 Goal: fewer tokens and less time on the next request, from what went wrong in past sessions.
 
