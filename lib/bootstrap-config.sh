@@ -204,6 +204,7 @@ install_config() {
   [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
   sed "1s|.*|#!$py|" "$HERE/token-audit.py" > "$BIN_DIR/agent-token-audit"
   chmod 755 "$BIN_DIR/agent-token-audit"
+  install -m 644 "$HERE/token_audit_find.py" "$BIN_DIR/token_audit_find.py"   # imported by agent-token-audit
   sed "1s|.*|#!$py|" "$HERE/token-usage.py" > "$BIN_DIR/agent-token-usage"
   chmod 755 "$BIN_DIR/agent-token-usage"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"

@@ -91,6 +91,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
+| `token_audit_find.py` | Installed beside `agent-token-audit`, which imports it: file readers and each enabled plugin's folder, hooks and descriptions |
 | `token-usage.py` | Installed as `agent-token-usage`: reads local session transcripts and shows token hot spots (agents over 40 calls, long contexts, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs); opt-in weekly report (`--token-report`) |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |

@@ -14,6 +14,10 @@ Exit code 1 when a budget or a token setting fails.
 import json, os, re, subprocess, sys, glob
 from pathlib import Path
 
+sys.dont_write_bytecode = True   # no __pycache__ next to the installed copy
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # its module sits beside it, also under python -I
+from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of
+
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "CORE": 600,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
@@ -41,33 +45,9 @@ def add(status, check, detail=""):
     results.append((status, check, detail))
 
 
-def read(p):
-    try:
-        return Path(p).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
-def load_json(p, default):
-    try:
-        return json.loads(read(p)) if Path(p).is_file() else default
-    except ValueError:
-        return default
-
-
 settings = load_json(CLAUDE / "settings.json", {})
 env = dict(os.environ)
 env.update({k: str(v) for k, v in (settings.get("env") or {}).items()})
-
-
-def frontmatter(text):
-    m = re.match(r"^---\n(.*?)\n---", text, re.S)
-    return m.group(1) if m else ""
-
-
-def description(fm):
-    m = re.search(r"^description:\s*(.*?)(?=^[\w-]+:|\Z)", fm, re.S | re.M)
-    return m.group(1).strip() if m else ""
 
 
 def matcher_hits(matcher, value):
@@ -109,53 +89,6 @@ def hook_entries(hooks_obj, event, source):
         for h in entry.get("hooks", []):
             if h.get("type", "command") == "command" and h.get("command"):
                 yield h["command"]
-
-
-def plugin_dirs():
-    """name@market -> install dir for each enabled plugin.
-    First the paths Claude Code records in plugins/installed_plugins.json (they cover plugins with no
-    .claude-plugin/plugin.json, such as ones a marketplace defines inline); then a search for plugin.json."""
-    enabled = [k for k, v in (settings.get("enabledPlugins") or {}).items() if v]
-    recorded = {}
-    for key, entry in (load_json(CLAUDE / "plugins" / "installed_plugins.json", {}).get("plugins") or {}).items():
-        entries = entry if isinstance(entry, list) else [entry]   # v2: a list per plugin, v1: one object
-        dirs = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("installPath")]
-        dirs = [d for d in dirs if d.is_dir()]
-        user = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("scope") == "user"
-                and e.get("installPath") and Path(e["installPath"]).is_dir()]
-        if user or dirs:
-            recorded[key] = (user or dirs)[-1]
-    found = {}
-    for pj in glob.glob(str(CLAUDE / "plugins" / "**" / ".claude-plugin" / "plugin.json"), recursive=True):
-        d = Path(pj).parent.parent
-        name = load_json(pj, {}).get("name", d.name)
-        if name not in found or d.stat().st_mtime > found[name].stat().st_mtime:
-            found[name] = d
-    return {k: recorded.get(k) or found.get(k.split("@")[0]) for k in enabled}
-
-
-def plugin_hook_files(d):
-    pj = load_json(d / ".claude-plugin" / "plugin.json", {})
-    h = pj.get("hooks")
-    if isinstance(h, dict):
-        return [h]
-    files = [h] if isinstance(h, str) else (h or [])
-    if not files and (d / "hooks" / "hooks.json").is_file():
-        files = ["./hooks/hooks.json"]
-    return [load_json(d / f, {}) for f in files]
-
-
-def descriptions_of(d):
-    total, n = 0, 0
-    paths = glob.glob(str(d / "skills" / "*" / "SKILL.md")) + glob.glob(str(d / "agents" / "*.md")) + \
-        glob.glob(str(d / "commands" / "*.md"))
-    for p in paths:
-        fm = frontmatter(read(p))
-        if re.search(r"^disable-model-invocation:\s*true", fm, re.M):
-            continue
-        total += len(description(fm)) + len(Path(p).parent.name) + 4
-        n += 1
-    return total, n
 
 
 def size_with_imports(path, seen=None):
@@ -253,7 +186,7 @@ def main():
     start_total = core_chars + main_chars + proj_chars
     sub_total = core_chars + proj_chars
     desc_total = 0
-    for key, d in plugin_dirs().items():
+    for key, d in plugin_dirs(CLAUDE, settings).items():
         if d is None:
             add("WARN", f"plugin {key}", "enabled but install folder not found; not measured")
             continue

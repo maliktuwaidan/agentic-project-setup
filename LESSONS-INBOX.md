@@ -15,9 +15,6 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-07 | gotcha | Edit tool, trailing space
   What: a trailing space in new_string was dropped again (3rd time in one session), joining two words in a script's output line; no test covered that line.
   Rule: never end old_string or new_string on a space; end the match on the next word.
-- 2026-12-07 | false-positive | agent-token-audit, directory marketplace
-  What: plugins from a directory-source marketplace are read in place, but installed_plugins.json records a cache path that does not exist, so the audit warns "install folder not found" and skips them.
-  Rule: fall back to the marketplace's own folder (known_marketplaces.json) when the recorded installPath is missing.
 - 2026-12-07 | gotcha | tests with a fake runner
   What: a fake systemd-run that runs its command made "ran on the host" and "ran in the sandbox" print the same, so a routing test passed on the unfixed code; the red run seen was against an intermediate version.
   Rule: assert the fake was not called, and see the test fail on the original code, not on a draft.

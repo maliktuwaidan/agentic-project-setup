@@ -1,0 +1,85 @@
+"""Find what agent-token-audit measures: file readers, and each enabled plugin's folder, hooks and descriptions.
+Imported by token-audit.py; bootstrap installs it next to agent-token-audit."""
+import glob, json, re
+from pathlib import Path
+
+
+def read(p):
+    try:
+        return Path(p).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def load_json(p, default):
+    try:
+        return json.loads(read(p)) if Path(p).is_file() else default
+    except ValueError:
+        return default
+
+
+def frontmatter(text):
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    return m.group(1) if m else ""
+
+
+def description(fm):
+    m = re.search(r"^description:\s*(.*?)(?=^[\w-]+:|\Z)", fm, re.S | re.M)
+    return m.group(1).strip() if m else ""
+
+
+def plugin_dirs(claude, settings):
+    """name@market -> install dir for each enabled plugin.
+    First the paths Claude Code records in plugins/installed_plugins.json (they cover plugins with no
+    .claude-plugin/plugin.json, such as ones a marketplace defines inline); then the plugin's folder in a
+    directory-source marketplace (read in place: its recorded cache path does not exist); then a search for plugin.json."""
+    enabled = [k for k, v in (settings.get("enabledPlugins") or {}).items() if v]
+    recorded = {}
+    for key, entry in (load_json(claude / "plugins" / "installed_plugins.json", {}).get("plugins") or {}).items():
+        entries = entry if isinstance(entry, list) else [entry]   # v2: a list per plugin, v1: one object
+        dirs = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("installPath")]
+        dirs = [d for d in dirs if d.is_dir()]
+        user = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("scope") == "user"
+                and e.get("installPath") and Path(e["installPath"]).is_dir()]
+        if user or dirs:
+            recorded[key] = (user or dirs)[-1]
+    in_place = {}
+    for market, m in load_json(claude / "plugins" / "known_marketplaces.json", {}).items():
+        if not (isinstance(m, dict) and m.get("installLocation")):
+            continue
+        root = Path(m["installLocation"])
+        for p in load_json(root / ".claude-plugin" / "marketplace.json", {}).get("plugins") or []:
+            src = p.get("source") if isinstance(p, dict) else None
+            if isinstance(src, str) and (root / src).is_dir():   # a relative folder; git or url sources are cached
+                in_place[f"{p.get('name')}@{market}"] = root / src
+    found = {}
+    for pj in glob.glob(str(claude / "plugins" / "**" / ".claude-plugin" / "plugin.json"), recursive=True):
+        d = Path(pj).parent.parent
+        name = load_json(pj, {}).get("name", d.name)
+        if name not in found or d.stat().st_mtime > found[name].stat().st_mtime:
+            found[name] = d
+    return {k: recorded.get(k) or in_place.get(k) or found.get(k.split("@")[0]) for k in enabled}
+
+
+def plugin_hook_files(d):
+    pj = load_json(d / ".claude-plugin" / "plugin.json", {})
+    h = pj.get("hooks")
+    if isinstance(h, dict):
+        return [h]
+    files = [h] if isinstance(h, str) else (h or [])
+    if not files and (d / "hooks" / "hooks.json").is_file():
+        files = ["./hooks/hooks.json"]
+    return [load_json(d / f, {}) for f in files]
+
+
+def descriptions_of(d):
+    total, n = 0, 0
+    paths = glob.glob(str(d / "skills" / "*" / "SKILL.md")) + glob.glob(str(d / "agents" / "*.md")) + \
+        glob.glob(str(d / "commands" / "*.md"))
+    for p in paths:
+        fm = frontmatter(read(p))
+        if re.search(r"^disable-model-invocation:\s*true", fm, re.M):
+            continue
+        total += len(description(fm)) + len(Path(p).parent.name) + 4
+        n += 1
+    return total, n

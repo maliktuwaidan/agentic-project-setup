@@ -16,17 +16,23 @@ mkdir -p "$P/cache/m/std/2.0.0/.claude-plugin"; echo '{"name":"std"}' > "$P/cach
 skill "$P/cache/m/std/2.0.0" std-skill "Standard plugin skill for the test"
 # v1 object form
 skill "$P/cache/old/legacy/0.1.0" legacy-skill "Legacy format plugin skill for the test"
+# directory-source marketplace: read in place, the recorded cache path does not exist, folder name differs from the plugin name
+M="$T/market"; mkdir -p "$M/.claude-plugin"; skill "$M/plugins/tob-dirp" dirp-skill "Plugin read in place from a directory marketplace"
+echo '{"name":"dirmarket","plugins":[{"name":"dirp","source":"./plugins/tob-dirp"}]}' > "$M/.claude-plugin/marketplace.json"
+echo "{\"dirmarket\": {\"source\": {\"source\": \"directory\", \"path\": \"$M\"}, \"installLocation\": \"$M\"}}" > "$P/known_marketplaces.json"
 cat > "$P/installed_plugins.json" <<J
 {"version": 2, "plugins": {
   "vet@vetted-market": [{"scope": "user", "installPath": "$P/cache/vetted-market/vet/1.0.0", "version": "1.0.0"}],
-  "legacy@old": {"installPath": "$P/cache/old/legacy/0.1.0", "version": "0.1.0"}
+  "legacy@old": {"installPath": "$P/cache/old/legacy/0.1.0", "version": "0.1.0"},
+  "dirp@dirmarket": [{"scope": "user", "installPath": "$P/cache/dirmarket/dirp/1.0.0", "version": "1.0.0"}]
 }}
 J
-echo '{"enabledPlugins": {"vet@vetted-market": true, "std@m": true, "legacy@old": true, "ghost@m": true}}' > "$T/.claude/settings.json"
+echo '{"enabledPlugins": {"vet@vetted-market": true, "std@m": true, "legacy@old": true, "ghost@m": true, "dirp@dirmarket": true}}' > "$T/.claude/settings.json"
 out="$(cd "$T" && python3 "$KIT/token-audit.py" --global 2>&1)"
 grep -q 'vet@vetted-market descriptions (1)' <<<"$out" && ok "inline plugin measured from installed_plugins.json" || no "inline plugin: $(grep -i vet <<<"$out")"
 grep -q 'std@m descriptions (1)' <<<"$out" && ok "plugin.json search still works" || no "std plugin"
 grep -q 'legacy@old descriptions (1)' <<<"$out" && ok "v1 installed_plugins.json entry" || no "legacy plugin"
+grep -q 'dirp@dirmarket descriptions (1)' <<<"$out" && ok "directory marketplace plugin measured in place" || no "directory plugin: $(grep -i dirp <<<"$out")"
 [ "$(grep -c 'install folder not found' <<<"$out")" = 1 ] && grep -q 'plugin ghost@m.*install folder not found' <<<"$out" \
   && ok "only the missing plugin warns" || no "warnings: $(grep 'install folder' <<<"$out")"
 # agents in ~/.claude/agents are listed to the main session: they count in the descriptions budget
