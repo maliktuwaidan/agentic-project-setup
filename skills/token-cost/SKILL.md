@@ -1,6 +1,6 @@
 ---
 name: token-cost
-description: "Token cost rules for agent work. Load before planning a multi-step task, before any Agent call (size, brief, resume, fix round), and before a ship, a full gate or a check you have run by hand before."
+description: "Token cost and agent-work rules. Load before planning a multi-step task, before any Agent call (size, brief, resume, fix round, worktrees), and before a ship, a full gate, a check you have run by hand before or a command handed to the owner."
 ---
 
 # Token cost
@@ -23,6 +23,7 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
 - One agent, one deliverable, about 40 tool calls or 150k context at most. Larger: split it in the plan. An agent at the cap reports done and left; a fresh agent continues from that report. Why: agents with 80+ calls took 69% of agent tokens; calls after an agent's 40th read 239k each against 131k before.
 - Size by files, not by page or phase: split a task that touches more than about 4 files (or more than one page or component) before dispatch, and every brief says "stop at 40 tool calls, even mid-task, and report done and left". The brief line is the cap: a `maxTurns: 3` frontmatter cap stopped a test agent after 3 calls, but the parent got only a turn-limit notice with no done/left report, so a frontmatter cap is at most a backstop well above 40 (untested: whether a resume gets a fresh budget, and whether parallel calls in one message count as one turn). Why: tasks sized per page or phase still ran over: 37 of 94 agents passed 40 calls and read 159M of 258M agent tokens; the largest ran 82 calls.
 - Parallel agents: the brief names each agent's own dev server port, test database (name or partition), demo users and worktree, and the only files it may edit. A shared fixture or shared text change is done once, before the parallel phase. Why: agents sharing one port, one test database and the same demo logins broke each other's checks and looks; one overwrote a test another had committed.
+- Agents in worktrees: each gets its own scratch subfolder and writes probe files only inside its own worktree. No `git stash` (one stash stack for every worktree): a WIP commit instead. Before integrating: `git status --short` in that worktree. A hook check wired in a worktree runs the main checkout's hook script: run a new check by hand once. Commit controller edits before dispatching a reviewer on the same checkout, or tell the reviewer what is staged. Why: two agents overwrote one scratchpad; a stray probe test reached a task worktree; a staged controller change showed up in a read-only review.
 - An agent is a context too: a brief with several phases (build, figures, docs, translations) gets one agent per phase, each given the previous summary. Why: one build agent ran 237 calls up to 622k context.
 - Every brief names the files with line ranges (`graphify def|callers`, or `grep -n`) and the acceptance check, and says:
   - read by `offset`/`limit`; never print a whole file over 5 KB; never read the same lines twice. Why: 5,605 file prints, 1,089 whole-file reads and 522 repeat reads put about 10.5M tokens into agent contexts.
@@ -31,12 +32,15 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
 - `lean-worker` already carries these brief rules: its brief needs only the task, files with lines and the check. It also has `maxTurns: 60` as a runaway backstop: an agent stopped there sends no report, so ask it for done and left.
 - Which agent: read-only search: Explore (starts at about 23k). Edit or doc work that needs no MCP tool, skill or subagent: `lean-worker`, with `model` (and `effort` where the Agent tool takes it) in the call. Else general-purpose (starts at about 60k). Measure `lean-worker`'s first-call context on first use and record it as a `cost` lesson.
 - Fix round: resume the implementer only while it ended under 150k; over that, a fresh agent gets the finding with files and lines. Why: one fix wave of 42 calls cost 10.8M at 258k per call; fresh agents of that length average 158k.
+- A reviewer's cannot-verify item: resolve it with a failing-first test in the fix round, never by reading code; the implementer stops if that test passes. Why: a controller "confirmed" one by reading a dependency and was wrong.
 - Bug report: a subagent reproduces it first (test, script, or a real browser for UI), with test data. The main session does not debug by reading code and logs. Why: 44 main calls (14.2M) before one local browser run found the cause.
 
 ## 3. Checks, ships and repeated runs
 
 - Before a full gate: the touched toolchain's fast checks (lint, the touched app's tests) and ask "what re-breaks this". Then one gate run, read by its FAIL/WARN lines and summary. Why: 4 gate runs and 2 revalidate passes for one feature.
 - Ship tail (after push, PR and review PASS): `agent-forge pr land N`: one call that waits for checks and merges, first failure stops it. Never checks, waits and merge as separate calls. Why: 10 and 12 calls on those steps in two sessions; one chained call took 2.
+- Several sessions on one repo: one ships at a time; say which session holds the merge before `pr land`. Why: a land waited 23 to 28 min and was refused 3 times because another session merged meanwhile.
+- Heavy runs (full suite, gate): measure load in the foreground right before each one (10 s window in the same command), then dispatch; integrate one branch at a time; start no agent's gate while an integration runs. Announce a ship only after the main checkout's own gate: a worktree's green gate used its own database. Why: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs.
 - The same check run by hand a third time (CI state, a live page, a dashboard query): write one script for it (repo `scripts/`, or `~/.local/bin` for server checks) and capture a `cost` lesson. Why: 228 and 127 hand runs in 30 sessions.
 
 ## 4. Not a cost
@@ -48,3 +52,15 @@ Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1
 - `agent-token-usage` (last 7 days; `--project <path>`, `--days N`, `--json`) shows calls, context per call, agents over 40 calls, whole-file and repeat reads, one-tool calls, schema loads and repeated hand runs. `--lessons` prints draft `cost` entries.
 - A step cost far more than it should: capture a `cost` lesson (`/lesson` skill), with the numbers.
 - After a cost rule or script is promoted, the next `agent-token-usage` run must show the drop. No drop: rework or drop the rule.
+
+## 6. Tool and shell gotchas (put the relevant ones in briefs)
+
+- Edit: never end `old_string` or `new_string` on whitespace; end the match on the next word. After deleting a whole line or a temporary revert: `git diff --stat <file>`. Why: dropped trailing spaces and joined lines, 4 times in two sessions.
+- Shell: a command after a heredoc terminator goes on its own line, never starting with `;`. Wait on a PID or an output file, never `pgrep -f` in a loop (it matches its own shell). Root check: `id -u`, never `$EUID` or `$UID` (bash takes them from the environment). rtk: write paths literally (it rewrites the first command and loses `VAR=`); confirm "No such file" with `ls`; grep a test summary only from `rtk bypass <cmd>` output. Why: each cost an extra call or a wrong verdict.
+
+## 7. Handover to the owner
+
+- A command line handed to the owner: check `git merge-base --is-ancestor <fix> HEAD` in the path it will run in before calling it safe; give each run its own output file name; check that no run is going before typing into a shared terminal.
+- Measure a step the server can see instead of asking; word reply buttons by what the owner sees, never only "done".
+- An answer that arrives as a failed shell command ("Q1 B"): act on the plain reading, say so, offer a one-click correction; record the later chat confirmation verbatim.
+- Why: a "safe" verdict pointed at the wrong checkout; a second run's `tee` truncated the first run's file; a "done" button was clicked with the step not done.
