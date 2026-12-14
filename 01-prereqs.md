@@ -23,9 +23,10 @@
 | Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
 | uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
 | Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |
+| Chromium for Playwright | Playwright `1.65.2` build, plus its Linux libraries | web repos run e2e before push (decision 40) | browser: `npx playwright install chromium` to `~/.cache/ms-playwright` on every install and update (no root); Linux libraries: distro packages (apt, dnf, zypper, pacman). Not on musl. |
 | Claude Code | 2.1.285+ | the agent (tested minimum; older: warning) | claude.ai installer (Alpine: needs `bash`, `libgcc`, `libstdc++`, installed as base packages) |
 | git identity | `user.name`, `user.email` | agent commits | you |
-| Outbound HTTPS | github.com, objects.githubusercontent.com, raw.githubusercontent.com, nodejs.org, pypi.org, files.pythonhosted.org, registry.npmjs.org, claude.ai, downloads.claude.ai, astral.sh, semgrep.dev (opengrep `p/default` rules), plus your distro mirrors | downloads | |
+| Outbound HTTPS | github.com, objects.githubusercontent.com, raw.githubusercontent.com, nodejs.org, pypi.org, files.pythonhosted.org, registry.npmjs.org, cdn.playwright.dev, playwright.download.prss.microsoft.com, claude.ai, downloads.claude.ai, astral.sh, semgrep.dev (opengrep `p/default` rules), plus your distro mirrors | downloads | |
 
 ## Manual install (any distro)
 

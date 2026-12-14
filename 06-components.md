@@ -11,15 +11,16 @@
 | Server, always | differential-review, insecure-defaults, supply-chain-risk-auditor | always installed, used only on their trigger (`03-CLAUDE.md` section 1) |
 | Server, always | `token-cost` skill, `lean-worker` agent, `agent-token-usage` | skill loads before planning, an Agent call, a ship or a repeated check; the agent only when the main session picks it; the weekly report only with `--token-report` |
 | Server, always | `agent-hiccups` + 3 async hooks (`Notification` waits, `StopFailure`, `PermissionDenied`) | hooks only record (no tokens); the scan runs in `agent-lessons status` and in `/retro` (lesson skill `hiccups.md`); hooks off with `WITH_HICCUP_HOOKS=0` |
-| Server, always | gitleaks, lefthook | always (pre-commit and commit-msg hooks) |
+| Server, always | gitleaks, lefthook | lefthook: pre-commit (file size) and commit-msg hooks; gitleaks: on demand |
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
 | Server, always | `agent-repo-access`, `agent-forge` | always installed; used only in repos the owner set up (`~/.config/agent-stack/repos/`) |
 | Server, on answer | `forge` CLI (pinned) | only when "private repos" is on (`--private-repos`, saved) |
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
-| Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a CI failure, on security-trigger work, or after editing workflows |
-| Repo, always | lefthook.yml, ci.yml core jobs (secrets, sast, deps, workflows), release-please, Renovate, docs | after `agent-project-init` |
-| Repo, detected | `web`: Playwright + axe tests, e2e job, Playwright MCP | web framework or `index.html` |
+| Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
+| Repo, always | lefthook.yml, ci.yml (size), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
+| Server, always | Chromium for Playwright e2e (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl) | install and update (decision 40) |
+| Repo, detected | `web`: Playwright + axe tests, `scripts/e2e-push.sh` pre-push (web files only), CI e2e every 3 days, Playwright MCP | web framework or `index.html` |
 | Repo, detected | `api`: Schemathesis job | `openapi*` / `swagger*` file |
 | Repo, detected | `mobile`: Maestro flow, iOS + Android tokens | `android/`, `ios/`, Flutter, React Native, Expo |
 | Repo, detected | `container`: image scan job | `Dockerfile` / `Containerfile` |
@@ -43,7 +44,7 @@
 | 9 | release-please vs manual versions | The agent never edits versions or `CHANGELOG.md`. |
 | 10 | Renovate vs agent upgrades | Renovate owns updates. The agent upgrades only when asked or to fix a CI finding. |
 | 11 | context7 vs graphify | graphify: this repo's code. context7: third-party library docs, opt-in only. |
-| 12 | local hooks vs CI | Local hooks: only gitleaks and commit message, the two things that cannot be fixed after push. SAST, advisories, workflow audit: CI only. |
+| 12 | local hooks vs CI | Local hooks: file size and commit message only. Security scans (gitleaks, SAST, advisories, workflow audit): `security.yml` every 3 days, and `security-gate.sh` before each deploy (decision 39). |
 | 13 | ponytail code map vs graphify | graphify owns the code map. `PONYTAIL_MAP=0` (saves ~400 to 600 tok per session). |
 | 14 | i-have-adhd full skill vs reply contract | One reply style: compact rules in `MAIN.md`. Full skill only with `ADHD_MODE=full` or `/i-have-adhd`. |
 | 15 | graphify nudges vs core rule 2 | Same message twice. Cap at 1 nudge per agent. |
@@ -70,18 +71,18 @@
 |---|---|---|---|---|
 | 1 | RTK hook auto-allows a command that a deny rule blocks | Moot | Since decision 31 there are no Bash deny rules: every Bash command is allowed anyway. | |
 | 2 | A failing pre-commit hook traps the agent in a loop | Guarded | RTK prints full git output on a failed commit (`git_cmd.rs` Failed branch), so the agent sees the reason. Rule 5 makes it stop and ask after the same finding fails twice. Since decision 31 `--no-verify` is not denied: CI runs the same checks. | C2 |
-| 3 | osv-scanner blocks every push because of an old vulnerability unrelated to the task | Avoided | osv runs in CI, not in a local hook. CI shows it on the PR. Renovate fixes it. | |
+| 3 | osv-scanner blocks every push because of an old vulnerability unrelated to the task | Avoided | osv runs in `security.yml` every 3 days, not on PRs or in a local hook. Renovate fixes it. | |
 | 4 | osv-scanner fails on repos with no lockfile | Avoided | Exit code 128 means "no package sources". CI treats it as a pass. | C3 |
 | 5 | Parallel subagents share one Playwright MCP browser profile | Avoided | Playwright MCP docs: a persistent profile works for one client at a time. The generated `.mcp.json` uses `--isolated`. | |
 | 6 | Ask rules prompt twice for something superpowers already confirms | Avoided | No ask rules since decision 31: every Bash command runs with no prompt. `main` stays protected on the forge (PR required). | |
 | 7 | Deny rules break a skill | Safe | Only Read and Edit deny rules remain (secret and steering files); no installed skill needs them. | |
 | 8 | lefthook in superpowers worktrees, and an extra `.gitignore` commit | Fixed | Git hooks live in the shared `.git` dir, so worktrees run the same hooks (tested). superpowers checks `git check-ignore -q .worktrees` before the folder exists. A `.worktrees/` pattern does not match a missing folder, so superpowers would add a line and commit. The initializer writes `.worktrees` (no slash), which matches (tested). | C4 |
-| 9 | CI e2e job fails before Playwright is set up | Avoided | The job skips until `playwright.config.*` exists. | |
+| 9 | CI e2e job fails before Playwright is set up | Avoided | The job skips until `playwright.config.*` exists. It runs every 3 days only (decision 40). | |
 | 10 | Contract tests run with no staging | Avoided | The job skips until the `STAGING_URL` repo variable is set, and never runs on PRs. | |
 | 11 | release-please PRs do not trigger CI | Known limit | GitHub does not trigger workflows from `GITHUB_TOKEN` events. Approve and merge the release PR by hand, or later switch the action to a GitHub App token. | |
 | 12 | Token build output drifts from source | Guarded | The `tokens` CI job rebuilds and fails on any diff. | |
 | 13 | Read and Edit deny rules seen as a security boundary | Known limit | They stop the Read and Edit tools only. Since decision 31 there is no sandbox: Bash can read keys and tokens, reach any host and write anywhere in `$HOME`. Owner accepted this (2026-12-07). | C12 |
-| 14 | `LEFTHOOK=0 git commit ...` skips the hooks | Known limit | Not blocked since decision 31. CI `secrets` job is the backstop. | |
+| 14 | `LEFTHOOK=0 git commit ...` skips the hooks | Known limit | Not blocked since decision 31. The `secrets` job in `security.yml` (every 3 days) is the backstop. | |
 | 15 | Two interviews: the gate starts grilling (more than 3 files) and icm-architect starts its own Build interview | Avoided | `MAIN.md` section 2.8: the icm-architect interview counts as the gate interview. | E6 |
 | 16 | ICM makes `CLAUDE.md` a `@AGENTS.md` pointer; `agent-token-audit` fails any `@import` over 2,000 chars and counts it in the PROJECT budget | Avoided | `MAIN.md` section 2.8: with `.agent-stack.json`, `CLAUDE.md` stays the entry; the workspace keeps its own `AGENTS.md` plus one routing row. Standalone workspaces follow ICM as written. | C11 |
 | 17 | icm-architect Restructure moves kit files that rules forbid editing | Avoided | `MAIN.md` section 2.8 lists the files it never moves. ICM itself archives, never deletes, and waits for approval of the migration map. | |
@@ -101,3 +102,4 @@
 | 31 | The weekly `agent-token-usage` run rewrites the stack inbox (to mark "seen again") while an agent appends a lesson | Known limit, small | It reads and writes the file in one step, Monday about 04:30; an append in that same moment can be lost | Entries are short; the next week finds the same hot spot again |
 | 32 | Weekly cost entries in the stack inbox and the `stack-sync` project guard | Avoided | Weekly entries carry numbers only: no path, command, repo or host. Repo-specific findings (hand runs) stay in the saved report on the server | `tests/token-usage-test.sh` checks no path or command reaches the inbox |
 | 33 | Hiccup hooks slow down or block a session | Avoided | The 3 hooks are `async` with a 10 s timeout, print nothing and always exit 0, so they never block or inject text. `PostToolUse` is not hooked (it fires on every call); the transcript scan covers tool errors and slow commands | `tests/settings-merge-test.sh`, `tests/hiccups-test.sh` (bad input exits 0) |
+| 34 | The pre-push e2e hook blocks every push, or runs on pushes with no web change | Guarded | `scripts/e2e-push.sh` diffs the push against the pushed branch, or the default branch on a first push, and skips when no web file changed (no lefthook `glob`: on a first push lefthook sees every file). A missing `node_modules` stops with the `npm ci` fix; on musl it skips. A real test failure blocks the push by design. | `tests/e2e-push-test.sh` |

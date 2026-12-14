@@ -128,10 +128,10 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
 | PRs and merges on other forges | `forge` `0.11.0` (git-pkgs/forge, sha256 pinned) via `agent-forge`; `gh` on github.com | server, only with `--private-repos` |
-| Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | server + repo hooks |
-| SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | CI (server copy on demand) |
+| Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | gitleaks: `security.yml` every 3 days (server copy on demand); lefthook: repo hooks |
+| SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | `security.yml` every 3 days, `security-gate.sh` before deploy (server copy on demand) |
 | Release, updates | release-please action `v5.0.0`, Renovate app | repo |
-| Web | Playwright `1.65.2` + axe `4.14.1` + Playwright MCP `0.0.86` (screenshots cropped to the changed element: `.claude/rules/browser.md`) | repo, only if `web` |
+| Web | Playwright `1.65.2` + axe `4.14.1` + Playwright MCP `0.0.86` (screenshots cropped to the changed element: `.claude/rules/browser.md`); e2e before push, CI e2e every 3 days | repo, only if `web`; Chromium on every glibc server |
 | API | Schemathesis `4.35.0` | repo, only if `api` |
 | Mobile | Maestro; opt-in fastlane `2.242.0`, MobSF `v4.6.9` | repo, only if `mobile` |
 | Brands | Style Dictionary `5.8.0` | repo, only if `brands` |
@@ -142,7 +142,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 ```text
 request -> graphify recon -> gate line (files, architecture, security)
   small -> brainstorming          big -> grilling + ADRs -> short design doc
-  -> writing-plans -> subagents (ponytail, TDD, Conventional Commits, gitleaks hook)
+  -> writing-plans -> subagents (ponytail, TDD, Conventional Commits, file size hook)
   -> component checks only where on (Playwright, Maestro, tokens)
   -> security trigger? differential-review + local opengrep
   -> finishing branch -> PR -> CI (secrets, SAST, deps, workflows, + component jobs)

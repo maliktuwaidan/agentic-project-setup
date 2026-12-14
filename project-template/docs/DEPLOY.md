@@ -11,10 +11,27 @@ Read by `deployment-patterns` and `canary-watch`. Server names are listed for de
 
 ## Release steps
 
-1. <build command>
-2. <deploy command or CI job name>
-3. Run canary checks (below).
-4. If a check fails: roll back (below).
+1. Security gate: `sh scripts/security-gate.sh`. It fails when the last `security.yml` scan failed, is older than 72 h, or never ran. Fail: do not deploy; run `gh workflow run security.yml`, fix any findings, then retry.
+2. <build command>
+3. <deploy command or CI job name>
+4. Run canary checks (below).
+5. If a check fails: roll back (below).
+
+In a GitHub Actions deploy job, run the gate first:
+
+```yaml
+    permissions:
+      contents: read
+      actions: read # the gate reads security.yml runs
+    steps:
+      - uses: actions/checkout@<sha> # same pin as ci.yml
+        with:
+          persist-credentials: false
+      - name: Security gate (scan passed in the last 72 h)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/security-gate.sh "${{ github.event.repository.default_branch }}"
+```
 
 ## Canary checks (canary-watch)
 

@@ -95,12 +95,12 @@ if [ "$FORGE" = github ]; then
   step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
 else
   gh_only=""
-  for f in .github/workflows/ci.yml .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS; do
+  for f in .github/workflows/ci.yml .github/workflows/security.yml scripts/security-gate.sh .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS; do
     [ -n "${PREV_FILE[$f]:-}" ] && [ -e "$f" ] && gh_only="$gh_only $f"
   done
   [ -z "$gh_only" ] || step "GitHub-only files from an earlier run, unused on $FORGE: delete them unless you need them:$gh_only"
   case "$FORGE" in forgejo|gitea) ciw=" in .$FORGE/workflows/" ;; gitlab) ciw=" in .gitlab-ci.yml" ;; bitbucket) ciw=" in bitbucket-pipelines.yml" ;; *) ciw="" ;; esac
-  step "CI: add these checks to your own workflow$ciw: gitleaks, 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0), osv-scanner, opengrep. The kit writes no workflow here: runner labels and action sources differ per instance."
+  step "CI: add to your own workflow$ciw: on pull requests 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0); on a schedule every 3 days gitleaks, osv-scanner, opengrep. Deploy only after a passing scan at most 3 days old. The kit writes no workflow here: runner labels and action sources differ per instance."
 fi
 [ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
 # repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
@@ -109,6 +109,23 @@ if [ -f lefthook.yml ] && ! grep -q check-file-size lefthook.yml; then
 fi
 if [ "$FORGE" = github ] && [ -f .github/workflows/ci.yml ] && ! grep -q check-file-size .github/workflows/ci.yml; then
   step "ci.yml: add a job that runs 'sh scripts/check-file-size.sh --ci origin/<base branch>' on pull requests (checkout with fetch-depth: 0)."
+fi
+# repos set up before decision 39: security scans move from every PR, push and commit to security.yml every 3 days
+if grep -qs 'gitleaks git --pre-commit' lefthook.yml; then
+  step "lefthook.yml: delete the pre-commit 'secrets' command (gitleaks now runs in the security scan every 3 days), then 'lefthook install'."
+fi
+if [ "$FORGE" = github ] && grep -qs 'gitleaks' .github/workflows/ci.yml && [ -f .github/workflows/security.yml ]; then
+  step "ci.yml: delete the jobs secrets, sast, deps, workflows and image (if present): security.yml runs them every 3 days. Then remove them from the required checks on '$DEFAULT_BRANCH'."
+fi
+# web repos set up before decision 40: e2e moves from every PR to pre-push on the server
+if [ "${ON[web]}" = 1 ] && [ -f lefthook.yml ] && ! grep -q e2e-push lefthook.yml; then
+  step "lefthook.yml: add 'pre-push: {commands: {e2e: {glob: \"<web dir>/*.{js,jsx,ts,tsx,mjs,cjs,vue,svelte,astro,css,scss,html,json}\", run: sh scripts/e2e-push.sh}}}', then 'lefthook install'."
+fi
+if [ "${ON[web]}" = 1 ] && [ "$FORGE" = github ] && grep -qs '^  e2e:' .github/workflows/ci.yml && ! grep -qs "event_name == 'schedule'" .github/workflows/ci.yml; then
+  step "ci.yml: give the e2e job \"if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\" and set the schedule to every 3 days ('41 3 */3 * *'): pre-push runs e2e now. Then remove e2e from the required checks."
+fi
+if [ "$FORGE" = github ] && [ -f scripts/security-gate.sh ]; then
+  step "Deploy: run 'sh scripts/security-gate.sh' as the first step of every deploy (job permissions 'actions: read', env GH_TOKEN). It blocks unless security.yml passed in the last 72 h. See docs/DEPLOY.md."
 fi
 step "Protect '$DEFAULT_BRANCH': require the CI checks, block force push."
 case "$FORGE" in

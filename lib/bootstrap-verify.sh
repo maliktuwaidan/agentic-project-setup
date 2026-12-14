@@ -82,6 +82,7 @@ verify() {
   chk "opengrep $OPENGREP_V"   tool_is opengrep "$OPENGREP_V" --version
   chk "lefthook $LEFTHOOK_V"   tool_is lefthook "$LEFTHOOK_V"
   chk "zizmor $ZIZMOR_PY"      tool_is zizmor "$ZIZMOR_PY" --version
+  if is_musl; then ok "Chromium: skipped on musl"; elif chromium_ok; then ok "Chromium for e2e"; else warn "Chromium for e2e missing or lacks libraries: install.sh --install-prereqs"; fi
   chk "agent-project-init"     test -x "$BIN_DIR/agent-project-init"
   chk "agent-lessons"          test -x "$BIN_DIR/agent-lessons"
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
