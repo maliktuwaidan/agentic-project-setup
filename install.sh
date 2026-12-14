@@ -177,7 +177,7 @@ report_save() { # report_save <step> <exit code> <message> <where> <kit dir>
   report_on || return 0
   mkdir -p "$REPORT_DIR" 2>/dev/null || return 0
   _r_os="$(os_info | tr -s ' ' | sed 's/ $//')" _r_kit=none _r_libc=glibc _r_ct=no _r_v=""
-  [ ! -d "$5/.git" ] || _r_kit="$(git -C "$5" rev-parse --short HEAD 2>/dev/null || echo none)"
+  [ ! -e "$5/.git" ] || _r_kit="$(git -C "$5" rev-parse --short HEAD 2>/dev/null || echo none)"
   _r_fp="$(printf '%s|%s|%s' "$1" "$_r_os" "$_r_kit" | cksum | cut -d' ' -f1)"
   _r_f="$REPORT_DIR/$_r_fp.report"
   _r_seen="$(sed -n 's/^seen=//p' "$_r_f" 2>/dev/null || true)"

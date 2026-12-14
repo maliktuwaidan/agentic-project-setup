@@ -92,6 +92,11 @@ out="$(agent-repo-access check --all 2>&1)"; rc=$?
 [ "$rc" = 3 ] && [ "$(grep -c '^WARN .*fetch' <<<"$out")" = 3 ] && ok "check --all: every repo, WARN without network" || no "check --all rc=$rc: $out"
 cd "$R2" && agent-repo-access remove >/dev/null 2>&1
 ! git config --local core.sshCommand >/dev/null && [ ! -f "$T/.config/agent-stack/repos/git.example.net__o__svc.json" ] && ok "remove" || no "remove"
+# a repo set up in a git worktree (.git is a file there) is not "gone"
+f="$(ls "$T/.config/agent-stack/repos/"*.json | head -1)"; d="$(jq -r .repo_dir "$f")"
+git -C "$d" worktree add -q "$T/wt" 2>/dev/null; jq --arg w "$T/wt" '.repo_dir = $w' "$f" > "${f%.json}-wt.json"
+out="$(agent-repo-access check --all 2>&1)"
+[ -f "$T/wt/.git" ] && ! grep -q "$T/wt: repo folder gone" <<<"$out" && ok "check --all: a worktree is not gone" || no "worktree: $out"
 
 pkill -f "ssh-agent -a $T" 2>/dev/null
 echo "fails=$fails"; rm -rf /tmp/repo-access-test; [ "$fails" = 0 ]
