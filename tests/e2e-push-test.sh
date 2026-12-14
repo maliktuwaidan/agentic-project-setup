@@ -14,6 +14,7 @@ ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 pw_init="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/project-init.sh")"
 pw_boot="$(sed -n 's/^PLAYWRIGHT_V="\([^"]*\)".*/\1/p' "$KIT/bootstrap.sh")"
 [ -n "$pw_boot" ] && [ "$pw_boot" = "$pw_init" ] && ok "PLAYWRIGHT_V same in bootstrap and project-init ($pw_boot)" || no "PLAYWRIGHT_V differs: $pw_boot vs $pw_init"
+have() { command -v "$1" >/dev/null 2>&1; }   # from bootstrap.sh
 # shellcheck source=../lib/bootstrap-browser.sh
 . "$KIT/lib/bootstrap-browser.sh"
 for t in apt dnf yum zypper pacman; do [ -n "$(chromium_pkgs "$t")" ] && ok "Chromium packages for $t" || no "no Chromium packages for $t"; done
