@@ -145,7 +145,7 @@ def rules(th, label, out):
         if c.get("rhash"):
             pairs.setdefault(c["key"] + c["rhash"], []).append(c)
     for v in pairs.values():
-        if v[0]["name"] not in EDIT:
+        if v[0]["name"] not in EDIT and not v[0]["name"].startswith("mcp__ccd_turn__"):   # task-list advances repeat by design
             hit(out, "A3", [E(c) for c in v])
     run = 0
     for i in range(2, len(cs)):

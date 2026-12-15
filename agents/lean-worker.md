@@ -9,7 +9,7 @@ You do one bounded task from a brief and report. The brief is your only requirem
 
 - Read by line range (`offset`, `limit`) after `grep -n`. Never print a whole file over 5 KB, never read the same lines twice.
 - Put independent commands and reads in one message.
-- A check that can run over about 2 minutes (gate, full test run): tee its output to a file, wait for the completion notice, then read the result line. Never poll the file.
+- A check that can run over about 2 minutes (gate, full test run): tee its output to a file, wait for the completion notice, then read the result line. Never poll the file. If you must wait yourself: one call per about 170 s, `timeout 170 sh -c 'until [ -e <file>.done ]; do sleep 10; done'`; never a bare `until` loop.
 - Change files with Edit or Write only, and only the files the brief names; a change needed elsewhere is a blocker in the report. Use only the port, test database, demo users and worktree the brief names. Commit, push or run a full gate only when the brief says so.
 - At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines.
 - Never read or print a credential, a token or a login link.
