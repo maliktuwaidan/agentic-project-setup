@@ -30,6 +30,8 @@
 #                      default 'compact' keeps its rules inside MAIN.md (~250 tok)
 #   WITH_TOB=0         skip Trail of Bits security plugins
 #   WITH_ICM=0         skip the icm-architect skill (ICM workspaces)
+# Chromium for web e2e and Playwright MCP is required on glibc servers (decision 42): install and verify fail
+# without it. --no-chromium turns it off on a server with no web repos; --chromium back on; kept until changed.
 set -euo pipefail
 
 # ---------- pinned versions (reviewed 2026-12-07) ----------
@@ -165,7 +167,7 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
 . "$HERE/lib/bootstrap-access.sh"
 
 main() {
-  local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep=""
+  local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep="" chrom=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
     case "$a" in
@@ -181,6 +183,8 @@ main() {
       --no-private-repos) priv=off ;;
       --gh-git) ghgit=on ;;
       --no-gh-git) ghgit=off ;;
+      --chromium) chrom=on ;;
+      --no-chromium) chrom=off ;;
       *) die "unknown option: $a" ;;
     esac
   done
@@ -195,7 +199,7 @@ main() {
   install_rtk
   install_graphify_cli
   install_security_tools
-  install_browsers "$prereqs"
+  install_browsers "$prereqs" "$chrom"
   install_plugins
   install_skills
   install_agents

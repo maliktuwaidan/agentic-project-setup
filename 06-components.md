@@ -19,7 +19,7 @@
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
 | Repo, always | lefthook.yml, ci.yml (size), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
-| Server, always | Chromium for Playwright e2e and Playwright MCP (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl) | install and update (decisions 40, 41) |
+| Server, always | Chromium for Playwright e2e and Playwright MCP (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl). Required: install and verify fail without it; `--no-chromium` (kept) on a server with no web repos | install and update (decisions 40 to 42) |
 | Repo, detected | `web`: Playwright + axe tests, `scripts/e2e-push.sh` pre-push (web files only), CI e2e every 3 days, Playwright MCP | web framework or `index.html` |
 | Repo, detected | `api`: Schemathesis job | `openapi*` / `swagger*` file |
 | Repo, detected | `mobile`: Maestro flow, iOS + Android tokens | `android/`, `ios/`, Flutter, React Native, Expo |

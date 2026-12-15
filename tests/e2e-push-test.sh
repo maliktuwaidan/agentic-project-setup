@@ -64,4 +64,29 @@ printf 'jobs:\n  e2e:\n    runs-on: x\n' > "$R/.github/workflows/ci.yml"
 (cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out2" 2>&1)
 grep -q 'run: sh scripts/e2e-push.sh' "$T/out2" && grep -q 'ci.yml: give the e2e job' "$T/out2" && ok "older web repo: owner steps" || no "older web repo steps"
 
+# decision 42: Chromium is required on glibc; --no-chromium is saved; a failed download or a browser that
+# does not start fails the install (stub npx; each case in a subshell because die exits)
+mkdir -p "$T/h42/bin"
+printf '#!/bin/sh\nexit "${NPX_RC:-0}"\n' > "$T/h42/bin/npx"; chmod +x "$T/h42/bin/npx"
+case42() { # case42 <name> <expected rc> <prereqs> <flag> [env...]: runs install_browsers with a fake browser folder
+  local name="$1" exp="$2" pre="$3" flag="$4"; shift 4
+  # shellcheck disable=SC2163  # "$@" holds NAME=value pairs
+  ( export HOME="$T/h42/home" XDG_CONFIG_HOME="$T/h42/home/.config" PATH="$T/h42/bin:$PATH" PLAYWRIGHT_BROWSERS_PATH="$T/h42/pw" "$@"
+    # shellcheck disable=SC1091
+    source "$KIT/bootstrap.sh" >/dev/null 2>&1; set +eE; trap - ERR EXIT
+    is_musl() { return 1; }
+    install_browsers "$pre" "$flag" >/dev/null 2>&1 ); local rc=$?
+  { [ "$exp" = 0 ] && [ "$rc" = 0 ]; } || { [ "$exp" = 1 ] && [ "$rc" != 0 ]; } && ok "chromium: $name" || no "chromium: $name (rc $rc)"
+}
+mkdir -p "$T/h42/pw/chromium_headless_shell-1/chrome-linux"; B="$T/h42/pw/chromium_headless_shell-1/chrome-linux/headless_shell"
+printf '#!/bin/sh\necho "<html><body><p>ok</p></body></html>"\n' > "$B"; chmod +x "$B"
+case42 "browser starts: pass" 0 0 ""
+case42 "download fails: install fails" 1 0 "" NPX_RC=1
+printf '#!/bin/sh\nexit 1\n' > "$B"
+case42 "browser does not start: install fails" 1 0 ""
+case42 "--no-chromium: skipped" 0 0 off
+[ "$(cat "$T/h42/home/.config/agent-stack/chromium")" = off ] && ok "chromium: --no-chromium saved" || no "chromium: choice not saved"
+case42 "saved off: still skipped" 0 0 ""
+case42 "--chromium: required again" 1 0 on
+
 exit "$fails"
