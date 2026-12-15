@@ -23,7 +23,7 @@ Accepted risk (decision 39): a secret or vulnerable change can merge, and deploy
 
 ## Accepted risks
 
-Every ignore needs a reason and an owner. osv-scanner ignores expire in 30 days or less.
+Every ignore needs a reason and an owner. osv-scanner ignores expire in 30 days or less. A `.semgrepignore` replaces opengrep's built-in ignores: start it with opengrep's default list (`.git/`, `node_modules/`, `build/`, `dist/`, `vendor/`, `test/`, `tests/`, `*.min.js` and the rest) plus `:include .gitignore`, then compare the "Ran N rules on M files" count before and after.
 
 | Tool | Finding | Reason | Approved by | Expires |
 |---|---|---|---|---|
