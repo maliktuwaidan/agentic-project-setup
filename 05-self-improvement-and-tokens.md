@@ -24,7 +24,7 @@ session gotcha / correction / small decision
 | 3 | Review | `superpowers:requesting-code-review` | end of each plan task | findings against plan and `CODING_STANDARDS.md` |
 | 4 | Triage + promote | `/retro`, reading the session log and both inboxes (ladder in `/lesson` skill part 4) | branch finish on gate-hit work, or inbox > 15 | ranked proposals, one rung each |
 | 5 | Apply + retire | the agent, after your approval | after retro | the check/ADR/rule, plus a `LOG.md` row |
-| 6 | Share stack lessons | `agent-lessons stack-sync`, then you push | weekly, or when the stack inbox has entries | `lessons/<host>-<date>` branch in the kit repo |
+| 6 | Share stack lessons | `agent-lessons stack-sync`, then you push | weekly, or when the stack inbox has entries | `lessons/<server>-<date>` branch in the kit repo; `<server>` = `AGENT_STACK_SERVER`, default `server-<hash>`, never the hostname (public repo) |
 
 **Capture triggers:** the same fix failed twice, you corrected the agent, a tool or hook surprised it, a decision too small for an ADR, an approved ignore, or a subagent returned `Lesson candidate:`.
 
@@ -35,7 +35,7 @@ agent-lessons push-key                # bootstrap runs it: deploy key (in the st
 agent-lessons check-push              # SSH auth + dry-run push to the kit repo
 agent-lessons status                  # counts in both inboxes
 agent-lessons stack-sync              # commit stack lessons to the kit repo on a new branch (no push)
-git -C <kit> push -u origin lessons/<host>-<date>   # origin = GitHub; then open the PR there
+git -C <kit> push -u origin lessons/<server>-<date>   # origin = GitHub; then open the PR there
 ```
 
 In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move the entry to `LESSONS-LOG.md`. The log already holds the 14 stack lessons from building this kit.

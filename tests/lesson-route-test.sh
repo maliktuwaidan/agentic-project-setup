@@ -40,7 +40,19 @@ git -C "$T/kit" switch -q main
 # 5 kit-only entry passes without force; the inbox is emptied by the sync
 entry "bootstrap.sh" "pins were not re-read" "re-run install"
 sync "$P"; [ $? = 0 ] && [ "$(branches)" = 2 ] && ! grep -q '^- 2026' "$INBOX" && ok "kit-only entry: synced, inbox emptied" || { cat "$T/out.log"; no "kit entry"; }
+# the entry regex must reach awk intact: a mangled one warns, matches every line, ships the header and wipes it here
+! grep -qi 'warning' "$T/out.log" && ok "sync prints no warnings" || { cat "$T/out.log"; no "sync warnings"; }
+grep -q '^<!-- entries below -->' "$INBOX" && ok "inbox header kept" || no "inbox header wiped: $(cat "$INBOX")"
+b="$(git -C "$T/kit" branch --list 'lessons/*' --sort=-committerdate --format='%(refname:short)' | head -1)"
+[ "$(git -C "$T/kit" show "$b:LESSONS-INBOX.md" | grep -c '^# Stack lessons inbox')" = 1 ] && ok "only entries reach the kit inbox" || no "header copied into the kit inbox"
+# a hostname can carry a project or customer name: the public branch, commit and comment use a neutral label
+h="$(uname -n)"; h="${h%%.*}"
+[[ $b =~ ^lessons/server-[0-9a-f]{6}- ]] && ! git -C "$T/kit" log -1 --format=%B "$b" | grep -qF "$h" \
+  && ! git -C "$T/kit" show "$b:LESSONS-INBOX.md" | grep -qF "$h" && ok "neutral server label ($b)" || no "hostname in branch, commit or file ($b)"
+git -C "$T/kit" switch -q main; entry "bootstrap.sh" "label check" "x"
+AGENT_STACK_SERVER=lab-1 sync "$P"; git -C "$T/kit" branch --list 'lessons/lab-1-*' | grep -q . && ok "AGENT_STACK_SERVER sets the label" || { cat "$T/out.log"; no "AGENT_STACK_SERVER label"; }
 git -C "$T/kit" switch -q main
+git -C "$T/kit" branch --list 'lessons/lab-1-*' --format='%(refname:short)' | xargs -r git -C "$T/kit" branch -q -D
 
 # 6 --force sends a blocked entry
 entry "bootstrap.sh" "payments-api is only a word here" "x"

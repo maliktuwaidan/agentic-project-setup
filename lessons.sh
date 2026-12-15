@@ -10,6 +10,8 @@
 #                                      it stops when an entry names the project you run it in
 #                                      (repo folder, path or origin slug). Move such an entry to that
 #                                      repo's docs/lessons/inbox.md (/retro), or send with --force.
+#                                      The branch names the server as AGENT_STACK_SERVER, default
+#                                      server-<short hash of the hostname>, never the hostname.
 #   agent-lessons push-key [--repo PATH]
 #                                      make this server's SSH deploy key for the kit repo (once, in the
 #                                      agent-secrets store: SSH_AGENT_STACK_KIT; an old ~/.ssh/agent-stack-kit
@@ -23,7 +25,8 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 STACK_INBOX="$CLAUDE_DIR/agent-stack/lessons-inbox.md"
 KIT_PATH_FILE="$CLAUDE_DIR/agent-stack/kit-path"
 LIMIT="${AGENT_LESSONS_LIMIT:-15}"
-ENTRY_RE='^- [0-9]{4}-[0-9]{2}-[0-9]{2} \|'
+# [|], not \|: awk -v turns \| into a bare |, which then matches every line
+ENTRY_RE='^- [0-9]{4}-[0-9]{2}-[0-9]{2} [|]'
 
 count() { if [ -f "$1" ]; then grep -cE "$ENTRY_RE" "$1" || true; else echo 0; fi; }
 
@@ -83,7 +86,8 @@ stack_sync() {
   [ "$force" = 1 ] || leak_check "$repo" || exit 1
   [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "kit repo has uncommitted changes: commit or stash first" >&2; exit 1; }
 
-  host="$(uname -n)"; host="${host%%.*}"; today="$(date +%F)"
+  # the branch and commit go to a public repo, and a hostname can carry a project or customer name
+  host="${AGENT_STACK_SERVER:-server-$(uname -n | cut -d. -f1 | sha256sum | cut -c1-6)}"; today="$(date +%F)"
   branch="lessons/$host-$today"
   git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" && branch="$branch-$(date +%H%M%S)"
   prev="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
