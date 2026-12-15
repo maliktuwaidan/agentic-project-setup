@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# bootstrap part: Chromium for Playwright e2e on every server (decision 40). The web pre-push hook
+# bootstrap part: Chromium for Playwright e2e on every server (decision 40), required on glibc (decision 42):
+# a failed download, missing libraries or a browser that does not start fail the install and verify.
+# --no-chromium (saved) turns it off on a server with no web repos. The web pre-push hook
 # (agent-project-init) runs e2e here, so CI does not reinstall a browser on every pull request.
 # Linux packages need root: only with --install-prereqs (update runs never use sudo). The browser
 # goes to ~/.cache/ms-playwright (user space), once per Playwright version; repos on another version
@@ -37,8 +39,25 @@ chromium_missing_libs() { # libraries the headless shell cannot find (empty: all
   { ldd "$b" 2>/dev/null || true; } | awk '/not found/ {print $1}' | sort -u | tr '\n' ' '
 }
 
-install_browsers() { # install_browsers <prereqs 0|1>
+chromium_on() { # chromium_on [on|off]: saves a flag, else the saved choice; default on (decision 42)
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/chromium"
+  if [ -n "${1:-}" ] && [ "$(cat "$f" 2>/dev/null || true)" != "$1" ]; then
+    mkdir -p "$(dirname "$f")"; echo "$1" > "$f"; log "chromium: $1 (kept until changed)"
+  fi
+  [ "$(cat "$f" 2>/dev/null || echo on)" != off ]
+}
+
+chromium_starts() { # the headless shell renders a page (catches missing libraries ldd cannot see)
+  local b; b="$(pw_shell_bin)"; [ -n "$b" ] || return 1
+  local t=""; have timeout && t="timeout 60"
+  # shellcheck disable=SC2086  # t is empty or one command with its argument
+  $t "$b" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom 'data:text/html,<p>ok</p>' 2>/dev/null \
+    | grep -q '<p>ok</p>'
+}
+
+install_browsers() { # install_browsers <prereqs 0|1> [on|off]
   if is_musl; then warn "Playwright Chromium does not run on musl (Alpine): web repos run e2e in CI only here"; return 0; fi
+  if ! chromium_on "${2:-}"; then warn "Chromium off (--no-chromium): web e2e before push and Playwright MCP do not work here"; return 0; fi
   local pkgs
   if [ "$1" = 1 ]; then
     [ "$(pkg_type)" != apt ] || as_root env DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null   # apt_t64 reads the lists
@@ -50,17 +69,22 @@ install_browsers() { # install_browsers <prereqs 0|1>
   local out; out="$(mktemp)"
   if ! npx -y "playwright@$PLAYWRIGHT_V" install chromium >"$out" 2>&1; then
     tail -n 5 "$out" >&2; rm -f "$out"
-    warn "Chromium download failed: web pre-push e2e downloads it on first use"; return 0
+    die "Chromium download failed (needs cdn.playwright.dev or playwright.download.prss.microsoft.com); rerun, or --no-chromium on a server with no web repos"
   fi
   # Playwright MCP (web repos run it with --browser chromium) bundles its own Playwright: install its revision too
   if ! npx -y -p "@playwright/mcp@$PW_MCP_V" playwright install chromium >"$out" 2>&1; then
-    tail -n 5 "$out" >&2; warn "Chromium for Playwright MCP $PW_MCP_V failed: run npx -y -p @playwright/mcp@$PW_MCP_V playwright install chromium"
+    tail -n 5 "$out" >&2; rm -f "$out"
+    die "Chromium for Playwright MCP $PW_MCP_V failed to download; rerun, or --no-chromium on a server with no web repos"
   fi
   rm -f "$out"
   local miss; miss="$(chromium_missing_libs)"
-  [ -z "$miss" ] || warn "Chromium misses Linux libraries ($miss): rerun install.sh --install-prereqs"
+  if [ -n "$miss" ] || ! chromium_starts; then
+    if [ "$1" = 1 ]; then die "Chromium does not start after its packages were installed (missing: ${miss:-unknown}): install them by hand"; fi
+    die "Chromium misses Linux libraries (${miss:-it does not start}): run ~/agent-stack/install.sh --install-prereqs in your own terminal (needs root)"
+  fi
+  log "Chromium starts"
 }
 
-chromium_ok() { # verify: the headless shell exists and finds all its libraries
-  [ -n "$(pw_shell_bin)" ] && [ -z "$(chromium_missing_libs)" ]
+chromium_ok() { # verify: the headless shell exists, finds all its libraries and renders a page
+  [ -n "$(pw_shell_bin)" ] && [ -z "$(chromium_missing_libs)" ] && chromium_starts
 }

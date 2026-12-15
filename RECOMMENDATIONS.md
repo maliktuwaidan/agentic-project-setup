@@ -16,6 +16,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | Stack lessons | Keep the kit deploy key (default) | lets the server send lessons back to the kit by PR | `--no-push-key` on client servers that must not push anywhere |
 | Permission mode | `auto` (kit default when unset) | no prompts for routine work; Read and Edit deny rules still apply | leave `permissions.defaultMode` unset, or set `auto` |
 | Secrets store | Default (fnox, age, always unlocked) | unattended runs keep working | back up `~/.config/fnox/agent-stack-ed25519` offline, once |
+| Chromium for web e2e and Playwright MCP | On (default, required since decision 42) | the web pre-push and Playwright MCP need it; install and verify fail without it | first install with `--install-prereqs` (needs root for its libraries); `--no-chromium` only on a server with no web repos (`--chromium` back on, kept) |
 | Claude Code | 2.1.285 or newer | tested minimum | `claude update` |
 
 ## 2. Owner tasks after upgrading to decision 31 to 33
