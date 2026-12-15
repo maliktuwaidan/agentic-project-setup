@@ -6,11 +6,6 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 <!-- entries below -->
 
 <!-- from server-b9f5f3, synced 2026-12-15 -->
-# Stack lessons inbox
-
-Stack lessons from this server. Format: /lesson skill. Send with: agent-lessons stack-sync
-
-<!-- entries below -->
 - 2026-12-13 | gotcha | read-only prod shell wrapper
   What: the wrapper refused a whole batched read because one `rpm -q` package list named the sudo package, and the refusal hid every other line of output.
   Rule: keep the bare word "sudo" out of commands sent through the read-only prod wrapper, even as a package or grep term; query that package in a separate call or by pattern.
