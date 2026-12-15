@@ -56,7 +56,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 ## 7. Tokens
 
 - Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on subagent use.
-- Independent steps: always parallel subagents, each writer in its own worktree. CPU over 50%: a hook refuses new ones.
+- Independent steps: always parallel subagents, one worktree per writer. CPU over 50%: a hook refuses new ones.
 - Request wrapped up, context over 150k: first offer a fresh session (`/clear` or new) for the next one, reading only the state or plan file.
 - Subagent prompts: task, files with line ranges, acceptance check; the plan path, not the plan.
 - `graphify update .` after each finished plan task only.
