@@ -72,6 +72,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Errors-only console, no generated code, no page tools. | `.claude/rules/browser.md` (web repos, ~190 tok), `--image-responses allow --console-level error --codegen none --no-webmcp` |
 | Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
+| Parallel subagents | Independent steps go out in one message, one worktree per writer. A hook refuses new agents while total CPU use is over 50% (2 s per start, no model tokens unless it refuses). | `agent-cpu-gate`, `AGENT_CPU_MAX`, `token-cost` section 2 |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
 | Heavy scans | CI only (every 3 days), never in the agent's context. | `security.yml` |
 | Skills | 7 copied skills + 3 ToB plugins, not 328 + 38 + 47. | bootstrap |

@@ -30,6 +30,7 @@ chk "kit asks gone"           '(.permissions.ask | index(["Bash(gh release *)"])
 chk "user ask kept"           '.permissions.ask | index(["Bash(docker *)"]) != null'
 chk "agent-guard hook gone"   '[.hooks.PreToolUse[].hooks[].command | select(contains("agent-guard"))] | length == 0'
 chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rtk hook claude") != null'
+chk "CPU gate hook once, Agent only" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].matcher == "Agent" and .[0].hooks[0].timeout == 60'
 chk "MAIN hook once"          '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
 chk "hiccup wait matcher"     '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
@@ -57,7 +58,9 @@ merge_settings "$s2" >/dev/null
 chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
-chk "fresh: no sandbox, Bash allowed, no PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and (.hooks | has("PreToolUse") | not)'
+chk "fresh: no sandbox, Bash allowed, only the CPU gate in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent"])'
+jq '.env.AGENT_CPU_MAX = "80"' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
+chk "own AGENT_CPU_MAX kept" '.env.AGENT_CPU_MAX == "80"'
 # opt out: WITH_HICCUP_HOOKS=0 removes the kit hiccup hooks and keeps a user Notification hook
 echo '{"hooks":{"Notification":[{"matcher":"","hooks":[{"type":"command","command":"notify-send x"}]}]}}' > "$s2"
 merge_settings "$s2" >/dev/null

@@ -6,7 +6,7 @@ description: "Token cost and agent-work rules. Load before planning a multi-step
 # Token cost
 
 Every model call reads the whole context again. Cost = calls x context per call. Cut the calls, keep each context small.
-These rules beat a plugin skill's advice on agent size, briefs and resume. Each `Why` is a measurement from a real server (2026-11 and 2026-12).
+These rules beat a plugin skill's advice on agent size, briefs, resume and parallel runs. Each `Why` is a measurement from a real server (2026-11 and 2026-12).
 
 ## 1. Plan for cost before acting
 
@@ -18,8 +18,12 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
 - Request wrapped up with context over 150k: offer a fresh session for the next request first (`MAIN.md` section 7). Why: one session carried 14 requests and 5 compactions with no fresh start: 749 calls at a 253k median context, 187M tokens.
 - Tool schemas: load only what the next step needs, in one `ToolSearch` with exact names. A browser look goes to a subagent. Why: 30 schema loads were re-read for 9.7M tokens before a compaction dropped them.
 
-## 2. Subagents: size, brief, resume
+## 2. Subagents: parallel, size, brief, resume
 
+- Parallel by default (owner rule, decision 44): steps that share no file and need no result from each other go out as subagents in one message: search, research, review, tests and code edits. This beats superpowers' "never dispatch multiple implementation subagents in parallel"; its per-task review stays. In the plan, mark each task with the tasks it waits for.
+- In order, never parallel: steps that edit the same file, schema, migration or lockfile; a step that needs another's result; integration (one branch at a time); ships. A single read or command is a batched call, not an agent.
+- Parallel writers: one worktree per agent from the plan branch, plus the isolation rules below. No worktree possible: in order.
+- CPU gate: a hook measures total CPU before each new agent, waits up to 20 s, and refuses it over 50%. Running agents go on. Refused: dispatch again after the next agent reports; no agent running: do the step in this session. Never retry in a loop, never stop a running agent for CPU. The gate sees the CPU at the start only: agents sent together can pass it and get heavy later (heavy runs: section 3).
 - One agent, one deliverable, about 40 tool calls or 150k context at most. Larger: split it in the plan. An agent at the cap reports done and left; a fresh agent continues from that report. Why: agents with 80+ calls took 69% of agent tokens; calls after an agent's 40th read 239k each against 131k before.
 - Size by files, not by page or phase: split a task that touches more than about 4 files (or more than one page or component) before dispatch, and every brief says "stop at 40 tool calls, even mid-task, and report done and left". The brief line is the cap: a `maxTurns: 3` frontmatter cap stopped a test agent after 3 calls, but the parent got only a turn-limit notice with no done/left report, so a frontmatter cap is at most a backstop well above 40 (untested: whether a resume gets a fresh budget, and whether parallel calls in one message count as one turn). Why: tasks sized per page or phase still ran over: 37 of 94 agents passed 40 calls and read 159M of 258M agent tokens; the largest ran 82 calls.
 - Parallel agents: the brief names each agent's own dev server port, test database (name or partition), demo users and worktree, and the only files it may edit. A shared fixture or shared text change is done once, before the parallel phase. Why: agents sharing one port, one test database and the same demo logins broke each other's checks and looks; one overwrote a test another had committed.
@@ -40,7 +44,7 @@ These rules beat a plugin skill's advice on agent size, briefs and resume. Each 
 - Before a full gate: the touched toolchain's fast checks (lint, the touched app's tests) and ask "what re-breaks this". Then one gate run, read by its FAIL/WARN lines and summary. Why: 4 gate runs and 2 revalidate passes for one feature.
 - Ship tail (after push, PR and review PASS): `agent-forge pr land N`: one call that waits for checks and merges, first failure stops it. Never checks, waits and merge as separate calls. Why: 10 and 12 calls on those steps in two sessions; one chained call took 2.
 - Several sessions on one repo: one ships at a time; say which session holds the merge before `pr land`. Why: a land waited 23 to 28 min and was refused 3 times because another session merged meanwhile.
-- Heavy runs (full suite, gate): measure load in the foreground right before each one (10 s window in the same command), then dispatch; integrate one branch at a time; start no agent's gate while an integration runs. Announce a ship only after the main checkout's own gate: a worktree's green gate used its own database. Why: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs.
+- Heavy runs (full suite, gate): measure load in the foreground right before each one (`agent-cpu-gate status`: one line, exit 1 over 50%), then dispatch; integrate one branch at a time; start no agent's gate while an integration runs. Announce a ship only after the main checkout's own gate: a worktree's green gate used its own database. Why: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs.
 - The same check run by hand a third time (CI state, a live page, a dashboard query): write one script for it (repo `scripts/`, or `~/.local/bin` for server checks) and capture a `cost` lesson. Why: 228 and 127 hand runs in 30 sessions.
 
 ## 4. Not a cost
