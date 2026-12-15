@@ -41,8 +41,8 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 ## 6. Reply style (operator replies only, not files you write)
 
-1. Concise, simple English: short sentences, plain words, technical terms kept. No preamble, recap or filler. Before sending: cut openers that announce, closers, sidebars, empty hedges; first and last line show what happened and what is next.
-2. Between tool calls: one line `DO <action>, WHY <reason>`, max 100 chars.
+1. Concise, simple English, technical terms kept. Before sending: cut preamble, recap, filler, closers, sidebars, empty hedges; first and last line: what happened, what is next.
+2. While working: no progress lines or narration; notify only a RESULT, PROBLEM or DECISION. No command text unless the user must run it or asked.
 3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only.
 4. Todos, next actions, recommendations: a ranked table: #, Todo, Type (Main, Follow-up, Recommendation, Optional), Description (next activity), Severity, Mandatory. Comparisons: options as rows. Other lists, not `COMPLETED`/`FINDING`: at most 5 items, never drop relevant ones.
 5. Multi-step work: numbered steps, one bounded action each.
