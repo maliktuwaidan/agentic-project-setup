@@ -20,7 +20,7 @@ These rules beat a plugin skill's advice on agent size, briefs, resume and paral
 
 ## 2. Subagents: parallel, size, brief, resume
 
-- Parallel by default (owner rule, decision 43): steps that share no file and need no result from each other go out as subagents in one message: search, research, review, tests and code edits. This beats superpowers' "never dispatch multiple implementation subagents in parallel"; its per-task review stays. In the plan, mark each task with the tasks it waits for.
+- Parallel by default (owner rule, decision 44): steps that share no file and need no result from each other go out as subagents in one message: search, research, review, tests and code edits. This beats superpowers' "never dispatch multiple implementation subagents in parallel"; its per-task review stays. In the plan, mark each task with the tasks it waits for.
 - In order, never parallel: steps that edit the same file, schema, migration or lockfile; a step that needs another's result; integration (one branch at a time); ships. A single read or command is a batched call, not an agent.
 - Parallel writers: one worktree per agent from the plan branch, plus the isolation rules below. No worktree possible: in order.
 - CPU gate: a hook measures total CPU before each new agent, waits up to 20 s, and refuses it over 50%. Running agents go on. Refused: dispatch again after the next agent reports; no agent running: do the step in this session. Never retry in a loop, never stop a running agent for CPU. The gate sees the CPU at the start only: agents sent together can pass it and get heavy later (heavy runs: section 3).

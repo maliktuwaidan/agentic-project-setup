@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cpu-gate: no new subagent while the server uses more than half of its total CPU (decision 43).
+# agent-cpu-gate: no new subagent while the server uses more than half of its total CPU (decision 44).
 #   agent-cpu-gate hook      PreToolUse hook for the Agent tool: waits for a free CPU, then allows (no output)
 #                            or denies with a reason. Agents that already run are never touched.
 #   agent-cpu-gate status    one line; exit 0 at or under the limit, 1 over it (use it before a heavy run)

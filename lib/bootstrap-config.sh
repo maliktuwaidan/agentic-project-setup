@@ -93,7 +93,7 @@ ENV_ADD='{
 MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # agent-hiccups: only signals the transcript lacks (owner waits, API error type, denial reason). async: no model tokens, no wait.
 HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
-# agent-cpu-gate: refuses a new subagent while total CPU use is over 50% (decision 43; AGENT_CPU_MAX in env).
+# agent-cpu-gate: refuses a new subagent while total CPU use is over 50% (decision 44; AGENT_CPU_MAX in env).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 
 # ---------- settings merge (keeps the user's own entries) ----------

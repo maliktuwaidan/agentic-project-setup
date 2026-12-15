@@ -17,7 +17,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | Permission mode | `auto` (kit default when unset) | no prompts for routine work; Read and Edit deny rules still apply | leave `permissions.defaultMode` unset, or set `auto` |
 | Secrets store | Default (fnox, age, always unlocked) | unattended runs keep working | back up `~/.config/fnox/agent-stack-ed25519` offline, once |
 | Chromium for web e2e and Playwright MCP | On (default, required since decision 42) | the web pre-push and Playwright MCP need it; install and verify fail without it | first install with `--install-prereqs` (needs root for its libraries); `--no-chromium` only on a server with no web repos (`--chromium` back on, kept) |
-| Parallel subagents and the CPU gate | On (default, 50% of total CPU, decision 43) | independent steps finish sooner, and a busy server gets no new agents | leave `AGENT_CPU_MAX` unset; on a server where other services always use much CPU, raise it in `~/.claude/settings.json` `env` |
+| Parallel subagents and the CPU gate | On (default, 50% of total CPU, decision 44) | independent steps finish sooner, and a busy server gets no new agents | leave `AGENT_CPU_MAX` unset; on a server where other services always use much CPU, raise it in `~/.claude/settings.json` `env` |
 | Claude Code | 2.1.285 or newer | tested minimum | `claude update` |
 
 ## 2. Owner tasks after upgrading to decision 31 to 33

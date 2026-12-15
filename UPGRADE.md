@@ -36,7 +36,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
 | Weekly token report on or off | Kept. Changes only with `--token-report` or `--no-token-report` (or `agent-token-usage --enable` / `--disable`). |
 | Hiccup audit state (`~/.local/state/agent-stack/hiccups/`) | Kept: audited marks, false alarms and details survive updates. The 3 hiccup hooks are added on update; `WITH_HICCUP_HOOKS=0 ~/agent-stack/install.sh` removes them (your own hooks stay). |
-| CPU gate for new subagents (decision 43) | Added on update, limit 50% of total CPU. Change it in `~/.claude/settings.json` `env`: `"AGENT_CPU_MAX": "70"`, or `"100"` to turn it off; your value is kept. New sessions only. |
+| CPU gate for new subagents (decision 44) | Added on update, limit 50% of total CPU. Change it in `~/.claude/settings.json` `env`: `"AGENT_CPU_MAX": "70"`, or `"100"` to turn it off; your value is kept. New sessions only. |
 | Agent `lean-worker`, skill `token-cost` | Kit files, replaced on each update. Your own agent named `lean-worker.md` is moved to the backup folder once. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
 | Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
