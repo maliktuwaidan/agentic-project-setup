@@ -96,6 +96,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `token_audit_find.py` | Installed beside `agent-token-audit`, which imports it: file readers and each enabled plugin's folder, hooks and descriptions |
 | `token-usage.py` | Installed as `agent-token-usage`: reads local session transcripts and shows token hot spots (agents over 40 calls, long contexts, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs); opt-in weekly report (`--token-report`) |
 | `hiccups.py` + `hiccup_rules.py` | Installed as `agent-hiccups`: finds hiccups in session transcripts (errors, loops, waits, owner corrections), time lost and tokens per hiccup; `record` is the async hook; procedure in `skills/lesson/hiccups.md` |
+| `cpu-gate.sh` | Installed as `agent-cpu-gate`: `PreToolUse` hook on the `Agent` tool, refuses a new subagent while total CPU use is over 50% (`AGENT_CPU_MAX`); `status` before a heavy run |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
@@ -105,7 +106,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `repo-access.sh` + `lib/access-*.sh` | Installed as `agent-repo-access` (owner): private repo push auth, PR token, merge policy, private dependencies, on any forge |
 | `forge.sh` | Installed as `agent-forge` (agent): PR create, checks, merge on github.com (`gh`) and GitLab, Forgejo, Gitea, Bitbucket (`forge`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha, decision or `cost` lesson by hand |
-| `skills/token-cost/` | Token cost rules (plan, agent size, briefs, resume, ships, checks), each with its measured `Why`; loaded on demand |
+| `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), each with its measured `Why`; loaded on demand |
 | `agents/lean-worker.md` | Subagent for one bounded edit task: short tool list, brief rules built in |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |

@@ -86,6 +86,8 @@ c = S("s2", A, B0 + 3000)
 c.prompt("add a note"); c.call("Read", {"file_path": f"{A}/app.py", "offset": 1, "limit": 20})
 c.call("Read", {"file_path": f"{A}/b.py"}); c.call("Read", {"file_path": f"{A}/c.py"})
 c.call("Edit", {"file_path": f"{A}/app.py", "old_string": "d", "new_string": "e"}); c.call("Bash", {"command": "pytest -q"}, "3 passed")
+for i in range(3):   # agent-cpu-gate refusals are intended: s2 stays clean
+    c.call("Agent", {"prompt": f"p{i}"}, "CPU gate: 90% of total CPU in use after 20 s (limit 50%). No new agent now.", True)
 c.save(f"{P}/-a/s2.jsonl")
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
