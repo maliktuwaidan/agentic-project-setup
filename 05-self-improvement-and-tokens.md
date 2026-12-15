@@ -205,4 +205,5 @@ The 14 cases and rubric of the i-have-adhd repo (`evals/`, v0.4.1), 1 trial, Cla
 
 - Section 6 is not worse than the full skill at about a fifth of its tokens. Keep compact mode.
 - Gains: `real-ambiguity` 4.0 to 5.0 (one short question), `multi-step-progress` 4.35 to 4.7, `partial-success` 5.0 (no regression: the cause is marked unproven).
+- Decision 43 (2026-12-15) changed 6.1 and 6.2 after this eval; not rerun.
 - Limits: the baseline is near the ceiling, 1 trial, the judge is the same model family: deltas under 0.5 per case are noise. Rerun with the repo harness (`scripts/run_evals.py`, `--condition-skill` = section 6) on a signed-in `claude` for a stronger result.
