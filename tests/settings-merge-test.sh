@@ -33,6 +33,7 @@ chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rt
 chk "CPU gate hook once, Agent only" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].matcher == "Agent" and .[0].hooks[0].timeout == 60'
 chk "MAIN hook once"          '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
+chk "context nudge hook once, not async" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].hooks[0].timeout == 5 and (.[0].hooks[0] | has("async") | not)'
 chk "hiccup wait matcher"     '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
 chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
 chk "kit excluded gone, own kept" '.sandbox.excludedCommands == ["docker *"]'
