@@ -73,6 +73,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
 | Parallel subagents | Independent steps go out in one message, one worktree per writer. A hook refuses new agents while total CPU use is over 50% (2 s per start, no model tokens unless it refuses). | `agent-cpu-gate`, `AGENT_CPU_MAX`, `token-cost` section 2 |
+| Long context | A UserPromptSubmit hook adds one line when the session context is over 150k tokens: offer a fresh session first (reads the last 256 KB of the transcript, no model tokens when under). | `agent-context-nudge`, `AGENT_CONTEXT_NUDGE` (0 = off), `token-cost` section 1 |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
 | Heavy scans | CI only (every 3 days), never in the agent's context. | `security.yml` |
 | Skills | 7 copied skills + 3 ToB plugins, not 328 + 38 + 47. | bootstrap |
