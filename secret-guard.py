@@ -6,6 +6,7 @@ touch and the ssh tools (which use a key without printing it) stay allowed. A sp
 Bash command is allowed (decision 31), so a variable, a script file or an odd glob still reaches the file.
 AGENT_SECRET_GUARD=0 turns it off. Fails open: on any error the command runs (a guard bug must never stop all Bash)."""
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -17,7 +18,7 @@ WRAP = {"sudo", "env", "command", "rtk", "nice", "time", "nohup", "exec", "xargs
 ALWAYS_REC = {"rg", "ag", "ack", "tar", "zip", "rsync"}
 FLAG_REC = {"grep", "egrep", "fgrep", "cp", "scp"}  # recursive only with -r, -R, -a or --recursive
 SEARCH = {"rg", "ag", "ack", "grep", "egrep", "fgrep"}  # with only a pattern, they search the working folder
-FILTER = {"jq", "yq"}  # first argument is a filter (`.env.X`, `.key`), not a path
+EXEC = {"-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batch"}  # find and fd run a command
 GLOB = re.compile(r"[*?\[]")
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,]+")
@@ -56,9 +57,13 @@ def rules():
                     continue  # shortcut: user-settings "/path" (relative to the settings file) is not read
                 pat = root + p
             else:  # "**/name" and other relative forms: the name in any folder
-                rest = p[3:] if p.startswith("**/") else p.lstrip("./")
+                rest = p[3:] if p.startswith("**/") else (p[2:] if p.startswith("./") else p)
+                if rest.strip("*/") == "":
+                    continue  # `Read(**)`: every file; judging Bash by it would stop all work
                 out.append(("/" not in rest, rest if "/" not in rest else "*/" + rest, rule, neg, False))
                 continue
+            if base(False, pat) in ("/", HOME):
+                continue  # `Read(//**)`, `Read(~/**)`: same
             out.append((False, pat, rule, neg, not p.startswith("/") or p.startswith("//")))
     return out
 
@@ -76,6 +81,13 @@ def matches(name, pat, path):
         b = os.path.basename(path)
         return fnmatch.fnmatchcase(b, pat) and not (pat.startswith("*") and b.startswith("."))
     return fnmatch.fnmatchcase(path, pat) or (pat.endswith("/**") and path == base(name, pat))
+
+
+def found(path):
+    """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret)."""
+    if GLOB.search(path):
+        return glob.glob(path)[:200]
+    return [path] if os.path.lexists(path) else []
 
 
 def protected(path, rs):
@@ -113,6 +125,7 @@ def segments(cmd):
     try:
         lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
         lx.whitespace_split = True
+        lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
         return [seg.split() for seg in SEGMENT.split(cmd)]
@@ -136,31 +149,36 @@ def verb(words):
 
 
 def check(cmd, cwd, rs):
+    lister = []  # roots of a `find`/`fd` whose names may be piped into `xargs`
     for words in segments(cmd):
         v, args = verb(words)
         if not v:
             continue
         plain = [a for a in args if not a.startswith("-")]
-        if v in FILTER and plain:
-            words = [w for w in words if w is not plain[0]]
         # every piece of every word: in `python3 -c "open('<path>')"` the path sits inside one word
         paths = [expand(p, cwd) for w in words for p in WORD.split(w) if p and not p.startswith("-")]
         if v not in META:
             for p in paths:
-                rule = protected(p, rs)
-                if rule:
-                    return f"{p} is protected by {rule}"
+                for f in found(p):
+                    rule = protected(f, rs)
+                    if rule:
+                        return f"{f} is protected by {rule}"
         if v == "cd":  # later segments run in the new folder (`cd repo && grep -r x .`)
             cwd = expand(plain[0], cwd) if plain and plain[0] != "-" else HOME
-        rec = (v in ALWAYS_REC or (v in FLAG_REC and any(re.fullmatch(r"-\w*[rRa]\w*|--recursive", a) for a in args))
-               or (v == "find" and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args)))
+        # whole arguments only: a piece of a pattern (`'a\|claude -p "/'`) is not a folder
+        roots = [expand(a, cwd) for a in plain]
+        flat = " ".join(args)
+        rec = (v in ALWAYS_REC or (v in FLAG_REC and (any(re.fullmatch(r"-\w*[rRa]\w*|--recursive", a) for a in args)
+                                                      or "-d recurse" in flat or "--directories=recurse" in flat))
+               or (v in ("find", "fd") and any(a in EXEC for a in args))
+               or (words[0] == "xargs" and lister))
         if rec:
-            # whole arguments only: a piece of a pattern (`'a\|claude -p "/'`) is not a folder
-            roots = [expand(a, cwd) for a in plain] + ([cwd] if v in SEARCH and len(plain) < 2 else [])
+            roots += ([cwd] if v in SEARCH and len(plain) < 2 else []) + (lister if words[0] == "xargs" else [])
             for r in roots:
                 rule = above(r, rs)
                 if rule:
                     return f"`{v}` over {r} reaches a path protected by {rule}"
+        lister = roots if v in ("find", "fd") else []
     return None
 
 
