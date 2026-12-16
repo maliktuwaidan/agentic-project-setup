@@ -186,6 +186,11 @@ pa2="$("${H[@]}" pending --project "$T/repo-a")"; hasnt "$pa2" "s1" "done remove
 tr="$("${H[@]}" triggers)"
 grep -qE '^A9 +3 +G +1 +1 ' <<<"$tr" && ok "triggers: A9 hit 1, false alarm 1" || no "triggers A9: $(grep '^A9' <<<"$tr")"
 "${H[@]}" "done" nope >/dev/null; [ $? = 1 ] && ok "unknown session: rc 1" || no "unknown session rc"
+# a session from a removed worktree is indexed under two slugs: done marks both
+d="$XDG_STATE_HOME/agent-stack/hiccups/wt-gone-000000"; mkdir -p "$d"
+printf '{"s2": {"mtime": 0, "end": 0, "ids": ["A1"], "audited": false, "fp": [], "repo": "%s"}}' "$T/repo-a" > "$d/index.json"
+"${H[@]}" "done" s2 >/dev/null
+hasnt "$("${H[@]}" pending)" "s2" "done marks a session indexed under two slugs"
 
 echo "thresholds by env and rescan"
 touch "$T/home/.claude/projects/-a/s1.jsonl"
