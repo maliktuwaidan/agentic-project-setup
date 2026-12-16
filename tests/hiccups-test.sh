@@ -191,6 +191,14 @@ d="$XDG_STATE_HOME/agent-stack/hiccups/wt-gone-000000"; mkdir -p "$d"
 printf '{"s2": {"mtime": 0, "end": 0, "ids": ["A1"], "audited": false, "fp": [], "repo": "%s"}}' "$T/repo-a" > "$d/index.json"
 "${H[@]}" "done" s2 >/dev/null
 hasnt "$("${H[@]}" pending)" "s2" "done marks a session indexed under two slugs"
+python3 - "$XDG_STATE_HOME/agent-stack/hiccups" <<'EOF'
+import glob, json, sys
+S = sys.argv[1]
+row = next(i["s1"] for p in glob.glob(S + "/repo-a-*/index.json") for i in [json.load(open(p))] if "s1" in i)
+p = S + "/wt-gone-000000/index.json"; d = json.load(open(p)); d["s1"] = row; json.dump(d, open(p, "w"))
+EOF
+tr2="$("${H[@]}" triggers)"
+grep -qE '^A9 +3 +G +1 +1 ' <<<"$tr2" && ok "triggers: a session under two slugs counts once" || no "triggers twice: $(grep '^A9' <<<"$tr2")"
 
 echo "thresholds by env and rescan"
 touch "$T/home/.claude/projects/-a/s1.jsonl"
