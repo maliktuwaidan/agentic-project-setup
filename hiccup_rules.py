@@ -4,6 +4,7 @@ Imported by agent-hiccups. Catalogue and review-only types: ~/.claude/skills/les
 A trigger fires when its count reaches its threshold; override with AGENT_HICCUP_<ID>=<n> (0 turns it off).
 """
 import datetime, glob, hashlib, json, os, re
+import hiccup_more as hm
 
 # id: (default threshold, home G=General P=Specific GP=either, short name)
 TRIGGERS = {
@@ -17,6 +18,7 @@ TRIGGERS = {
     "C7": (3, "G", "monologue (text turns, no tool)"), "C8": (1, "G", "agent over 40 calls"),
     "D1": (1, "GP", "owner interrupt"), "D2": (1, "GP", "owner correction (confirm in review)"),
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
+    **hm.TRIGGERS,
 }
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -26,7 +28,6 @@ TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal")   # A8: the time is the owner's, not a slow command
 NOMATCH = re.compile(r"(^|[|;&(]\s*)(rtk\s+)?(e|f|z|ug)?grep\b|(^|[|;&]\s*)rg\b")
 NOMATCH_RES = re.compile(r"\s*Exit code 1\s*((\S+:)?0\s*)*")   # grep found nothing: exit 1, no output or counts of 0
-SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
 R = {k: re.compile(v, re.I) for k, v in {
     "A5": r"command not found|No such file or directory|exit code 127|not recognized as",
     "A6": r"\b(401|403)\b|Permission denied|unauthori[sz]ed|authentication failed|access denied",
@@ -34,7 +35,8 @@ R = {k: re.compile(v, re.I) for k, v in {
     "A11": r"hook (error|failed|blocked)|blocked by hook|PreToolUse:.*(denied|blocked)",
     "A12": r"SyntaxError|syntax error|ParseError|parse error|unexpected token|unterminated|IndentationError",
     "D2": r"^\s*(no\b|nope|wrong|not that|stop\b|wait\b|undo|revert|again\b|still\b)|\b(i said|i told you|you didn'?t|you did not|"
-          r"does ?n[o']t work|not working|still broken|that'?s not|why did you|i asked)\b",
+          r"does ?n[o']t work|not working|still broken|that'?s not|why did you|i asked|make it (shorter|concise|simpler)|"
+          r"too (long|slow|verbose)|tak(es|ing) (so|too) long)\b",
     "D3": r"\bgit (revert|reset --hard|checkout -- |restore )"}.items()}
 SECRET = re.compile(r"(gh[pousr]_|github_pat_|glpat-|xox.-|sk-ant-|AKIA)\S+|\b(\w*(TOKEN|PASSWORD|SECRET|KEY))=\S+", re.I)
 
@@ -64,21 +66,6 @@ def text(c):
     return ""
 
 
-def uuids(path):
-    """Record uuids of a transcript (the parent of a fork); empty when it is gone."""
-    out = set()
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                try:
-                    out.add(json.loads(line).get("uuid"))
-                except ValueError:
-                    pass
-    except OSError:
-        pass
-    return out - {None}
-
-
 def read(path):
     """One transcript -> dict with calls, prompts, msgs (ts, ctx, text-only, end of turn), system events, cwd, session."""
     calls, by_id, prompts, msgs, sysev, seen, skip = [], {}, [], [], [], set(), set()
@@ -97,7 +84,7 @@ def read(path):
             if d.get("type") == "derived-from":   # a fork repeats its parent's records: count them once, in the parent
                 for s in d.get("sessions") or []:
                     if s.get("via") == "fork" and s.get("id"):
-                        skip |= uuids(os.path.join(os.path.dirname(path), s["id"] + ".jsonl"))
+                        skip |= hm.uuids(os.path.join(os.path.dirname(path), s["id"] + ".jsonl"))
                 continue
             if d.get("uuid") in skip:
                 continue
@@ -114,6 +101,9 @@ def read(path):
                     msgs.append({"ts": t, "ctx": ctx, "tool": bool(tools), "line": n})
                 elif tools:
                     msgs[-1]["tool"] = True
+                tx = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"]) if isinstance(content, list) else ""
+                if tx:
+                    msgs[-1]["text"] = (msgs[-1].get("text", "") + " " + tx)[:500]
                 if d.get("isApiErrorMessage"):
                     sysev.append({"kind": "api_error", "ts": t, "line": n, "text": clean(text(content))})
                 for b in tools:
@@ -242,7 +232,7 @@ def analyse(main, live=()):
     P = lambda p: (p["ts"], p["line"], "main", p["text"])
     hit(out, "D1", [P(p) for p in m["prompts"] if "[Request interrupted by user" in p["text"]])
     hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(p["text"]) and "[Request interrupted" not in p["text"]
-                    and not SYSMSG.search(p["text"])])
+                    and not hm.SYSMSG.search(p["text"])])
     hit(out, "D3", [(c["ts"], c["line"], "main", c["cmd"]) for c in m["calls"] if R["D3"].search(c["cmd"])])
     owners, span = {}, {}
     for th in threads[1:]:
@@ -253,6 +243,7 @@ def analyse(main, live=()):
                 owners.setdefault(c["file"], set()).add(a)
     both = lambda v: any(span[x][0] <= span[y][1] and span[y][0] <= span[x][1] for x in v for y in v if x < y)   # ran at once
     hit(out, "E1", [(None, 0, ",".join(sorted(v)), f) for f, v in owners.items() if both(v)])
+    hm.rules(threads, hit, out)
     waits = []
     stamps = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])
     for e in live:

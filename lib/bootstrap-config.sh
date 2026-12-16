@@ -218,7 +218,7 @@ install_config() {
   chmod 755 "$BIN_DIR/agent-token-usage"
   sed "1s|.*|#!$py|" "$HERE/hiccups.py" > "$BIN_DIR/agent-hiccups"
   chmod 755 "$BIN_DIR/agent-hiccups"
-  install -m 644 "$HERE/hiccup_rules.py" "$BIN_DIR/hiccup_rules.py"   # imported by agent-hiccups
+  install -m 644 "$HERE/hiccup_rules.py" "$HERE/hiccup_more.py" "$BIN_DIR/"   # imported by agent-hiccups
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
