@@ -194,13 +194,15 @@ def show(sid, as_json):
 def done(ids, fp):
     bad = 0
     for sid in ids:
-        s, idx = find(sid)
-        if not s:
+        # a session from a removed worktree sits under two slugs: mark it in every index
+        hits = [(s, idx) for s, idx in indexes() if sid in idx]
+        if not hits:
             print(f"agent-hiccups: unknown session {sid}")
             bad = 1
             continue
-        idx[sid].update(audited=True, audited_on=str(datetime.date.today()), fp=sorted(set(idx[sid].get("fp", []) + fp)))
-        jsave(os.path.join(STATE, s, "index.json"), idx)
+        for s, idx in hits:
+            idx[sid].update(audited=True, audited_on=str(datetime.date.today()), fp=sorted(set(idx[sid].get("fp", []) + fp)))
+            jsave(os.path.join(STATE, s, "index.json"), idx)
         print(f"audited: {sid}" + (f" (false alarms: {','.join(fp)})" if fp else ""))
     return bad
 
