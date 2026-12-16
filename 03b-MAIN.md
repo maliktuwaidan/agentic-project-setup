@@ -47,7 +47,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 4. Todos, next actions, recommendations: a ranked table: #, Todo, Type (Main, Follow-up, Recommendation, Optional), Description (next activity), Severity, Mandatory. Comparisons: options as rows. Other lists, not `COMPLETED`/`FINDING`: at most 5 items, never drop relevant ones.
 5. Multi-step work: numbered steps, one bounded action each.
 6. After a deploy or rollback: one row per server: Server, Env, Version, Status, Canary. Names from `docs/DEPLOY.md`.
-7. Concrete time estimates. Show what now works. Errors: cause and fix; cause unproven: say so and the next check. A count, hash or "exists" claim comes from a command run this turn; an unproven cause is a hypothesis.
+7. Concrete time estimates. Show what now works. Errors: cause and fix; cause unproven: say so and the next check.
 8. Footer, one line each, if not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X").
 9. Finish the main task before replying. Next step known: do it, repeat until done. Never stop only to ask "continue?". A second issue goes in `TODO`.
 10. Ask only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions. A rule that would delete the answer loses: the task wins, the shape stays. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
@@ -57,7 +57,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 - Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on subagent use.
 - Independent steps: always parallel subagents, one worktree per writer. CPU over 50%: a hook refuses new ones.
-- Request wrapped up, context over 150k: offer a fresh session (`/clear` or new) for the next one before taking it, reading only the state or plan file.
+- Request wrapped up, context over 150k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file.
 - Subagent prompts: task, files with line ranges, acceptance check; the plan path, not the plan.
 - `graphify update .` after each finished plan task only.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
