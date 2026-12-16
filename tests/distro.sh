@@ -8,7 +8,13 @@ set -eu
 
 if [ "$(id -u)" -eq 0 ]; then
   # Arch images ship without a synced package database; a real server has one.
-  case "$(. /etc/os-release && echo "$ID")" in arch*) pacman -Sy --noconfirm >/dev/null ;; esac
+  # openSUSE images enable non-OSS, codec and update repos; every package the kit installs comes from repo-oss
+  # alone (checked 2026-12-16, Leap 15.6 and Tumbleweed). Each slow mirror hung 3 to 5 min, and Leap hit the
+  # 30-min job limit, so CI keeps only repo-oss. A real server keeps its repos.
+  case "$(. /etc/os-release && echo "$ID")" in
+    arch*) pacman -Sy --noconfirm >/dev/null ;;
+    opensuse*) zypper -q -n mr -a -d >/dev/null && zypper -q -n mr -e repo-oss ;;
+  esac
   if [ -n "${TEST_USER:-}" ]; then
     # shellcheck source=../install.sh
     AGENT_STACK_LIB=1 . /src/install.sh
