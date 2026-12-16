@@ -13,7 +13,8 @@ import re
 import shlex
 import sys
 
-META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen"}
+META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
+SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
 WRAP = {"sudo", "env", "command", "rtk", "nice", "time", "nohup", "exec", "xargs"}
 ALWAYS_REC = {"rg", "ag", "ack", "tar", "zip", "rsync"}
 FLAG_REC = {"grep", "egrep", "fgrep", "cp", "scp"}  # recursive only with -r, -R, -a or --recursive
@@ -21,7 +22,8 @@ SEARCH = {"rg", "ag", "ack", "grep", "egrep", "fgrep"}  # with only a pattern, t
 EXEC = {"-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batch"}  # find and fd run a command
 GLOB = re.compile(r"[*?\[]")
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
-WORD = re.compile(r"[\s'\"`;&|()<>=,]+")
+WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 HOME = os.path.expanduser("~")
 
 
@@ -47,6 +49,8 @@ def rules():
                 continue
             p = m.group(1)
             neg = p.startswith("!")
+            if neg and root is not None:
+                continue  # a project file is writable from Bash: only the user's own settings may carve out
             p = p.lstrip("!")
             if p.startswith("//"):
                 pat = p[1:]
@@ -80,7 +84,8 @@ def matches(name, pat, path):
     if name:  # glob semantics: `*.key` does not match the dotfile `.key`
         b = os.path.basename(path)
         return fnmatch.fnmatchcase(b, pat) and not (pat.startswith("*") and b.startswith("."))
-    return fnmatch.fnmatchcase(path, pat) or (pat.endswith("/**") and path == base(name, pat))
+    return (fnmatch.fnmatchcase(path, pat) or (pat.endswith("/**") and path == base(name, pat))
+            or (not GLOB.search(pat) and path.startswith(pat + "/")))  # `Read(~/.ssh)` covers the folder's files
 
 
 def found(path):
@@ -111,12 +116,37 @@ def above(root, rs):
 
 
 def expand(word, cwd):
-    if word == "~" or word.startswith("~/"):
-        word = HOME + word[1:]
-    for v in ("${HOME}", "$HOME"):
-        if word.startswith(v):
-            word = HOME + word[len(v):]
-    return os.path.normpath(os.path.join(cwd, word))
+    p = os.path.normpath(os.path.join(cwd, os.path.expanduser(os.path.expandvars(word))))
+    return "/" + p.lstrip("/") if p.startswith("//") else p  # normpath keeps a leading `//`
+
+
+def braces(word):
+    """`a{b,c}d` -> [abd, acd]; nested groups too, at most 64 results."""
+    m = BRACE.search(word)
+    if not m:
+        return [word]
+    out = []
+    for alt in m.group(1).split(","):
+        out += braces(word[:m.start()] + alt + word[m.end():])
+    return out[:64]
+
+
+def pieces(words, git):
+    """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`)."""
+    skip = False
+    for w in words:
+        if skip or (git and re.match(r"-m.|--message=", w)):  # a commit message is prose, not a path
+            skip = False
+            continue
+        if git and w in ("-m", "--message"):
+            skip = True
+            continue
+        for b in braces(w):
+            for p in WORD.split(b):
+                if re.fullmatch(r"-[A-Za-z].+", p):
+                    p = p[2:]
+                if p and not p.startswith("-"):
+                    yield p
 
 
 def segments(cmd):
@@ -128,14 +158,18 @@ def segments(cmd):
         lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
-        return [seg.split() for seg in SEGMENT.split(cmd)]
-    segs, cur = [], []
+        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(cmd)]
+    segs, cur, wr = [], [], False
     for t in toks:
+        if wr:
+            wr = False
+            continue  # the word after `>` is a write target, not a read
         if t and set(t) <= set(";&|()<>"):
             if any(c in ";|()" for c in t) or t in ("&", "&&"):
                 segs.append(cur)
                 cur = []
-            continue  # a redirection (`<`, `>`, `2>&1`): the next word is still a path
+            wr = ">" in t and "(" not in t
+            continue  # a `<` redirection: the next word is still a path
         cur.append(t)
     return segs + [cur]
 
@@ -150,13 +184,18 @@ def verb(words):
 
 def check(cmd, cwd, rs):
     lister = []  # roots of a `find`/`fd` whose names may be piped into `xargs`
-    for words in segments(cmd):
+    segs = segments(cmd)
+    for words in segs:
         v, args = verb(words)
         if not v:
             continue
+        if v == "ssh":  # the words after the host run remotely: judge them as a command of their own
+            i = 0
+            while i < len(args) and args[i].startswith("-"):
+                i += 2 if args[i] in SSH_VAL else 1
+            segs.append(args[i + 1:])
         plain = [a for a in args if not a.startswith("-")]
-        # every piece of every word: in `python3 -c "open('<path>')"` the path sits inside one word
-        paths = [expand(p, cwd) for w in words for p in WORD.split(w) if p and not p.startswith("-")]
+        paths = [expand(p, cwd) for p in pieces(words, v == "git")]
         if v not in META:
             for p in paths:
                 for f in found(p):
@@ -166,7 +205,8 @@ def check(cmd, cwd, rs):
         if v == "cd":  # later segments run in the new folder (`cd repo && grep -r x .`)
             cwd = expand(plain[0], cwd) if plain and plain[0] != "-" else HOME
         # whole arguments only: a piece of a pattern (`'a\|claude -p "/'`) is not a folder
-        roots = [expand(a, cwd) for a in plain]
+        pat = v in SEARCH and len(plain) > 1 and not any(re.fullmatch(r"-\w*[ef]\w*|--(regexp|file)(=.*)?", a) for a in args)
+        roots = [expand(a, cwd) for a in plain[pat:]]  # the first plain argument is then the pattern
         flat = " ".join(args)
         rec = (v in ALWAYS_REC or (v in FLAG_REC and (any(re.fullmatch(r"-\w*[rRa]\w*|--recursive", a) for a in args)
                                                       or "-d recurse" in flat or "--directories=recurse" in flat))
@@ -190,7 +230,9 @@ def main():
         return
     cmd = (ev.get("tool_input") or {}).get("command") or ""
     rs = rules()
-    why = check(cmd, ev.get("cwd") or os.getcwd(), rs) if rs else None
+    # a long scan would pass the hook timeout and the command would run unchecked
+    why = ("a command over 512 KB cannot be checked" if len(cmd) > 512 * 1024
+           else check(cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
             "permissionDecisionReason": f"agent-secret-guard: {why}. Never read a secret value; a command that "
