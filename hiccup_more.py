@@ -1,0 +1,76 @@
+"""hiccup_more: triggers added from the 2026-12-16 hiccup audit, and transcript helpers. Imported by hiccup_rules.
+
+rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS rows join hiccup_rules.TRIGGERS.
+"""
+import json, os, re
+
+TRIGGERS = {
+    "A13": (1, "G", "error text with exit 0"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
+    "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
+}
+START_CAP = 60_000
+SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
+ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL(ED)?\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)
+MASKED = re.compile(r"\|\s*(tail|head)\b|\b(for|while)\b[^;]*;\s*do\b")   # the exit code is the last command's
+SEARCH = re.compile(r"\b(grep|rg|ugrep|jq|cat|sed|awk|less)\b")             # reads or searches error text on purpose
+RETRACT = re.compile(r"\bcorrection:|\b(I was wrong|I made a mistake|I misread|I need to correct|my (earlier|previous|last) "
+                     r"(claim|answer|statement|reply|message) was (wrong|incorrect|false))\b", re.I)
+PR_OPEN = re.compile(r"\b(pr|mr)(\.sh)? (create|open)\b")
+PR_NUM = re.compile(r"(?:\bPR|\bMR|pull request|#)\s*#?(\d+)", re.I)
+
+
+def uuids(path):
+    """Record uuids of a transcript (the parent of a fork); empty when it is gone."""
+    out = set()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    out.add(json.loads(line).get("uuid"))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return out - {None}
+
+
+def first_error(th):
+    """First failed call's first line with a letter in it, not the 'Exit code N' header; '' when none."""
+    c = next((c for c in th["calls"] if c["err"]), None)
+    lines = [x.strip() for x in (c["res"] if c else "").splitlines() if x.strip() and not re.fullmatch(r"Exit code \d+", x.strip())]
+    return (c, lines[0][:80]) if lines and re.search("[A-Za-z]", lines[0]) else (None, "")
+
+
+def rules(threads, hit, out):
+    m = threads[0]
+    for i, th in enumerate(threads):
+        label = "main" if i == 0 else os.path.basename(th["path"])
+        hit(out, "A13", [(c["ts"], c["line"], label, f"{c['cmd'][:60]} -> {c['res']}") for c in th["calls"] if c["name"] == "Bash"
+                         and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"])])
+        hit(out, "C11", [(x["ts"], x["line"], label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
+    s = next((x for x in m["msgs"] if x["ctx"]), None)
+    if s and s["ctx"] > START_CAP:
+        hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
+    asks = [p["line"] for p in m["prompts"] if not SYSMSG.search(p["text"]) and "[Request interrupted" not in p["text"]]
+    per = {}
+    for c in m["calls"]:   # PRs opened between two owner requests
+        if PR_OPEN.search(c["cmd"]):
+            per.setdefault(sum(1 for a in asks if a < c["line"]), []).append((c["ts"], c["line"], "main", c["cmd"]))
+    for v in per.values():
+        hit(out, "C12", v)
+    rounds = {}
+    for c in m["calls"]:   # review agents or skills that name a PR number
+        inp = c["input"]
+        kind = " ".join(str(inp.get(k, "")) for k in ("subagent_type", "description", "skill"))
+        n = PR_NUM.search(f"{kind} {inp.get('prompt', '')} {inp.get('args', '')}")
+        if c["name"] in ("Agent", "Task", "Skill") and re.search("review", kind, re.I) and n:
+            rounds.setdefault(n.group(1), []).append((c["ts"], c["line"], "main", f"PR {n.group(1)}"))
+    for v in rounds.values():
+        hit(out, "C13", v)
+    same = {}
+    for th in threads[1:]:
+        c, key = first_error(th)
+        if key:
+            same.setdefault(key, []).append((c["ts"], c["line"], os.path.basename(th["path"]), key))
+    for v in same.values():
+        hit(out, "E4", v)
