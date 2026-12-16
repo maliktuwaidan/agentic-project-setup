@@ -229,3 +229,28 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Status: fixed in this server's own guard 2026-12-16: it judges each `$(...)` and backtick body, treats `$(< file)` as a read, and skips single-quoted and escaped text. The kit's core guard may have the same gap.
   Triage 2026-12-16: the kit shipped no Bash guard; its credential paths relied on `Read()` deny rules. A clean probe (headless, no user settings, a `Read()` deny on a test folder) corrects the first triage note: Claude Code denies plain `cat`, `head`, `base64` and `cp` of the folder but not `x=$(cat <file>)`, `python3 -c open(...)` or `grep -r` above it, and with the kit's RTK hook plain `cat` gets through too (RTK rewrites it to `rtk read` and returns `allow`, which skips Claude Code's own check).
   Promoted 2026-12-16: kit `agent-secret-guard` PreToolUse Bash hook, rules read from the `Read()` denies, decision 45; all 7 probe reads denied; `tests/secret-guard-test.sh` (LESSONS-LOG).
+
+<!-- from server-b9f5f3, synced 2026-12-16 -->
+- 2026-12-16 | tool | Playwright browser cache drift
+  What: the page-look script failed with "Executable doesn't exist ... chromium_headless_shell-1228" while the cache held only build 1255; the pinned @playwright/test needed its own build.
+  Rule: on that error, run `npx playwright install chromium --only-shell` from the browser-test package dir (the pinned version), never upgrade the pin to match the cache.
+- 2026-12-16 | correction | differential-review on security-trigger work
+  What: the secret-read guard (decision 45) was merged with differential-review skipped for cost; the review run after the merge found a High bypass (a `#` comment line hid every later read) plus 5 Medium gaps, so a second PR was needed.
+  Cost: 1 extra PR, 3 extra CI runs (about 20 to 30 min each), the guard live with the High hole for about 2 h (session transcript).
+  Rule: on security-trigger work run differential-review before the merge (MAIN.md section 3), never defer it for cost.
+- 2026-12-16 | gotcha | `agent-secret-guard` parser, shlex
+  What: the guard turned new lines into `;` and parsed with shlex, whose default `commenters` is `#`, so an unquoted `#` (a comment line, `a#b`, `${#arr}`) hid the rest of the command from the check.
+  Rule: when a command is tokenized with shlex for a security check, set `commenters = ""` and test a comment line followed by a protected read (fixed in kit PR #77).
+- 2026-12-16 | gotcha | headless permission probe (`claude -p`)
+  What: probing Read() deny rules with fixture names like `cred/token.txt` made the model refuse on its own (user CLAUDE.md rules), so refusals looked like denials; and a hook that reads settings from disk does not see rules passed with `--settings`.
+  Rule: probe with neutral fixture names, `--setting-sources project`, and score only `permission_denials`; pass a hook its own rules file (`CLAUDE_CONFIG_DIR=<dir>` in the hook command).
+- 2026-12-16 | hiccup | Bash guard false positives
+  What: the first secret-read guard denied 81 of 2,072 distinct Bash commands from 3 days of real sessions (quote-blind splitting, `*.key` matching jq's `.key`, `ssh -i`); replaying the same history after fixes brought it to 11 of 2,888, all real reads or text-only mentions.
+  Rule: before shipping or changing a PreToolUse Bash guard, replay recent transcript Bash commands through it and classify every deny; keep the replay count in the PR.
+- 2026-12-16 | gotcha | live `agent-secret-guard`, verification commands and subagent fixtures
+  What: once installed, the guard refused the session's own checks whose command text named a protected path (`printf '{...cat ~/.ssh...}' | guard`), and a subagent could not write fixtures naming protected folders from Bash.
+  Rule: write hook-event JSON and fixtures with the Write tool and pipe the file in; give subagents stand-in names for protected folders in fake-HOME tests.
+- 2026-12-16 | hiccup | kit CI, openSUSE Leap 15.6 install job
+  What: the Leap 15.6 job failed 3 of 5 runs in one day on mirror errors (zypper exit 106 "Failed to retrieve new repository metadata", then the 30-minute job timeout), which turned the `gate` check red on two PRs with no kit change at fault.
+  Cost: 3 re-runs, 2 merges held about 1 to 2 h (session transcript).
+  Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
