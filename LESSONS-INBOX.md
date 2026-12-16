@@ -192,3 +192,15 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: a rule-promotion brief added text to MAIN.md without knowing it was at its 2,200-token budget; CI failed at 2,230, and a rule had to move back out.
   Cost: 1 CI round, 1 session
   Rule: before adding MAIN.md text, measure `wc -c 03b-MAIN.md` against the budget (about 7,921 characters) and prefer a token-cost row.
+
+<!-- from server-28c40e, synced 2026-12-16 -->
+- 2026-12-16 | hiccup | A8/A9 CI wait in a main session
+  What: two side sessions each shipped kit PRs by starting `gh pr checks --watch` in the background, then waiting on it in repeated 170 s foreground wait calls (14 and 11 slow calls), then merging in a separate call; `agent-forge pr land N` was installed and not used, and the 170 s chunk wait meant for subagents was applied in the main session.
+  Cost: 4538 s, 14.3M tokens, 2 sessions (agent-hiccups A8)
+  Rule: a main session ships a PR with one `agent-forge pr land N` call and waits for its completion notice; 170 s chunk waits are for subagents only.
+  Promoted 2026-12-16: kit `token-cost` section 3 ship-tail row (PR #69), with a chained `gh` fallback where `agent-forge` is not set up (no repo was set up on that server); next scan must show fewer A8/A9 CI waits.
+- 2026-12-16 | gotcha | agent-hiccups done
+  What: a session started in a worktree was indexed under the worktree's slug, and again under the main repo's slug after the worktree was removed; `done` marks only the first index `find()` returns, so the audited session stays in `pending` and its hits count twice in `triggers`.
+  Cost: 2 audited sessions still pending after `done`, which can't be cleared from the CLI
+  Rule: `done` marks the session in every index that holds it (test: same id in two slug indexes, both audited after one `done`).
+  Promoted 2026-12-16: `hiccups.py` `done` marks every index, test in `tests/hiccups-test.sh` (PR #69). Not fixed: `triggers` still counts such a session twice.
