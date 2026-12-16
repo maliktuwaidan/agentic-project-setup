@@ -28,6 +28,7 @@ TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal")   # A8: the time is the owner's, not a slow command
 NOMATCH = re.compile(r"(^|[|;&(]\s*)(rtk\s+)?(e|f|z|ug)?grep\b|(^|[|;&]\s*)rg\b")
 NOMATCH_RES = re.compile(r"\s*Exit code 1\s*((\S+:)?0\s*)*")   # grep found nothing: exit 1, no output or counts of 0
+HOST_NOTICE = re.compile(r"Not shown: you are a subagent|hook did not respond before its timeout \(host client may be unreachable\)")   # the host app's, not the agent's
 R = {k: re.compile(v, re.I) for k, v in {
     "A5": r"command not found|No such file or directory|exit code 127|not recognized as",
     "A6": r"\b(401|403)\b|Permission denied|unauthori[sz]ed|authentication failed|access denied",
@@ -159,7 +160,7 @@ def hit(out, tid, ev, note=""):
 
 def rules(th, label, out):
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
-    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"]   # agent-cpu-gate refusals are intended (A3 still sees a retry loop)
+    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])   # intended refusals and host notices (A3 still sees a retry loop)
             and not (NOMATCH.search(c["cmd"]) and NOMATCH_RES.fullmatch(c["res"]))]
     hit(out, "A1", [E(c, c["res"]) for c in errs])
     for k in {c["key"] for c in errs}:
