@@ -222,7 +222,8 @@ main() {
 
   STEP=kit
   if [ -d "$DIR/.git" ]; then
-    [ -z "$(git -C "$DIR" status --porcelain)" ] || die "$DIR has local changes: commit or stash them first"
+    # untracked files (app worktrees, scratch) stay: the ff-only merge refuses one it would overwrite
+    [ -z "$(git -C "$DIR" status --porcelain --untracked-files=no)" ] || die "$DIR has local changes: commit or stash them first"
     log "update $DIR ($REF)"
     git -C "$DIR" fetch -q origin "$REF"
     git -C "$DIR" switch -q "$REF"
