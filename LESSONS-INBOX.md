@@ -204,3 +204,19 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Cost: 2 audited sessions still pending after `done`, which can't be cleared from the CLI
   Rule: `done` marks the session in every index that holds it (test: same id in two slug indexes, both audited after one `done`).
   Promoted 2026-12-16: `hiccups.py` `done` marks every index, test in `tests/hiccups-test.sh` (PR #69). Not fixed: `triggers` still counts such a session twice.
+
+<!-- from server-28c40e, synced 2026-12-16 -->
+- 2026-12-16 | hiccup | B2 long session kept for new requests
+  What: one main session took about 15 owner requests (retro, promotions, lands, merges, syncs, a second retro, two kit fixes, setup) after its context passed 150k, with one compaction and no fresh-session offer, although `token-cost` section 1 and MAIN section 7 ask for that offer (seen again 2026-12-16).
+  Cost: 184 main calls, 40.5M tokens read, 298 min wall, 1 session (agent-hiccups B1/B2)
+  Rule: a prose rule did not hold; a hook at each new owner prompt that reads the last context size and, over 150k, adds one line "context Nk: offer a fresh session first".
+  Promoted 2026-12-16: `agent-context-nudge` UserPromptSubmit hook (31-47 ms per prompt, warm), wired by bootstrap and checked in verify, plus a `token-cost` section 1 pointer (PR #72); next `agent-token-usage` must show fewer calls past 150k.
+- 2026-12-16 | detector-gap | agent-hiccups
+  What: a background ship command chained the merge after the CI wait with `;` instead of `&&`, so the merge ran after failed checks; only branch protection refused it. No trigger fired.
+  Rule: new trigger: one Bash command that has a checks wait (`pr checks`, `--watch`) followed by a merge (`pr merge`, `pr land`) joined by `;` or a newline, threshold 1, home G; severe, so promote on first sight.
+  Promoted 2026-12-16: trigger A14 in `hiccup_more.py`, cases in `tests/hiccups-test.sh` (PR #72). Known false alarm: a command that only quotes such text.
+- 2026-12-16 | gotcha | git worktree remove from inside it
+  What: a worktree was removed while the Bash tool's cwd was inside it; the next command was refused because the cwd no longer existed and had to be sent again.
+  Cost: 1 extra call at about 200k context, 1 session
+  Rule: before `git worktree remove`, send one command that `cd`s out of the worktree (or start the next command with an absolute `cd`).
+  Promoted 2026-12-16: `token-cost` section 6 row (PR #72).
