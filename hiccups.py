@@ -208,15 +208,19 @@ def done(ids, fp):
 
 
 def triggers():
-    hits, fps, last, n = {}, {}, {}, 0
+    hits, fps, last, rows = {}, {}, {}, {}
     for _, idx in indexes():
-        for r in idx.values():
-            n += 1
-            for t in r.get("ids", []):
-                hits[t] = hits.get(t, 0) + 1
-                last[t] = max(last.get(t, 0), r.get("end") or 0)
-            for t in r.get("fp", []):
-                fps[t] = fps.get(t, 0) + 1
+        for sid, r in idx.items():  # a session from a removed worktree sits under two slugs: count it once
+            m = rows.setdefault(sid, {"ids": set(), "fp": set(), "end": 0})
+            m["ids"].update(r.get("ids", [])); m["fp"].update(r.get("fp", []))
+            m["end"] = max(m["end"], r.get("end") or 0)
+    n = len(rows)
+    for m in rows.values():
+        for t in m["ids"]:
+            hits[t] = hits.get(t, 0) + 1
+            last[t] = max(last.get(t, 0), m["end"])
+        for t in m["fp"]:
+            fps[t] = fps.get(t, 0) + 1
     print(f"{'ID':4} {'LIMIT':>5} {'HOME':4} {'HIT':>4} {'FP':>3}  {'LAST':16}  NAME  ({n} sessions indexed)")
     for t, (d, home, name) in hr.TRIGGERS.items():
         h, f = hits.get(t, 0), fps.get(t, 0)
