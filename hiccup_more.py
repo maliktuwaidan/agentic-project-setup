@@ -10,7 +10,7 @@ TRIGGERS = {
 }
 START_CAP = 60_000
 SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
-ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)
+ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL(ED)?\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)
 MASKED = re.compile(r"\|\s*(tail|head)\b|\b(for|while)\b[^;]*;\s*do\b")   # the exit code is the last command's
 SEARCH = re.compile(r"\b(grep|rg|ugrep|jq|cat|sed|awk|less)\b")             # reads or searches error text on purpose
 RETRACT = re.compile(r"\bcorrection:|\b(I was wrong|I made a mistake|I misread|I need to correct|my (earlier|previous|last) "

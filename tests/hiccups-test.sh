@@ -103,6 +103,7 @@ n = S("s7", A, B0 + 5000)                                                       
 n.prompt("ship the fix")
 n.say("starting", ctx=70_000)                                                                   # B3: startup context over 60k
 n.call("Bash", {"command": "./build.sh 2>&1 | tail -3"}, "Error: cannot find module x")         # A13: error text, exit 0
+n.call("Bash", {"command": "pytest -q | tail -2"}, "FAILED tests/test_a.py::t - assert 1 == 2")  # A13
 n.call("Bash", {"command": "grep -n error app.log | head"}, "12: error: old")                   # A13: a search for errors is not one
 n.say("Correction: I was wrong about the count, it is 4.")                                     # C11: self-retraction
 n.call("Bash", {"command": "gh pr create --title a"}); n.call("Bash", {"command": "gh pr create --title b"})  # C12: 2 PRs, 1 request
@@ -167,7 +168,7 @@ s7="$("${H[@]}" show s7 2>&1)"
 for id in A13 B3 C11 C12 C13 D2 E4; do
   if fired "$s7" "$id"; then ok "trigger $id fires"; else no "trigger $id fires"; fi
 done
-grep -qE '^A13 .* x1 ' <<<"$s7" && ok "A13: a search for errors does not count" || no "A13 count: $(grep '^A13' <<<"$s7")"
+grep -qE '^A13 .* x2 ' <<<"$s7" && ok "A13: a search for errors does not count" || no "A13 count: $(grep '^A13' <<<"$s7")"
 grep -qE '^C13 .* x3 ' <<<"$s7" && ok "C13: a review with no PR number is no round" || no "C13 count: $(grep '^C13' <<<"$s7")"
 for s in "$s1" "$s5"; do grep -qE '^(A13|B3|C11|C12|C13|E4) ' <<<"$s" && no "new triggers quiet in s1, s5" || ok "new triggers quiet in s1, s5"; done
 
