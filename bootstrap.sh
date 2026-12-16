@@ -152,6 +152,15 @@ prune_backups() { # keep the newest $KEEP_BACKUPS backup folders; never one that
   log "removed $n old backup folder(s), kept the newest $KEEP_BACKUPS"
 }
 
+install_lock() { # install_lock <seconds>: one install per server; two runs broke each other's source-cache clones
+  have flock || return 0
+  mkdir -p "$SRC_DIR"
+  exec 7>"$(dirname "$SRC_DIR")/install.lock"
+  flock -n 7 && return 0
+  log "another agent-stack install is running: waiting up to $1 s"
+  flock -w "$1" 7 || die "another agent-stack install is still running: rerun when it ends"
+}
+
 # ---------- parts (each file stays under 5,000 tok) ----------
 # shellcheck source=lib/bootstrap-tools.sh
 . "$HERE/lib/bootstrap-tools.sh"
@@ -194,6 +203,7 @@ main() {
   set -E   # the ERR trap also runs inside functions
   trap 'on_err "$LINENO" "${BASH_COMMAND%% *}"' ERR
   trap 'on_exit "$?"' EXIT
+  install_lock 900
   [ "$prereqs" = "1" ] && install_prereqs
   check_prereqs
   install_rtk

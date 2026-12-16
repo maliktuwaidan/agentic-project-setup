@@ -47,4 +47,12 @@ echo '{"mcpServers":{"playwright":{"command":"npx","args":["-y","@playwright/mcp
 grep -q 'playwright MCP browser' <<<"$(cd "$R" && python3 "$KIT/token-audit.py" --repo . 2>&1)" && ok "MCP with no --browser warns" || no "no MCP browser warning"
 jq '.mcpServers.playwright.args += ["--browser","chromium"]' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
 grep -q 'playwright MCP browser' <<<"$(cd "$R" && python3 "$KIT/token-audit.py" --repo . 2>&1)" && no "warns with --browser chromium" || ok "MCP with --browser chromium: no warning"
+# the kit's MAIN.md fits its budget here, in the lint job, not 30 min later in the install job's verify
+main_tok="$(python3 -c 'import re, sys
+s = open(sys.argv[1] + "/token-audit.py").read()
+cpt = float(re.search(r"^CHARS_PER_TOKEN = ([0-9.]+)", s, re.M).group(1))
+budget = int(re.search(r"\"MAIN_RULES\": (\d+)", s).group(1))
+print(round(len(open(sys.argv[1] + "/03b-MAIN.md").read()) / cpt), budget)' "$KIT")"
+set -- $main_tok
+[ -n "${2:-}" ] && [ "$1" -le "$2" ] && ok "03b-MAIN.md $1 / $2 tok" || no "03b-MAIN.md over budget: ${1:-?} / ${2:-?} tok (move text to a token-cost row)"
 echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]

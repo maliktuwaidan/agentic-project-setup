@@ -2,6 +2,7 @@
 # Usage: tests/secrets-test.sh <kit dir> <dir with the fnox binary>
 # behavior test for agent-secrets in a temp HOME (never touches the real one)
 set -uo pipefail
+[ -n "${2:-}" ] || { echo "usage: $0 <kit dir> <dir with the fnox binary> (CI: distro-install.yml)" >&2; exit 2; }
 KIT="$1"; FNOXBIN="$2"
 T="$(mktemp -d)"; export HOME="$T"; unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR AGENT_SSH_SOCK AGENT_SECRETS_SCAN_PATHS
 export PATH="$FNOXBIN:$T/bin:/usr/local/bin:/usr/bin:/bin"

@@ -48,4 +48,13 @@ init_repo ''
 [ ! -e "$T/repo/.claude/settings.local.json" ] && ok "no empty settings.local.json" || no "settings.local.json created"
 jq -e 'has("sandbox") | not' "$T/repo/.agent-stack.json" >/dev/null && ok "new .agent-stack.json has no sandbox key" || no "sandbox key in new state"
 
+# re-init: the kept release-please-config.json (never rewritten) sets release_type, so the two never disagree
+rt() { jq -r .release_type "$T/repo/.agent-stack.json"; }
+reinit() { (cd "$T/repo" && bash "$KIT/project-init.sh" --yes >"$T/out" 2>&1); }
+[ "$(rt)" = simple ] && ok "first init: release_type simple" || no "first init release_type: $(rt)"
+touch "$T/repo/mix.exs"; reinit
+[ "$(rt)" = simple ] && ok "re-init keeps the release type of release-please-config.json" || no "re-init release_type: $(rt)"
+rm "$T/repo/release-please-config.json"; reinit
+[ "$(rt)" = elixir ] && ok "no release-please config: detected type" || no "no config release_type: $(rt)"
+
 exit "$fails"

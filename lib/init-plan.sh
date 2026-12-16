@@ -98,6 +98,11 @@ elif [ -f go.mod ]; then RELEASE_TYPE=go
 elif [ -f mix.exs ]; then RELEASE_TYPE=elixir   # before Cargo.toml: a root Cargo workspace there holds NIFs
 elif [ -f Cargo.toml ]; then RELEASE_TYPE=rust
 fi
+# re-init: release-please-config.json is never rewritten, so its type wins over a newly detected one
+if [ -f release-please-config.json ]; then
+  _rt="$(jq -r '.packages["."]["release-type"] // empty' release-please-config.json 2>/dev/null || true)"
+  [ -z "$_rt" ] || RELEASE_TYPE="$_rt"
+fi
 # origin/HEAD, else the first <remote>/HEAD, else the current branch when it is main or master, else main
 DEFAULT_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null \
   || git for-each-ref --format='%(symref:short)' 'refs/remotes/*/HEAD' 2>/dev/null | grep -m1 . || true)"
