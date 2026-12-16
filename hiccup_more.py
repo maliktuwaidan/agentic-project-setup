@@ -5,12 +5,20 @@ rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS row
 import json, os, re
 
 TRIGGERS = {
-    "A13": (1, "G", "error text with exit 0"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
+    "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
 }
 START_CAP = 60_000
 SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
 ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL(ED)?\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)
+CHECKS, MERGE, LOOSE = re.compile(r"\bpr checks\b|--watch\b"), re.compile(r"\bpr (merge|land)\b"), re.compile(r";|\n|\|\|")
+# A14: shortcut: a ; inside quotes between the two also counts, tighten when it false-alarms
+def merge_after_wait(cmd):
+    w = CHECKS.search(cmd)
+    g = MERGE.search(cmd, w.end()) if w else None
+    return bool(g and LOOSE.search(cmd[w.end():g.start()]))
+
+
 MASKED = re.compile(r"\|\s*(tail|head)\b|\b(for|while)\b[^;]*;\s*do\b")   # the exit code is the last command's
 SEARCH = re.compile(r"\b(grep|rg|ugrep|jq|cat|sed|awk|less)\b")             # reads or searches error text on purpose
 RETRACT = re.compile(r"\bcorrection:|\b(I was wrong|I made a mistake|I misread|I need to correct|my (earlier|previous|last) "
@@ -47,6 +55,7 @@ def rules(threads, hit, out):
         label = "main" if i == 0 else os.path.basename(th["path"])
         hit(out, "A13", [(c["ts"], c["line"], label, f"{c['cmd'][:60]} -> {c['res']}") for c in th["calls"] if c["name"] == "Bash"
                          and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"])])
+        hit(out, "A14", [(c["ts"], c["line"], label, c["cmd"][:90]) for c in th["calls"] if c["name"] == "Bash" and merge_after_wait(c["cmd"])])
         hit(out, "C11", [(x["ts"], x["line"], label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
     s = next((x for x in m["msgs"] if x["ctx"]), None)
     if s and s["ctx"] > START_CAP:

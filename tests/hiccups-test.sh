@@ -105,6 +105,10 @@ n.say("starting", ctx=70_000)                                                   
 n.call("Bash", {"command": "./build.sh 2>&1 | tail -3"}, "Error: cannot find module x")         # A13: error text, exit 0
 n.call("Bash", {"command": "pytest -q | tail -2"}, "FAILED tests/test_a.py::t - assert 1 == 2")  # A13
 n.call("Bash", {"command": "grep -n error app.log | head"}, "12: error: old")                   # A13: a search for errors is not one
+n.call("Bash", {"command": "gh pr checks 69 --watch >/dev/null 2>&1 && gh pr merge 69 --squash"}, "merged")   # A14: && stops on red checks, no hit
+n.call("Bash", {"command": "gh pr merge 70 --squash"}, "merged")                                                 # A14: no checks wait, no hit
+n.call("Bash", {"command": "gh pr checks 69 --watch; echo rc=$?; gh pr merge 69 --squash"}, "merged")           # A14: merge runs after red checks
+n.call("Bash", {"command": "agent-forge pr checks 5 || agent-forge pr land 5"}, "landed")                       # A14: || runs it on failure
 n.say("Correction: I was wrong about the count, it is 4.")                                     # C11: self-retraction
 n.call("Bash", {"command": "gh pr create --title a"}); n.call("Bash", {"command": "gh pr create --title b"})  # C12: 2 PRs, 1 request
 for _ in range(3):                                                                              # C13: 3 review rounds on PR 12
@@ -165,12 +169,13 @@ done
 s6="$("${H[@]}" show s6 2>&1)"
 has "$s6" "no trigger fired" "fork: shared prefix not counted again"
 s7="$("${H[@]}" show s7 2>&1)"
-for id in A13 B3 C11 C12 C13 D2 E4; do
+for id in A13 A14 B3 C11 C12 C13 D2 E4; do
   if fired "$s7" "$id"; then ok "trigger $id fires"; else no "trigger $id fires"; fi
 done
 grep -qE '^A13 .* x2 ' <<<"$s7" && ok "A13: a search for errors does not count" || no "A13 count: $(grep '^A13' <<<"$s7")"
+grep -qE '^A14 .* x2 ' <<<"$s7" && ok "A14: only a ; or || before the merge counts" || no "A14 count: $(grep '^A14' <<<"$s7")"
 grep -qE '^C13 .* x3 ' <<<"$s7" && ok "C13: a review with no PR number is no round" || no "C13 count: $(grep '^C13' <<<"$s7")"
-for s in "$s1" "$s5"; do grep -qE '^(A13|B3|C11|C12|C13|E4) ' <<<"$s" && no "new triggers quiet in s1, s5" || ok "new triggers quiet in s1, s5"; done
+for s in "$s1" "$s5"; do grep -qE '^(A13|A14|B3|C11|C12|C13|E4) ' <<<"$s" && no "new triggers quiet in s1, s5" || ok "new triggers quiet in s1, s5"; done
 
 echo "pending"
 p="$("${H[@]}" pending 2>&1)"
