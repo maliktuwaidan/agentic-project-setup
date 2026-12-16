@@ -4,3 +4,191 @@ Lessons from servers, waiting for triage. They arrive on `lessons/<server>-<date
 Format: the `lesson` skill. After triage, apply the fix in the kit and move the entry to `LESSONS-LOG.md`.
 
 <!-- entries below -->
+
+<!-- from server-28c40e, synced 2026-12-16 -->
+- 2026-12-14 | cost | /goal, Stop hook
+  What: a goal whose done-condition included the owner's own look kept waking the session after the work was done; each wake-up answered "still waiting".
+  Cost: 34 wake-ups, 325 main calls, 85.8M tokens (46% of the session's main tokens); 26 calls and 9.5M in one 7-minute stretch (session transcript).
+  Rule: on /goal, rewrite every item only the owner can check into one the session can prove, and once only that item is left say "/goal clear" once and end the turn.
+  Promoted 2026-12-14: kit `token-cost` skill section 1 + `MAIN.md` 7 trigger (PR #41, LESSONS-LOG).
+- 2026-12-14 | correction | building to a chosen reference design
+  What: a UI built from a feature-level plan drew two owner corrections ("different from the layout I chose", "not all elements and effects implemented"); a later element-by-element audit found 57 gaps, 32 major.
+  Cost: 212 main calls and 51M main tokens over about 7 h, plus most of that day's subagent tokens (session transcript).
+  Rule: before planning a build to a reference design, list every screen x element x state x effect of the reference as the plan's acceptance table, and call it done only after a side-by-side screenshot check per row.
+  Promoted 2026-12-14: kit `MAIN.md` 2.9 (PR #41, LESSONS-LOG).
+- 2026-12-14 | cost | main session, token-cost skill 1
+  What: one session carried 14 owner requests and 5 compactions without a fresh start at any task boundary.
+  Cost: 749 main calls, median context 253k, 702 over 150k, 187M tokens (session transcript).
+  Rule: when a request is wrapped up and context is over 150k, offer a fresh session that reads only the state file as the first button for the next request.
+  Promoted 2026-12-14: kit `MAIN.md` 7 + `token-cost` skill section 1 (PR #41, LESSONS-LOG).
+- 2026-12-14 | cost | lean-worker, token-cost skill 2
+  What: plan tasks sized per page or phase still ran past the 40-call cap.
+  Cost: 37 of 94 agents over 40 calls read 159M of 258M agent tokens; the largest ran 82 calls, 9.0M (session subagent transcripts).
+  Rule: split a task that touches more than about 4 files before dispatch, and put a hard 40-call stop with a done/left report in the brief.
+  Promoted 2026-12-14: kit `token-cost` skill section 2 + `lean-worker` (PR #41, LESSONS-LOG); frontmatter turn cap untested, not added.
+- 2026-12-14 | gotcha | harness, long foreground commands
+  What: a foreground command over about 180 s is moved to the background whatever its timeout, so "run the gate in the foreground" in briefs does not hold for a 4.6-min gate. (seen again 2026-12-15, no drop: 7 subagents in one session still hit the 180 s cut, two then polled the result with `until [ -f done ]; do sleep 15; done` loops)
+  Rule: briefs say to tee a long check to a file and read its result line after the completion notice; the agent-cost rule that says "foreground with a timeout" is wrong for this harness.
+  Promoted 2026-12-15: kit `token-cost` skill section 2 + `lean-worker`: one `timeout 170` wait call per about 170 s, never a bare `until` loop (PR #58, LESSONS-LOG); next scan must show fewer 180 s agent waits.
+  Promoted 2026-12-14: kit `token-cost` skill section 2 + `lean-worker` (PR #41, LESSONS-LOG); box rule `agent-cost` (commit 4134c9d).
+- 2026-12-14 | cost | project gate template
+  What: a gate that runs every check after a cheap one fails, runs the full test suite for docs-only commits, and keeps only the tail of a failed check's output cost a full run per format or size miss and lost a flaky test's name.
+  Cost: 35 gate runs, 162 min; 19 docs-only (about 87 min); 5 late cheap failures (23 min) (session transcript).
+  Rule: the template gate fails fast on cheap checks, has a docs-only path, stamps a passed tree so a ship can skip a second gate, and prints failing test names and the seed.
+  Promoted 2026-12-14: kit `project-template/CODING_STANDARDS.md` rule 7 (PR #41, LESSONS-LOG).
+- 2026-12-14 | cost | token-usage agents-over-40
+  What: 124 of 431 agents ran over 40 calls (agent-token-usage).
+  Cost: 81% of agent tokens; 233k per call after call 40 vs 107k before
+  Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+- 2026-12-14 | cost | token-usage main-context
+  What: main session context median 244k per call (agent-token-usage).
+  Cost: 3300 of 3608 main calls read over 150k
+  Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
+- 2026-12-14 | cost | token-usage one-tool-calls
+  What: 72% of agent calls carried one tool call (agent-token-usage).
+  Cost: each extra call re-reads the context
+  Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+- 2026-12-14 | cost | token-usage file-reads
+  What: 700 whole-file reads over 5 KB and 81 repeat reads (agent-token-usage).
+  Cost: each stays in the context and is re-read on every later call
+  Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+- 2026-12-14 | cost | token-usage schema-loads
+  What: 31 ToolSearch loads in one session (agent-token-usage).
+  Cost: loaded schemas are re-read on every call
+  Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
+- 2026-12-14 | gotcha | kit tests, arguments
+  What: secrets-test and repo-access-test take a second argument (the fnox folder); run without it they stop on "$2: unbound variable" and were reported as real failures.
+  Rule: run kit tests with the arguments the CI workflow passes (distro-install.yml), or have each test print its usage line on a missing argument.
+- 2026-12-14 | gotcha | project-init release_type
+  What: re-running agent-project-init rewrote .agent-stack.json release_type from simple to the newly detected elixir, while the kept release-please-config.json still says release-type simple; the two now disagree.
+  Rule: on re-init, keep release_type when release-please-config.json exists (or read it from there), or warn on a mismatch.
+- 2026-12-15 | gotcha | install chromium, PLAYWRIGHT_BROWSERS_PATH
+  What: a server env PLAYWRIGHT_BROWSERS_PATH pointing at a read-only folder (an older Playwright's browsers) made install.sh die with "Chromium download failed" (real error: EACCES mkdir __dirlock); verify then passed on that folder's old headless shell, not the kit's revision.
+  Rule: install and verify check that PLAYWRIGHT_BROWSERS_PATH is writable and holds the kit's Chromium revision; name the variable in the fail line.
+- 2026-12-15 | hiccup | D7 browser extension, owner sign-in
+  What: the owner signed in in a different Chrome window or profile than the one the extension drives; three browser agents in a row landed on the same sign-in page before the session named the exact tab, and each role switch repeated the round.
+  Cost: 4 owner waits, 1374 s; one extra agent run; 1 session (agent-hiccups D8)
+  Rule: before asking the owner to sign in, name the connected browser and the exact tab title to sign in from; after one agent read lands on a sign-in page, stop and ask, never send another agent the same way.
+  Promoted 2026-12-15: server browser rule (owner sign-in row); a project runbook names the tab before a login link.
+- 2026-12-15 | gotcha | ccd_pr bind_pr
+  What: bind_pr refused a kit pull request ("not a repository this session works in") because the session ran from the home folder, not the kit checkout; seen in 2 sessions.
+  Rule: kit PR work starts its session with cwd in the kit checkout; from elsewhere skip bind_pr and read the PR with gh.
+  Promoted 2026-12-15: server working-style rule (kit PR session cwd).
+- 2026-12-15 | false-positive | agent-hiccups A3
+  What: A3 (same call, same result) flagged `{"advance": true}` task-list updates, which are identical by design: 4 groups of 4 hits in 2 sessions, all false.
+  Rule: exclude mcp__ccd_turn__update_plan and mcp__ccd_turn__wrap_up from A3.
+  Promoted 2026-12-15: kit `hiccup_rules.py` A3 skips `mcp__ccd_turn__*`, fixture in `tests/hiccups-test.sh` (PR #58, LESSONS-LOG).
+- 2026-12-15 | cost | background gates, one per repo
+  What: three repos' gates ran as separate background steps; each completion woke the main session for a text-only "Waiting." turn, and the owner asked "is it completed?" after saying not to ask until done.
+  Cost: 12 text-only turns, about 4.3M tokens at 150k+ context (agent-hiccups C7)
+  Rule: chain the per-repo checks in one background call (or one agent) that reports once, so one notice wakes the session.
+  Promoted 2026-12-15: kit `token-cost` skill section 1 (PR #58, LESSONS-LOG).
+- 2026-12-16 | hiccup | C7 subagent and child-session notices
+  What: builders that background their own gate or commit, and child sessions that end interim turns ("waiting", "Monitor armed") or SendMessage their owner question to the parent, woke the parent at 150-420k context for text-only "still waiting" or relay turns; about 70 such wakes across 9 sessions, one session alone about 40M tokens. Covers more than the per-repo gate entry above.
+  Cost: about 12,000 s of idle wakes, about 60M tokens, 9 sessions (agent-hiccups C7, audited 2026-12-16)
+  Rule: builder briefs run their own checks in one wait call and report once; a child session asks the owner at its own turn end, never via the parent; the parent answers an interim notice with one line and no tool call.
+  Promoted 2026-12-16: kit `token-cost` skill section 2 (PR #61); C7 now skips turn-ending answers (PR #63).
+- 2026-12-16 | hiccup | B4 cross-session coordination
+  What: a parent ran an owner sudo step a child had asked about without telling the child, the child ran it again (owner typed the password twice); a second session opened duplicate PRs for work whose PRs were still open; an owner rule given to the parent ("reuse existing tokens, delete none") never reached a child, so the owner interrupted to repeat it; a parent removed a child's worktree while the child was active.
+  Cost: 2 extra owner sudo or interrupt rounds, 3 duplicate PRs, 5 sessions (agent-hiccups, audited 2026-12-16)
+  Rule: before a repo or owner step, list linked sessions and open PRs; forward each new owner rule verbatim to every running child; when acting on a child's pending ask, SendMessage the child that it is done; any session re-checks target state before an owner sudo step.
+  Promoted 2026-12-16: kit `token-cost` skill section 1, "Linked sessions" row (PR #61).
+- 2026-12-16 | hiccup | A1 ccd_turn tools, PreToolUse hook timeout
+  What: wrap_up or update_plan hit "PreToolUse hook did not respond before its timeout" (30 s); sessions retried the identical call up to 3 times, and one closing message then skipped the required reply shape, drawing an owner correction.
+  Cost: about 400 s, about 4M tokens, 6 sessions (agent-hiccups A1/A2)
+  Rule: after one hook timeout on a ccd_turn tool, do not retry it that turn; write the closing message in the full reply shape.
+  Promoted 2026-12-16: kit `token-cost` skill section 6 (PR #61).
+- 2026-12-16 | hiccup | A1 git worktree remove
+  What: `git worktree remove` ran while the shell cwd was inside that worktree; getcwd broke the next 1-3 commands; twice in one session, once after a compaction; a memory note with the exact command shape already existed.
+  Cost: about 40 s, about 1.5M tokens, 4 sessions (agent-hiccups A1/A5)
+  Rule: remove a worktree only with `git -C <main checkout> worktree remove <wt>` from a cwd outside it; prose did not hold: a guard should refuse it.
+  Not a guard: the kit retired its Bash guard hook (decision 31, 2026-12-07); promoted 2026-12-16 as a kit `token-cost` skill section 6 row instead (PR #67).
+- 2026-12-16 | hiccup | C10/E3 unmeasured claims in reports
+  What: reports stated a wrong kit commit, a wrong branch count, a "cap exists today" that did not exist, and an unproven cause as fact in a retro table; each was found only on an owner "revalidate" or a later failure.
+  Cost: 5 owner round trips, 5 sessions (agent-hiccups review C10/E3)
+  Rule: every count, hash or "exists" claim in a report or design round comes from a command run in that turn; an unproven cause is labelled a hypothesis.
+  Promoted 2026-12-16: kit `token-cost` skill section 7 (PR #61); self-retraction trigger C11 (PR #64).
+- 2026-12-16 | hiccup | /goal judge pulls in out-of-scope work
+  What: the goal Stop-hook judge read "Finding (surfaced)" and "Not re-checked" lines as unmet; the session withdrew its own task card and did the extra fix in-session (about 70 min past the goal; owner: "what taking it so long"); in another session the judge restarted work at 351k context.
+  Cost: about 4,100 s, about 15M tokens, 2 sessions (agent-hiccups review C9/D6)
+  Rule: under /goal, list items outside the goal text as "out of goal scope, carded" and never pull a carded task back in to satisfy the judge.
+  Promoted 2026-12-16: kit `token-cost` skill section 1, `/goal` row (PR #61).
+- 2026-12-16 | hiccup | owner sudo and credential handovers
+  What: a root rollout took 6 owner sudo rounds over about 80 min (precheck, store creds, chmod, setup, log dumps), a chmod 0600 step was missed in two repos, sudo was started in a terminal tab while the owner was away and timed out, "done" replies came while the prompt still waited, and the owner was asked to paste tokens already in the secrets store.
+  Cost: about 100 min owner time, 4 sessions (agent-hiccups review D7)
+  Rule: list the secrets store and offer reuse before asking for a credential; put every root step in one fail-fast script; start a sudo tab only once the owner says they are at the keyboard; read_terminal before reading its output file.
+  Promoted 2026-12-16: kit `token-cost` skill section 7 (PR #61).
+- 2026-12-16 | hiccup | deploy switch flipped before acceptance
+  What: a deploy-source switch was set to the new local path before its credentials were checked and its acceptance run passed; setup skipped the timer and acceptance failed, leaving a stretch with no deploy path; a second repo repeated it.
+  Cost: about 70 min and 20 min with no deploy path, 2 sessions (agent-hiccups review)
+  Rule: flip a deploy or traffic switch only after the new path's acceptance run passes.
+  Promoted 2026-12-16: kit `project-template/CODING_STANDARDS.md` rule 11 (PR #61).
+- 2026-12-16 | hiccup | fan-out before one agent proves its inputs
+  What: three sandboxed reviewer agents went out together and all stopped on a token file the sandbox hides, after the same session had noted that the token needs the unsandboxed shell; an earlier session that day had already found the workaround (build review input outside, pass the file).
+  Cost: about 4 min, 4 wasted agents, 2 sessions (agent-hiccups review B4/E2)
+  Rule: before fanning out N agents, let one show it can reach its inputs; sandboxed agents get secret-derived input built outside the sandbox.
+  Promoted 2026-12-16: kit `token-cost` skill section 2 (PR #61); trigger E4 (PR #64).
+- 2026-12-16 | hiccup | D5 owner wording
+  What: "do 3 times loop review and validation" was run as three 70 s analysis passes ending in "don't build it", and the owner reopened it the same day as a /goal that built the script; an owner email draft came out long though "concise format" had been asked one branch earlier ("make it concise").
+  Cost: one reopened task, one redraft, 3 sessions (agent-hiccups review D5)
+  Rule: "N loops" means each loop changes something and re-measures, ask if unsure; owner-facing drafts are concise by default.
+  Promoted 2026-12-16: kit `token-cost` skill section 7 (PR #61); D2 catches short corrections (PR #64).
+- 2026-12-16 | hiccup | B4 fix coverage and loose ends
+  What: a component removal missed two render sites listed in its own first search and dropped a date other text still promised (2 extra PRs); a lock fix covered one entry path but not the other (extra PR); a new test passed on the old code; a superseded PR stayed open until the owner asked; a reviewer advisory raised by 2 of 3 reviewers was neither fixed nor listed; a done report offered to "leave" two defects the agent had caused (owner: "No, fix them").
+  Cost: 4 extra PRs, 2 owner turns, 4 sessions (agent-hiccups review B4/E2/D2)
+  Rule: before done, check off every render site, datum and entry path the change touches, prove the new test fails on the old code, close the superseded PR in the same step, fix or list every reviewer advisory, and fix self-caused defects.
+  Promoted 2026-12-16: kit `project-template/CODING_STANDARDS.md` rule 12 (PR #61).
+- 2026-12-16 | gotcha | git, rebase of a pushed PR branch
+  What: rebasing a pushed PR branch onto a moved main needed a force push, which is denied; the refresh helper refused, so a replacement PR and an owner decision to close the old one followed; merging main into the branch later worked.
+  Cost: about 15 min, 2 owner decisions, 1 session
+  Rule: once a PR branch is pushed, bring in main by merge, never by a local rebase.
+  Promoted 2026-12-16: kit `token-cost` skill section 6 (PR #61).
+- 2026-12-16 | cost | startup context
+  What: sessions start at 70-92k context before the first prompt (always-loaded rules, MAIN.md, memory index, skill and tool listings), so 150k arrives after a few reads; one skill load (an API reference) adds about 48k in one step.
+  Cost: B2 fired in 7-minute sessions; 8+ sessions (agent-hiccups B2)
+  Rule: measure the always-loaded context per source and cut it below about 40k; a large reference skill is read by a subagent that returns only the needed facts.
+  Promoted 2026-12-16: server rules split into on-demand files, first call 88,965 -> 77,159 tokens (-13.3%, one sample); trigger B3 startup context over 60k (PR #64). 40k is out of reach from server files: system prompt and tool schemas are about 40k alone; remaining cuts are owner settings (plugins, connectors, hooks) and a MAIN.md split (no drop yet).
+- 2026-12-16 | gotcha | install.sh in a terminal tab
+  What: the kit install waited on an interactive access prompt; run_in_terminal opens a new tab and cannot answer it, and writing the answers file is deny-listed.
+  Cost: about 6.5 min, 1 session
+  Rule: install.sh and bootstrap read stdin only when a tty is attached, or document running them with `</dev/null` and the answers in env.
+  Promoted 2026-12-16: install.sh gives bootstrap the tty only when piped, answers documented in 02-install.md, `tests/install-tty-test.sh` (PR #63).
+- 2026-12-16 | false-positive | agent-guard git config read
+  What: agent-guard blocked a read-only `git config core.hooksPath` query as "git settings that run programs", in main and 2 subagents.
+  Rule: agent-guard allows `git config` reads (no value, `--get`, `--list`).
+  Dropped 2026-12-16: agent-guard was retired 2026-12-07 (decision 31); the hit predates that.
+- 2026-12-16 | gotcha | shell, jq on an empty file list
+  What: `files=$(ls -t */*.jsonl)` came back empty, so `jq ... $files` read stdin and hung 13 min until killed.
+  Rule: guard file lists with `[ -n "$files" ] || exit 1` and give jq or grep `</dev/null`.
+  Promoted 2026-12-16: kit `token-cost` skill section 6 (PR #61).
+- 2026-12-16 | gotcha | headless claude -p in tests
+  What: a permission test through headless `claude -p` failed "Not logged in", so the planned check never ran and stayed untested.
+  Rule: check the binary is logged in before planning a headless test, else hand the owner the one-line test.
+  Promoted 2026-12-16: kit `token-cost` skill section 6 (PR #61).
+- 2026-12-16 | gotcha | browser extension vs server localhost
+  What: a server-local preview URL was opened in the browser extension, which runs on the owner's machine and cannot reach the server.
+  Rule: local previews use the server's headless Chromium; the extension is for public URLs.
+  Promoted 2026-12-16: server browser rule (branch not merged yet).
+- 2026-12-16 | false-positive | agent-hiccups noisy triggers
+  What: audit of 29 sessions: A8 counted run_in_terminal and AskUserQuestion owner waits (4 groups); E1 fired on 17 agent pairs that ran one after another; C7 fired on end-of-turn answers and notification replies; A1 on grep exit 1 or `grep -c` printing 0; A5/A10 on test output holding loopback addresses; A9 on background runs resumed by notifications; B2 counted a rewound session's shared prefix twice and fired on 90k-start short sessions; D2 fired on a task-notification and missed owner prompts sent as queued_command; A1 time included overnight idle gaps.
+  Rule: A8 skip owner-wait tools; E1 require overlapping spans; C7 skip turn-ending answers and weight by context; A1 skip no-match greps; A9 skip notification-resumed background runs; B2 dedupe derived-from prefixes and measure growth over start; D2 read queued_command; cap A1 time at the gap to the next event.
+  Promoted 2026-12-16: `hiccup_rules.py` (PR #63). Rescan of 49 sessions: A3 4->2, E1 6->2, C7 16->2, B2 32->20; A8 24->25 (remaining hits are real 120 s+ commands); A6 8->8 and A5/A10 loopback: no rule given, left open.
+- 2026-12-16 | detector-gap | agent-hiccups
+  What: missed hiccups in the 2026-12-16 audit: error text returned with exit 0 (piped through tail or in a loop); more than one PR or ship per owner request, land refused twice; more than 2 review rounds on one PR; self-retraction text ("I was wrong", "correction:"); the same owner sudo step in two linked sessions; an owner rule repeated in a child; short owner corrections ("make it concise", "taking so long"); sibling agents failing on the same first error; a deploy switch set before a failed setup; a goal judge followed by dismiss_task; startup context over 60k; "I would leave" beside a caused finding.
+  Rule: new triggers for these signals, thresholds as listed (ships per request 2, review rounds 3, startup context 60k), home G.
+  Promoted 2026-12-16 in part: A13 exit-0 error text, B3 startup context, C11 self-retraction, C12 PRs per request, C13 review rounds, E4 same first error (PR #64, `hiccup_more.py`). Left open, need judgment or cross-session links: duplicate owner sudo across sessions, owner rule repeated in a child, deploy switch before a failed setup, goal judge then dismiss_task, "I would leave" beside a caused finding.
+- 2026-12-16 | hiccup | seen again (no new cause)
+  What: audit of 29 sessions (2026-12-01 to 12-16) found known causes again: no fresh session over 150k at task boundaries in 14 sessions, including 2 after its 2026-12-14 promotion (no drop); agents over 40 calls (up to 119) in 7 sessions, all before that promotion; the 120-180 s foreground cut and polling in 4 sessions, before promotion; the read-only PLAYWRIGHT_BROWSERS_PATH breaking install.sh again on 2026-12-16 (no drop).
+  Rule: tighten the fresh-session rule: a session over 150k offers the fresh start before taking the next owner request, not after; recheck the others on the next scan.
+  Promoted 2026-12-16: kit `03b-MAIN.md` section 7 and `token-cost` skill section 1 (PR #61); PLAYWRIGHT_BROWSERS_PATH and the others: recheck on the next scan.
+- 2026-12-16 | hiccup | cross-repo port of a count change
+  What: a change that raised a documented check count was cherry-picked into two sibling repos; the hand-resolved conflicts updated the main count lines, but a report-table row and a prose sentence kept the old number in all three repos. Two reviewer advisories and one extra commit, CI and review round per repo.
+  Rule: after a change that moves a documented number, grep the old number across the touched docs and skills of every repo before the first push.
+- 2026-12-16 | gotcha | install.sh, concurrent runs
+  What: two sessions ran install.sh at the same time; each broke the other's source-cache clone (a failed git fetch, then a failed rm), and the third run passed.
+  Cost: 2 failed installs, 1 session
+  Rule: install.sh takes a lock (flock) on its source cache; until then, one install per machine at a time.
+- 2026-12-16 | gotcha | rule promotion, MAIN.md budget
+  What: a rule-promotion brief added text to MAIN.md without knowing it was at its 2,200-token budget; CI failed at 2,230, and a rule had to move back out.
+  Cost: 1 CI round, 1 session
+  Rule: before adding MAIN.md text, measure `wc -c 03b-MAIN.md` against the budget (about 7,921 characters) and prefer a token-cost row.
