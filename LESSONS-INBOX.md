@@ -40,22 +40,27 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: 124 of 431 agents ran over 40 calls (agent-token-usage).
   Cost: 81% of agent tokens; 233k per call after call 40 vs 107k before
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+  Kept 2026-12-16: tightened in PR #41 and #61; another server's last 2 days show 0 of 49 agents over 40 calls. Drop when the source server's next weekly report shows it gone.
 - 2026-12-14 | cost | token-usage main-context
   What: main session context median 244k per call (agent-token-usage).
   Cost: 3300 of 3608 main calls read over 150k
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
+  Kept 2026-12-16: tightened in PR #61 and the context-nudge hook (PR #72); another server's last 2 days: median 179k, 2264 of 3485 over 150k (65%). Not gone.
 - 2026-12-14 | cost | token-usage one-tool-calls
   What: 72% of agent calls carried one tool call (agent-token-usage).
   Cost: each extra call re-reads the context
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+  Kept 2026-12-16: another server's last 2 days: 64%. Not gone.
 - 2026-12-14 | cost | token-usage file-reads
   What: 700 whole-file reads over 5 KB and 81 repeat reads (agent-token-usage).
   Cost: each stays in the context and is re-read on every later call
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
+  Kept 2026-12-16: another server's last 2 days: 31 whole-file reads over 5 KB, 2 repeat reads. Drop when the source server's next weekly report shows a like drop.
 - 2026-12-14 | cost | token-usage schema-loads
   What: 31 ToolSearch loads in one session (agent-token-usage).
   Cost: loaded schemas are re-read on every call
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
+  Kept 2026-12-16: another server's last 2 days show no schema-load warning. Drop when the source server's next weekly report shows it gone.
 - 2026-12-14 | gotcha | kit tests, arguments
   What: secrets-test and repo-access-test take a second argument (the fnox folder); run without it they stop on "$2: unbound variable" and were reported as real failures.
   Rule: run kit tests with the arguments the CI workflow passes (distro-install.yml), or have each test print its usage line on a missing argument.
@@ -184,6 +189,7 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-16 | hiccup | cross-repo port of a count change
   What: a change that raised a documented check count was cherry-picked into two sibling repos; the hand-resolved conflicts updated the main count lines, but a report-table row and a prose sentence kept the old number in all three repos. Two reviewer advisories and one extra commit, CI and review round per repo.
   Rule: after a change that moves a documented number, grep the old number across the touched docs and skills of every repo before the first push.
+  Promoted 2026-12-16: kit `project-template/CODING_STANDARDS.md` rule 12 (LESSONS-LOG).
 - 2026-12-16 | gotcha | install.sh, concurrent runs
   What: two sessions ran install.sh at the same time; each broke the other's source-cache clone (a failed git fetch, then a failed rm), and the third run passed.
   Cost: 2 failed installs, 1 session
@@ -234,23 +240,30 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-16 | tool | Playwright browser cache drift
   What: the page-look script failed with "Executable doesn't exist ... chromium_headless_shell-1228" while the cache held only build 1255; the pinned @playwright/test needed its own build.
   Rule: on that error, run `npx playwright install chromium --only-shell` from the browser-test package dir (the pinned version), never upgrade the pin to match the cache.
+  Dropped 2026-12-16: a server's own browser-test script; the kit's generated `scripts/e2e-push.sh` already runs `npx playwright install chromium` for the repo's pinned version before each run (LESSONS-LOG).
 - 2026-12-16 | correction | differential-review on security-trigger work
   What: the secret-read guard (decision 45) was merged with differential-review skipped for cost; the review run after the merge found a High bypass (a `#` comment line hid every later read) plus 5 Medium gaps, so a second PR was needed.
   Cost: 1 extra PR, 3 extra CI runs (about 20 to 30 min each), the guard live with the High hole for about 2 h (session transcript).
   Rule: on security-trigger work run differential-review before the merge (MAIN.md section 3), never defer it for cost.
+  Promoted 2026-12-16: kit `token-cost` skill section 4 (LESSONS-LOG); `MAIN.md` is at its budget (2,199 of 2,200).
 - 2026-12-16 | gotcha | `agent-secret-guard` parser, shlex
   What: the guard turned new lines into `;` and parsed with shlex, whose default `commenters` is `#`, so an unquoted `#` (a comment line, `a#b`, `${#arr}`) hid the rest of the command from the check.
   Rule: when a command is tokenized with shlex for a security check, set `commenters = ""` and test a comment line followed by a protected read (fixed in kit PR #77).
+  Promoted 2026-12-16: `secret-guard.py` sets `commenters = ""`, comment-line case in `tests/secret-guard-test.sh` (PR #77); general rule in `token-cost` section 6, Bash guards row (LESSONS-LOG).
 - 2026-12-16 | gotcha | headless permission probe (`claude -p`)
   What: probing Read() deny rules with fixture names like `cred/token.txt` made the model refuse on its own (user CLAUDE.md rules), so refusals looked like denials; and a hook that reads settings from disk does not see rules passed with `--settings`.
   Rule: probe with neutral fixture names, `--setting-sources project`, and score only `permission_denials`; pass a hook its own rules file (`CLAUDE_CONFIG_DIR=<dir>` in the hook command).
+  Promoted 2026-12-16: kit `token-cost` section 6, headless `claude -p` row (LESSONS-LOG).
 - 2026-12-16 | hiccup | Bash guard false positives
   What: the first secret-read guard denied 81 of 2,072 distinct Bash commands from 3 days of real sessions (quote-blind splitting, `*.key` matching jq's `.key`, `ssh -i`); replaying the same history after fixes brought it to 11 of 2,888, all real reads or text-only mentions.
   Rule: before shipping or changing a PreToolUse Bash guard, replay recent transcript Bash commands through it and classify every deny; keep the replay count in the PR.
+  Promoted 2026-12-16: kit `token-cost` section 6, Bash guards row (LESSONS-LOG). No replay script yet: build one if a second guard change needs it.
 - 2026-12-16 | gotcha | live `agent-secret-guard`, verification commands and subagent fixtures
   What: once installed, the guard refused the session's own checks whose command text named a protected path (`printf '{...cat ~/.ssh...}' | guard`), and a subagent could not write fixtures naming protected folders from Bash.
   Rule: write hook-event JSON and fixtures with the Write tool and pipe the file in; give subagents stand-in names for protected folders in fake-HOME tests.
+  Promoted 2026-12-16: kit `token-cost` section 6, Bash guards row (LESSONS-LOG).
 - 2026-12-16 | hiccup | kit CI, openSUSE Leap 15.6 install job
   What: the Leap 15.6 job failed 3 of 5 runs in one day on mirror errors (zypper exit 106 "Failed to retrieve new repository metadata", then the 30-minute job timeout), which turned the `gate` check red on two PRs with no kit change at fault.
   Cost: 3 re-runs, 2 merges held about 1 to 2 h (session transcript).
   Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
+  Kept 2026-12-16, owner decision: the logs show each failing repo hung 3 to 5 min on a curl timeout (Leap: 3 update repos, about 14 min, then the 30-min job limit; Tumbleweed: OSS repo skipped, exit 104), so a retry adds time and does not fix it. Options: prune the unused openSUSE repos in `tests/distro.sh`, or let the openSUSE jobs not fail `gate`. Every run since 07:19 UTC passed.

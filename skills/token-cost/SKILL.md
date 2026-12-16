@@ -52,7 +52,7 @@ These rules beat a plugin skill's advice on agent size, briefs, resume and paral
 
 ## 4. Not a cost
 
-Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1,000 characters per run). Never cut a review or wrap test output to save tokens.
+Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1,000 characters per run). Never cut a review or wrap test output to save tokens. On security-trigger work (`MAIN.md` section 3) `differential-review` runs before the merge, never deferred for cost. Why: 2026-12-16 a guard merged unreviewed had a High bypass that the review after the merge found: 1 extra PR, 3 CI runs, about 2 h live with the hole.
 
 ## 5. Measure and learn
 
@@ -72,7 +72,8 @@ Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1
 - Git: once a PR branch is pushed, bring in a moved main by merge, never by a local rebase: a rebase needs a force push, which the owner's settings or branch protection may deny. Why: one rebase cost about 15 min, a replacement PR and 2 owner decisions.
 - Git: remove a worktree only with `git -C <main checkout> worktree remove <wt>`, run from a cwd outside that worktree. The kit has no Bash guard for it (decision 31), so this line is the rule. Why: in 4 sessions the shell cwd was inside the removed worktree and getcwd broke the next 1 to 3 commands: about 40 s and 1.5M tokens.
 - Desktop task tools (`update_plan`, `wrap_up`): after one "PreToolUse hook did not respond" timeout, do not retry that tool in that turn; write the closing message in the full reply shape (`MAIN.md` section 6) anyway. Why: identical retries up to 3 times, about 400 s and 4M tokens in 6 sessions, and one reply that skipped the shape drew an owner correction.
-- Headless `claude -p` in a test: check the binary is logged in before planning on it; not logged in: hand the owner the one-line test. Why: a permission test failed "Not logged in" and the planned check never ran.
+- Headless `claude -p` in a test: check the binary is logged in before planning on it; not logged in: hand the owner the one-line test. Permission probes: neutral fixture names (a name like `token.txt` makes the model refuse on its own, which looks like a denial), `--setting-sources project`, score only `permission_denials`; a hook that reads settings from disk does not see `--settings`, so give it its own config dir in the hook command. Why: a permission test failed "Not logged in" and the planned check never ran; model refusals were read as denials.
+- Bash guards (PreToolUse): before shipping or changing one, replay recent transcript Bash commands through it, classify every deny, and put the count in the PR. Tokenizing with `shlex` for a check: set `commenters = ""` and test a comment line followed by a guarded command. Once a guard is live, write hook-event JSON and fixtures that name guarded paths with the Write tool and pipe the file in; give subagents stand-in names in fake-HOME tests. Why: 2026-12-16 the first secret guard denied 81 of 2,072 real commands (11 of 2,888 after fixes); shlex's default `#` comment hid every later read; the live guard refused the session's own checks.
 
 ## 7. Handover to the owner
 

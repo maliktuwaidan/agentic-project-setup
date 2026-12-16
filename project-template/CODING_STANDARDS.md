@@ -20,7 +20,7 @@ Only judgment rules go here. A rule a tool can check becomes a lint rule, pre-co
 9. A new CSS class name in a mockup or page was checked against the live site's CSS, so it clashes at no breakpoint.
 10. A rewrite of a path or name also greps test fixtures (fake HOME, stub files) for the old value, not only the code that runs it.
 11. A deploy or traffic switch flips to a new path only after that path's credentials were checked and its acceptance run passed.
-12. A fix reaches everything it touches: every render site and date from its own first search, every entry path of the bug; a new test was seen to fail on the old code; a superseded PR is closed in the same step; every reviewer advisory is fixed or listed; defects the change caused are fixed, not offered to leave.
+12. A fix reaches everything it touches: every render site and date from its own first search, every entry path of the bug; a new test was seen to fail on the old code; a superseded PR is closed in the same step; every reviewer advisory is fixed or listed; defects the change caused are fixed, not offered to leave. A change that moves a documented number (a count, a limit) greps the old number in every doc and skill of every repo it is ported to, before the first push.
 13. <add rules here only after /retro proposes them and you approve>
 
 ## Log
