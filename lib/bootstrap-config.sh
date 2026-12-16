@@ -4,7 +4,8 @@
 
 # ---------- permissions (no sandbox: every Bash command runs with no prompt) ----------
 # Owner choice 2026-12-07 (decision 31): no Bash sandbox, no Bash deny or ask rules, no agent-guard hook.
-# Read and Edit deny rules stay: they stop the Read and Edit tools only, not Bash.
+# Read and Edit deny rules stay: they stop the Read and Edit tools. Decision 45: agent-secret-guard denies Bash
+# commands that name a Read()-denied path (rtk's hook auto-allows a rewritten `cat`, which skips Claude Code's check).
 PERM_DENY='[
   "Read(**/.env)",
   "Read(**/.env.*)",
@@ -97,6 +98,8 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 150000). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
+# agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
+GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
 
 # ---------- settings merge (keeps the user's own entries) ----------
 merge_settings() { # merge_settings <settings.json>
@@ -106,7 +109,8 @@ merge_settings() { # merge_settings <settings.json>
   jq --argjson deny "$PERM_DENY" --argjson allow "$PERM_ALLOW" \
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
-     --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" '
+     --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
+     --arg guard "$GUARD_HOOK_CMD" '
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def prune: if type == "object" then (map_values(prune) | with_entries(select(.value != [] and .value != {}))) else . end;
@@ -121,8 +125,9 @@ merge_settings() { # merge_settings <settings.json>
         .hooks[$e[0]] = (nohook(.hooks[$e[0]]; "bin/agent-hiccups")
           + (if $hon == "1" then [{"matcher": $e[1], "hooks": [{"type": "command", "command": $hk, "async": true, "timeout": 10}]}] else [] end))
         | if .hooks[$e[0]] == [] then del(.hooks[$e[0]]) else . end)
-    | .hooks.PreToolUse = (nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate")
-        + [{"matcher":"Agent","hooks":[{"type":"command","command":$cpu,"timeout":60}]}])
+    | .hooks.PreToolUse = (nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard")
+        + [{"matcher":"Agent","hooks":[{"type":"command","command":$cpu,"timeout":60}]},
+           {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10}]}])
     | .hooks.UserPromptSubmit = (nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge")
         + [{"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
@@ -226,6 +231,8 @@ install_config() {
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
   sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
   chmod 755 "$BIN_DIR/agent-context-nudge"
+  sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
+  chmod 755 "$BIN_DIR/agent-secret-guard"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
   ln -sfn "$HERE/report.sh" "$BIN_DIR/agent-stack-report"   # link: it reads install.sh from the kit
