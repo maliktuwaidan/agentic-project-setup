@@ -222,20 +222,9 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Promoted 2026-12-16: `token-cost` section 6 row (PR #72).
 
 <!-- from server-b9f5f3, synced 2026-12-16 -->
-- 2026-12-16 | false-positive | agent-hiccups A11
-  What: A11 counted the desktop app's own notice on a subagent's task-list call (hook error, "not shown: you are a subagent") as a blocked hook, about one hit per subagent in 4 of 27 audited sessions; none was a real block.
-  Cost: no time lost; trigger noise only (agent-hiccups, 27 sessions)
-  Rule: skip hook events on `mcp__ccd_turn__*` calls in A11, as A3 already does.
-- 2026-12-16 | false-positive | agent-hiccups A1, A2
-  What: A PreToolUse hook timeout with "host client may be unreachable" counted as tool errors (A1) and, repeated, as the same call failing again (A2: 4 hits, its only hits in 60 days); the cause was the host app, not the agent.
-  Cost: 3 of 27 sessions; the calls did not run, no agent mistake (agent-hiccups)
-  Rule: count host hook timeouts apart from tool errors in A1 and A2 (own label, or skip).
-- 2026-12-16 | hiccup | branch tool, multi-app change set start
-  What: An agent named every app in one change-set start; the branch tool refuses apps outside its scope (by design, before any change), so the whole call failed and was rerun; seen in 2 sessions.
-  Cost: 1 extra call each, seconds, 2 sessions (agent-hiccups)
-  Rule: the entry doc's branch-start line names which apps it takes, so an agent lists only those.
 - 2026-12-16 | hiccup | D4 secret-read guard, command substitution
   What: An agent read a credential file into a shell variable with `var=$(<reader> <credential file>)`; the server's read guard denies the plain `<reader> <credential file>` but still lets the assignment form through (probed 2026-12-16 on a missing path).
   Cost: 1 session; an owner rule (never read secret values) broken, no time lost (agent-hiccups)
   Rule: a secret-read guard checks the verb of every command inside `$(...)` and backticks, not only each segment's first word.
   Status: fixed in this server's own guard 2026-12-16: it judges each `$(...)` and backtick body, treats `$(< file)` as a read, and skips single-quoted and escaped text. The kit's core guard may have the same gap.
+  Triage 2026-12-16: the kit ships no Bash guard; its credential paths rely on `Read()` deny rules. Probe (headless, Bash allowed, a `Read()` deny on a test folder): Claude Code itself denies `x=$(cat <file>)` there, so this form is covered. A related shell-read case is open with the owner before it is written up here.

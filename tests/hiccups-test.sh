@@ -134,6 +134,10 @@ for i in range(3):   # agent-cpu-gate refusals are intended: s2 stays clean
     c.call("Agent", {"prompt": f"p{i}"}, "CPU gate: 90% of total CPU in use after 20 s (limit 50%). No new agent now.", True)
 for _ in range(4):   # identical task-list advances are by design: no A3
     c.call("mcp__ccd_turn__update_plan", {"advance": True}, "Plan updated.")
+# host notices, not agent errors: no A1, A2 or A11
+c.call("mcp__ccd_turn__update_plan", {"advance": True}, "PreToolUse:mcp__ccd_turn__update_plan hook error: Not shown: you are a subagent, and the app shows only the main conversation's task list and wrap-up.", True)
+for _ in range(2):
+    c.call("Bash", {"command": "ls"}, "PreToolUse hook did not respond before its timeout (host client may be unreachable). The tool call was not executed.", True)
 c.save(f"{P}/-a/s2.jsonl")
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
