@@ -21,4 +21,10 @@ run() { # run <shell line> in a pseudo-terminal, so /dev/tty opens; prints what 
 [ "$(run "sh $KIT/install.sh </dev/null")" = none ] && ok "</dev/null: bootstrap gets no terminal" || no "</dev/null: bootstrap got a terminal (a prompt would wait)"
 [ "$(run "cat $KIT/install.sh | sh")" = tty ] && ok "piped: bootstrap gets the terminal" || no "piped: bootstrap got no terminal"
 
+# an untracked folder in the clone (app worktrees) is no local change; an edited kit file is
+mkdir -p "$T/kit/.claude/worktrees/w" && touch "$T/kit/.claude/worktrees/w/f"
+[ "$(run "sh $KIT/install.sh </dev/null")" = none ] && ok "untracked folder: install goes on" || no "untracked folder: install refused"
+echo x >> "$T/kit/bootstrap.sh"
+[ "$(run "sh $KIT/install.sh </dev/null")" = missing ] && ok "edited kit file: install refuses" || no "edited kit file: install went on"
+
 rm -rf "$T"; exit "$fails"
