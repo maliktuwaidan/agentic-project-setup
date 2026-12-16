@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Usage: tests/install-tty-test.sh <kit dir>
+# install.sh hands bootstrap the terminal only when piped (curl | sh); </dev/null keeps it off, so no prompt waits.
+set -uo pipefail
+KIT="$(cd "$1" && pwd)"; T=/tmp/install-tty-test
+rm -rf "$T"; mkdir -p "$T/home"
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state" AGENT_STACK_REPORT=0
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
+command -v script >/dev/null || { echo "FAIL script (util-linux) missing"; exit 1; }
+
+# a kit clone whose bootstrap.sh records whether its stdin is a terminal
+git init -q -b main "$T/seed"
+printf '#!/usr/bin/env bash\nif [ -t 0 ]; then echo tty; else echo none; fi > "%s/seen"\n' "$T" > "$T/seed/bootstrap.sh"
+git -C "$T/seed" add -A && git -C "$T/seed" commit -qm init && git clone -q "$T/seed" "$T/kit"
+export AGENT_STACK_DIR="$T/kit" AGENT_STACK_REF=main
+
+run() { # run <shell line> in a pseudo-terminal, so /dev/tty opens; prints what bootstrap saw
+  rm -f "$T/seen"; script -qec "$1" /dev/null >/dev/null 2>&1; cat "$T/seen" 2>/dev/null || echo missing
+}
+[ "$(run "sh $KIT/install.sh </dev/null")" = none ] && ok "</dev/null: bootstrap gets no terminal" || no "</dev/null: bootstrap got a terminal (a prompt would wait)"
+[ "$(run "cat $KIT/install.sh | sh")" = tty ] && ok "piped: bootstrap gets the terminal" || no "piped: bootstrap got no terminal"
+
+rm -rf "$T"; exit "$fails"

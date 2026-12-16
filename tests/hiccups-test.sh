@@ -26,7 +26,7 @@ class S:
     def iso(s, t):
         return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     def rec(s, d, dt=10):
-        s.t += dt; d.update(sessionId=s.sid, cwd=s.cwd, timestamp=s.iso(s.t)); s.lines.append(d)
+        s.t += dt; d.update(sessionId=s.sid, cwd=s.cwd, timestamp=s.iso(s.t), uuid=f"u{s.sid}-{len(s.lines)}"); s.lines.append(d)
     def prompt(s, text):
         s.rec({"type": "user", "message": {"role": "user", "content": text}})
     def say(s, text="x", ctx=20_000, **kw):
@@ -70,12 +70,35 @@ for _ in range(3):
     s.call("Bash", {"command": "python3 x.py"}, "SyntaxError: invalid syntax", True)            # A12
 s.sys(subtype="compact_boundary", compactMetadata={"trigger": "auto", "preTokens": 180000})    # B1
 s.say("thinking", ctx=200_000)                                                                  # B2, C7 1/3
-s.say("still thinking"); s.say("more")                                                          # C7
+s.say("still thinking"); s.say("more"); s.say("the answer")                                    # C7 (the last one ends the turn)
 s.prompt("[Request interrupted by user]")                                                      # D1
-s.prompt("no, I said use the other file")                                                      # D2
+s.rec({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "no, I said use the other file"}})  # D2, queued
 s.call("Bash", {"command": "git revert HEAD --no-edit"})                                       # D3
 s.call("Edit", {"file_path": f"{A}/app.py", "old_string": "c", "new_string": "d"})            # C6: no check after
+s.t += 30_000; s.call("Bash", {"command": "make x"}, "Exit code 2\nboom", True)                 # A1 time skips the idle night
 s.save(f"{P}/-a/s1.jsonl")
+f = S("s6", A, B0)                                                                              # fork of s1: shared prefix not counted again
+f.lines = [dict(x, sessionId="s6") for x in s.lines]
+f.lines.insert(0, {"type": "derived-from", "sessionId": "s6", "sessions": [{"id": "s1", "via": "fork"}]})
+f.t = s.t; f.prompt("next"); f.say("done")
+f.save(f"{P}/-a/s6.jsonl")
+q = S("s5", A, B0 + 4000)                                                                       # false alarms of the 2026-12-16 audit
+q.prompt("find it")
+for p in ("foo", "bar", "baz"):                                                                 # A1: grep with no match
+    q.call("Bash", {"command": f"grep -c {p} x.txt"}, "Exit code 1\n0", True)
+q.call("Bash", {"command": "rg qux"}, "Exit code 1", True)
+q.call("AskUserQuestion", {"questions": []}, "a", wait=600)                                     # A8: owner waits
+q.call("mcp__terminal__run_in_terminal", {"command": "sudo x"}, "done", wait=300)
+for _ in range(3):                                                                              # A9: background runs, woken by a notice
+    q.call("Bash", {"command": "sleep 60; gh run view 1", "run_in_background": True}, "started")
+for _ in range(3):
+    q.prompt("<task-notification><summary>build still broken</summary></task-notification>")    # D2: not the owner
+    q.say("noted, still waiting", ctx=90_000)                                                   # C7: turn-ending answers
+q.say("summary", ctx=160_000)                                                                   # B2: 70k growth over a 90k start
+q.save(f"{P}/-a/s5.jsonl")
+for k, t0 in (("1", B0 + 4000), ("2", B0 + 6000)):                                              # E1: one agent after the other
+    g = S("s5", A, t0); g.call("Edit", {"file_path": f"{A}/notes.md", "old_string": "a", "new_string": "b"})
+    g.save(f"{P}/-a/s5/subagents/agent-{k}.jsonl")
 for k, agent_calls in (("1", 41), ("2", 2)):                                                    # C8, E1
     g = S("s1", A, B0)
     for _ in range(agent_calls - 1):
@@ -117,6 +140,14 @@ has "$s1" "main:" "evidence points to transcript lines"
 s2="$("${H[@]}" show s2 2>&1)"
 has "$s2" "no trigger fired" "clean session: no finding"
 grep -qE '^[A-E][0-9]+ ' <<<"$s2" && no "clean session has a finding line" || ok "clean session has no finding line"
+a1s="$(grep -E '^A1 ' <<<"$s1" | sed -E 's/.* time ([0-9]+) s.*/\1/')"
+[ "${a1s:-99999}" -lt 3600 ] && ok "A1 time leaves out idle gaps" || no "A1 time leaves out idle gaps: $a1s s"
+s5="$("${H[@]}" show s5 2>&1)"
+for id in A1 A8 A9 B2 C7 D2 E1; do
+  if fired "$s5" "$id"; then no "false alarm $id stays quiet"; else ok "false alarm $id stays quiet"; fi
+done
+s6="$("${H[@]}" show s6 2>&1)"
+has "$s6" "no trigger fired" "fork: shared prefix not counted again"
 
 echo "pending"
 p="$("${H[@]}" pending 2>&1)"
