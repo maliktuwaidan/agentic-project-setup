@@ -273,3 +273,14 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
   Kept 2026-12-16, owner decision: the logs show each failing repo hung 3 to 5 min on a curl timeout (Leap: 3 update repos, about 14 min, then the 30-min job limit; Tumbleweed: OSS repo skipped, exit 104), so a retry adds time and does not fix it. Options: prune the unused openSUSE repos in `tests/distro.sh`, or let the openSUSE jobs not fail `gate`. Every run since 07:19 UTC passed. (seen again 2026-12-16: the Leap job timed out on #80, a re-run passed)
   Promoted 2026-12-16 (owner chose pruning): `tests/distro.sh` keeps only repo-oss on openSUSE; every kit package installed from it alone (Leap 15.6: 87 in 27 s, Tumbleweed: 98 in 16 s) (LESSONS-LOG). A Tumbleweed repo-oss outage can still fail the job.
+
+<!-- from server-b9f5f3, synced 2026-12-16 -->
+- 2026-12-16 | detector-gap | agent-hiccups pending, `mine()`
+  What: `pending --project <kit>` listed 45 sessions indexed under a parent folder's repo slug (none ran in the kit), because `mine()` also accepts a session whose repo folder contains the project (`inside(project, repo)`); `agent-lessons status` then asked for a kit /retro on those sessions.
+  Rule: `pending` and `status` count a session for a project only when its repo or cwd is inside the project; test: a parent-folder session is not pending for a child repo.
+- 2026-12-16 | tool-surprise | deploy security gate, scheduled scans
+  What: a release pipeline passed tests, then its deploy preflight refused: the last scheduled `security.yml` run had failed on a new dependency advisory published that morning. Scans run on a schedule, not on push, so fixing the lockfile did not clear the gate; a manual workflow dispatch of the scan, then of `ci.yml`, did.
+  Rule: before a release, read the latest scheduled scan's result; after a lockfile fix, dispatch the scan and wait for it to pass before the release pipeline reaches its preflight.
+- 2026-12-16 | tool-surprise | formatter after a dependency bump
+  What: a whole-app run of the out-of-tree format helper reported "already formatted" after a LiveView bump, but CI's `mix format --check-formatted` flagged 10 untouched templates (the new HTML formatter joins inline text differently). Passing the flagged paths explicitly fixed them.
+  Rule: after bumping a formatter plugin dependency, run the full lint check (tree-wide format check) before pushing, not the changed-files format helper.
