@@ -59,12 +59,15 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-14 | gotcha | kit tests, arguments
   What: secrets-test and repo-access-test take a second argument (the fnox folder); run without it they stop on "$2: unbound variable" and were reported as real failures.
   Rule: run kit tests with the arguments the CI workflow passes (distro-install.yml), or have each test print its usage line on a missing argument.
+  Promoted 2026-12-16: both tests print their usage line and exit 2 on a missing argument (LESSONS-LOG).
 - 2026-12-14 | gotcha | project-init release_type
   What: re-running agent-project-init rewrote .agent-stack.json release_type from simple to the newly detected elixir, while the kept release-please-config.json still says release-type simple; the two now disagree.
   Rule: on re-init, keep release_type when release-please-config.json exists (or read it from there), or warn on a mismatch.
+  Promoted 2026-12-16: `lib/init-plan.sh` reads release_type from a kept release-please-config.json; `tests/init-settings-test.sh` (LESSONS-LOG).
 - 2026-12-15 | gotcha | install chromium, PLAYWRIGHT_BROWSERS_PATH
   What: a server env PLAYWRIGHT_BROWSERS_PATH pointing at a read-only folder (an older Playwright's browsers) made install.sh die with "Chromium download failed" (real error: EACCES mkdir __dirlock); verify then passed on that folder's old headless shell, not the kit's revision.
   Rule: install and verify check that PLAYWRIGHT_BROWSERS_PATH is writable and holds the kit's Chromium revision; name the variable in the fail line.
+  Promoted 2026-12-16: `lib/bootstrap-browser.sh` `pw_dir_ok`: install dies naming the variable, verify fails on a read-only folder; `tests/e2e-push-test.sh` (LESSONS-LOG). Revision check not added: install fills a writable folder with the kit's revision.
 - 2026-12-15 | hiccup | D7 browser extension, owner sign-in
   What: the owner signed in in a different Chrome window or profile than the one the extension drives; three browser agents in a row landed on the same sign-in page before the session named the exact tab, and each role switch repeated the round.
   Cost: 4 owner waits, 1374 s; one extra agent run; 1 session (agent-hiccups D8)
@@ -188,10 +191,12 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: two sessions ran install.sh at the same time; each broke the other's source-cache clone (a failed git fetch, then a failed rm), and the third run passed.
   Cost: 2 failed installs, 1 session
   Rule: install.sh takes a lock (flock) on its source cache; until then, one install per machine at a time.
+  Promoted 2026-12-16: bootstrap `install_lock`: a second run waits up to 15 min, then fails; `tests/install-tty-test.sh` (LESSONS-LOG).
 - 2026-12-16 | gotcha | rule promotion, MAIN.md budget
   What: a rule-promotion brief added text to MAIN.md without knowing it was at its 2,200-token budget; CI failed at 2,230, and a rule had to move back out.
   Cost: 1 CI round, 1 session
   Rule: before adding MAIN.md text, measure `wc -c 03b-MAIN.md` against the budget (about 7,921 characters) and prefer a token-cost row.
+  Promoted 2026-12-16: `tests/token-audit-test.sh` checks `03b-MAIN.md` against the `MAIN_RULES` budget in the lint job, run locally in seconds (LESSONS-LOG).
 
 <!-- from server-28c40e, synced 2026-12-16 -->
 - 2026-12-16 | hiccup | A8/A9 CI wait in a main session

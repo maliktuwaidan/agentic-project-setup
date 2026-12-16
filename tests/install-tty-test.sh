@@ -27,4 +27,15 @@ mkdir -p "$T/kit/.claude/worktrees/w" && touch "$T/kit/.claude/worktrees/w/f"
 echo x >> "$T/kit/bootstrap.sh"
 [ "$(run "sh $KIT/install.sh </dev/null")" = missing ] && ok "edited kit file: install refuses" || no "edited kit file: install went on"
 
+# one install per server (they share the source cache): a second bootstrap waits for the lock, then fails
+if command -v flock >/dev/null; then
+  lock() { ( . "$KIT/bootstrap.sh"; install_lock "$1" ) >"$T/lock.out" 2>&1; }
+  mkdir -p "$T/home/.local/share/agent-stack"; exec 8>"$T/home/.local/share/agent-stack/install.lock"; flock -n 8
+  if lock 1; then no "second install ran while the lock was held"
+  elif grep -q 'still running' "$T/lock.out"; then ok "lock held: second install waits, then fails"
+  else no "lock held: $(cat "$T/lock.out")"; fi
+  exec 8>&-
+  lock 1 && ok "lock free: install goes on" || no "free lock refused: $(cat "$T/lock.out")"
+fi
+
 rm -rf "$T"; exit "$fails"

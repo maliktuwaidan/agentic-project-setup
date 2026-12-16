@@ -21,6 +21,21 @@ mcp_boot="$(sed -n 's/^PW_MCP_V="\([^"]*\)".*/\1/p' "$KIT/bootstrap.sh")"
 # shellcheck source=../lib/bootstrap-browser.sh
 . "$KIT/lib/bootstrap-browser.sh"
 for t in apt dnf yum zypper pacman; do [ -n "$(chromium_pkgs "$t")" ] && ok "Chromium packages for $t" || no "no Chromium packages for $t"; done
+# a read-only PLAYWRIGHT_BROWSERS_PATH (an older Playwright's folder) fails install and verify by name
+( unset PLAYWRIGHT_BROWSERS_PATH; pw_dir_ok ) && ok "browser folder: default is fine" || no "default browser folder refused"
+for d in pw-ro pw-rw; do   # a stand-in headless shell that renders the test page
+  mkdir -p "$T/$d/chromium_headless_shell-1/chrome-linux"
+  printf '#!/bin/sh\necho "<p>ok</p>"\n' > "$T/$d/chromium_headless_shell-1/chrome-linux/chrome-headless-shell"
+  chmod 755 "$T/$d/chromium_headless_shell-1/chrome-linux/chrome-headless-shell"
+done
+chmod 555 "$T/pw-ro"
+PLAYWRIGHT_BROWSERS_PATH="$T/pw-rw/new" pw_dir_ok && ok "browser folder: writable is fine" || no "writable browser folder refused"
+PLAYWRIGHT_BROWSERS_PATH="$T/pw-rw" chromium_ok && ok "verify passes on a writable folder with a browser" || no "verify on a writable folder"
+if [ "$(id -u)" != 0 ]; then   # root writes anywhere
+  PLAYWRIGHT_BROWSERS_PATH="$T/pw-ro" pw_dir_ok && no "read-only PLAYWRIGHT_BROWSERS_PATH passed" || ok "read-only PLAYWRIGHT_BROWSERS_PATH refused"
+  PLAYWRIGHT_BROWSERS_PATH="$T/pw-ro" chromium_ok && no "verify passed on a read-only browser folder" || ok "verify fails on a read-only browser folder"
+fi
+chmod 755 "$T/pw-ro"
 
 # generated files
 mkdir -p "$T/remote" && git init -q --bare "$T/remote/r.git"

@@ -3,6 +3,7 @@
 # agent-repo-access, agent-forge and private deps in a temp HOME: real agent-secrets store, stub gh and forge,
 # no network (host keys pre-trusted, forge probes off).
 set -uo pipefail
+[ -n "${2:-}" ] || { echo "usage: $0 <kit dir> <dir with the fnox binary> (CI: distro-install.yml)" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; FNOXBIN="$(cd "$2" && pwd)"
 T=/tmp/repo-access-test; rm -rf /tmp/repo-access-test; mkdir -p "$T/bin" "$T/.ssh"
 export HOME="$T" PATH="$T/bin:$FNOXBIN:/usr/local/bin:/usr/bin:/bin" AGENT_ACCESS_PROBE=0 GIT_TERMINAL_PROMPT=0

@@ -33,6 +33,11 @@ pw_shell_bin() { # the newest Playwright headless shell binary on this server, i
   echo "$last"
 }
 
+pw_dir_ok() { # a set PLAYWRIGHT_BROWSERS_PATH must be writable: a read-only one (an older Playwright's) fails the download
+  [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && return 0
+  mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" 2>/dev/null && [ -w "$PLAYWRIGHT_BROWSERS_PATH" ]
+}
+
 chromium_missing_libs() { # libraries the headless shell cannot find (empty: all there)
   local b; b="$(pw_shell_bin)"
   [ -n "$b" ] && have ldd || return 0
@@ -65,6 +70,7 @@ install_browsers() { # install_browsers <prereqs 0|1> [on|off]
     # shellcheck disable=SC2086  # one package per word
     if [ -n "$pkgs" ]; then pkg_install $pkgs; else warn "no Chromium package list for $(pkg_type): install its libraries by hand"; fi
   fi
+  pw_dir_ok || die "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH is not writable: unset it or point it at a writable folder, then rerun"
   log "Playwright $PLAYWRIGHT_V and Playwright MCP $PW_MCP_V Chromium (no-op when present)"
   local out; out="$(mktemp)"
   if ! npx -y "playwright@$PLAYWRIGHT_V" install chromium >"$out" 2>&1; then
@@ -86,5 +92,5 @@ install_browsers() { # install_browsers <prereqs 0|1> [on|off]
 }
 
 chromium_ok() { # verify: the headless shell exists, finds all its libraries and renders a page
-  [ -n "$(pw_shell_bin)" ] && [ -z "$(chromium_missing_libs)" ] && chromium_starts
+  pw_dir_ok && [ -n "$(pw_shell_bin)" ] && [ -z "$(chromium_missing_libs)" ] && chromium_starts
 }
