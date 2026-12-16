@@ -11,7 +11,7 @@ TRIGGERS = {
     "A4": (6, "G", "ping-pong between two calls"), "A5": (2, "GP", "missing tool or wrong path"),
     "A6": (1, "P", "auth or permission error"), "A7": (1, "G", "API error or rate limit"), "A8": (1, "GP", "slow command (120 s+)"),
     "A9": (3, "G", "polling the same command"), "A10": (1, "G", "network or proxy refusal"), "A11": (1, "G", "hook blocked or broke"),
-    "A12": (3, "GP", "syntax or parse errors"), "B1": (1, "G", "auto compaction"), "B2": (1, "G", "context over 150k"),
+    "A12": (3, "GP", "syntax or parse errors"), "B1": (1, "G", "auto compaction"), "B2": (1, "G", "context grew 150k+ over start"),
     "C1": (3, "GP", "edit, fail, edit loop"), "C2": (2, "P", "checks failed"), "C3": (1, "G", "test edited after it failed"),
     "C5": (1, "G", "edit before reading, then failures"), "C6": (1, "G", "no check after the last code edit"),
     "C7": (3, "G", "monologue (text turns, no tool)"), "C8": (1, "G", "agent over 40 calls"),
@@ -23,6 +23,10 @@ EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
 CODE = re.compile(r"\.(py|sh|js|mjs|ts|tsx|jsx|go|rs|rb|java|kt|php|c|h|cpp|cs|swift|sql|yml|yaml|json|toml)$")
 TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^/]*$")
+OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal")   # A8: the time is the owner's, not a slow command
+NOMATCH = re.compile(r"(^|[|;&(]\s*)(rtk\s+)?(e|f|z|ug)?grep\b|(^|[|;&]\s*)rg\b")
+NOMATCH_RES = re.compile(r"\s*Exit code 1\s*((\S+:)?0\s*)*")   # grep found nothing: exit 1, no output or counts of 0
+SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
 R = {k: re.compile(v, re.I) for k, v in {
     "A5": r"command not found|No such file or directory|exit code 127|not recognized as",
     "A6": r"\b(401|403)\b|Permission denied|unauthori[sz]ed|authentication failed|access denied",
@@ -60,15 +64,42 @@ def text(c):
     return ""
 
 
+def uuids(path):
+    """Record uuids of a transcript (the parent of a fork); empty when it is gone."""
+    out = set()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    out.add(json.loads(line).get("uuid"))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return out - {None}
+
+
 def read(path):
-    """One transcript -> dict with calls, prompts, msgs (ts, ctx, text-only), system events, cwd, session."""
-    calls, by_id, prompts, msgs, sysev, seen = [], {}, [], [], [], set()
+    """One transcript -> dict with calls, prompts, msgs (ts, ctx, text-only, end of turn), system events, cwd, session."""
+    calls, by_id, prompts, msgs, sysev, seen, skip = [], {}, [], [], [], set(), set()
     cwd = sid = None
+
+    def ask(p):   # an owner or system prompt ends the assistant turn before it
+        prompts.append(p)
+        if msgs:
+            msgs[-1]["end"] = True
     with open(path, encoding="utf-8", errors="replace") as fh:
         for n, line in enumerate(fh, 1):
             try:
                 d = json.loads(line)
             except ValueError:
+                continue
+            if d.get("type") == "derived-from":   # a fork repeats its parent's records: count them once, in the parent
+                for s in d.get("sessions") or []:
+                    if s.get("via") == "fork" and s.get("id"):
+                        skip |= uuids(os.path.join(os.path.dirname(path), s["id"] + ".jsonl"))
+                continue
+            if d.get("uuid") in skip:
                 continue
             cwd, sid = cwd or d.get("cwd"), sid or d.get("sessionId")
             t, m = ts(d.get("timestamp")), d.get("message") or {}
@@ -103,9 +134,11 @@ def read(path):
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
                     if tur.get("interrupted") or "[Request interrupted by user" in rest:
-                        prompts.append({"ts": t, "line": n, "text": "[Request interrupted by user]"})
+                        ask({"ts": t, "line": n, "text": "[Request interrupted by user]"})
                 elif not d.get("isMeta") and not d.get("isCompactSummary"):
-                    prompts.append({"ts": t, "line": n, "text": text(content)})
+                    ask({"ts": t, "line": n, "text": text(content)})
+            elif d.get("type") == "attachment" and (d.get("attachment") or {}).get("type") == "queued_command":
+                ask({"ts": t, "line": n, "text": text(d["attachment"].get("prompt"))})   # sent while the agent was busy
             elif d.get("type") == "system":
                 st = d.get("subtype") or ""
                 meta = d.get("compactMetadata") or {}
@@ -136,7 +169,8 @@ def hit(out, tid, ev, note=""):
 
 def rules(th, label, out):
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
-    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"]]   # agent-cpu-gate refusals are intended (A3 still sees a retry loop)
+    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"]   # agent-cpu-gate refusals are intended (A3 still sees a retry loop)
+            and not (NOMATCH.search(c["cmd"]) and NOMATCH_RES.fullmatch(c["res"]))]
     hit(out, "A1", [E(c, c["res"]) for c in errs])
     for k in {c["key"] for c in errs}:
         hit(out, "A2", [E(c, c["res"]) for c in errs if c["key"] == k])
@@ -155,17 +189,18 @@ def rules(th, label, out):
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [E(c, c["res"]) for c in errs if R[tid].search(c["res"])])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S])
+    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"])])
     bash = {}
-    for c in cs:
-        if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]):  # repeated checks: C1, C2
+    for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
+        if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]) and not c["input"].get("run_in_background"):
             bash.setdefault(c["cmd"], []).append(c)
     for v in bash.values():
         if len(v) >= limit("A9") and v[-1]["ts"] - v[0]["ts"] <= POLL_S:
             hit(out, "A9", [E(c) for c in v])
     hit(out, "A11", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "hook"])
     hit(out, "B1", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "auto_compact"])
-    hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}") for m in th["msgs"] if m["ctx"] > CTX_CAP][:1])
+    start = next((m["ctx"] for m in th["msgs"] if m["ctx"]), 0)   # the startup context is not this session's growth
+    hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}, start {start}") for m in th["msgs"] if m["ctx"] - start > CTX_CAP][:1])
     checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"])]
     cid = {id(c) for c in checks}
     hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]])
@@ -189,8 +224,8 @@ def rules(th, label, out):
     if code and not any(id(c) in cid for c in cs[code[-1] + 1:]):
         hit(out, "C6", [E(cs[code[-1]])])
     streak = []
-    for m in th["msgs"]:
-        streak = streak + [m] if not m["tool"] else []
+    for i, m in enumerate(th["msgs"]):   # a turn-ending answer is not a monologue, and starts a new count
+        streak = [] if m["tool"] or m.get("end") or i == len(th["msgs"]) - 1 else streak + [m]
         if len(streak) == limit("C7"):
             hit(out, "C7", [(x["ts"], x["line"], label, "text turn") for x in streak])
 
@@ -206,14 +241,18 @@ def analyse(main, live=()):
             hit(out, "C8", [(th["msgs"][0]["ts"] if th["msgs"] else None, 1, os.path.basename(th["path"]), f"{len(th['msgs'])} calls")])
     P = lambda p: (p["ts"], p["line"], "main", p["text"])
     hit(out, "D1", [P(p) for p in m["prompts"] if "[Request interrupted by user" in p["text"]])
-    hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(p["text"]) and "[Request interrupted" not in p["text"]])
+    hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(p["text"]) and "[Request interrupted" not in p["text"]
+                    and not SYSMSG.search(p["text"])])
     hit(out, "D3", [(c["ts"], c["line"], "main", c["cmd"]) for c in m["calls"] if R["D3"].search(c["cmd"])])
-    owners = {}
+    owners, span = {}, {}
     for th in threads[1:]:
+        a, t = os.path.basename(th["path"]), [x["ts"] for x in th["msgs"] if x["ts"]]
+        span[a] = (min(t), max(t)) if t else (0, 0)
         for c in th["calls"]:
             if c["name"] in EDIT and c["file"]:
-                owners.setdefault(c["file"], set()).add(os.path.basename(th["path"]))
-    hit(out, "E1", [(None, 0, ",".join(sorted(v)), f) for f, v in owners.items() if len(v) > 1])
+                owners.setdefault(c["file"], set()).add(a)
+    both = lambda v: any(span[x][0] <= span[y][1] and span[y][0] <= span[x][1] for x in v for y in v if x < y)   # ran at once
+    hit(out, "E1", [(None, 0, ",".join(sorted(v)), f) for f, v in owners.items() if both(v)])
     waits = []
     stamps = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])
     for e in live:
@@ -239,9 +278,11 @@ def metrics(threads, out):
     idle = sum(b - a for a, b in zip(t, t[1:]) if b - a > IDLE_S)
     allmsgs = [x for th in threads for x in th["msgs"]]
     edit = next((c["ts"] for c in m["calls"] if c["name"] in EDIT and c["ts"]), None)
+    st = sorted({x["ts"] for x in allmsgs + m["prompts"] if x["ts"]})
     for f in out:
         f["tokens"] = sum(x["ctx"] for x in allmsgs if f["t0"] and x["ts"] and f["t0"] <= x["ts"] <= (f["t1"] or f["t0"]))
-        f["seconds"] = int((f["t1"] or 0) - (f["t0"] or 0))
+        f["seconds"] = int(sum(b - a for a, b in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
+                               if f["t0"] and f["t0"] <= a and b <= (f["t1"] or f["t0"]) and b - a <= IDLE_S))
     return {"wall_s": int(wall), "active_s": int(wall - idle), "calls": len(m["msgs"]), "agent_calls": len(allmsgs) - len(m["msgs"]),
             "tokens": sum(x["ctx"] for x in allmsgs), "first_edit_s": int(edit - t[0]) if edit and t else None,
             "start": t[0] if t else None, "end": t[-1] if t else None}

@@ -67,6 +67,7 @@ jobs:
           bash tests/settings-merge-test.sh "$PWD"
           bash tests/core-rules-test.sh "$PWD"
           bash tests/update-test.sh "$PWD"
+          bash tests/install-tty-test.sh "$PWD"
           bash tests/report-test.sh "$PWD"
           bash tests/init-settings-test.sh "$PWD"
           bash tests/token-audit-test.sh "$PWD"

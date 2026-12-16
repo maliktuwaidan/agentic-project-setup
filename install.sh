@@ -237,8 +237,9 @@ main() {
 
   # keep a terminal for prompts (gh device login) even when piped from curl
   # subshell: in POSIX sh a failed redirect on ":" would exit the script
+  # only a pipe gets the terminal back: `install.sh </dev/null` runs with no prompt (answers as flags)
   trap - EXIT   # bootstrap.sh reports its own failures
-  if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then exec bash "$DIR/bootstrap.sh" "$@" </dev/tty; fi
+  if [ -p /dev/stdin ] && (: </dev/tty) 2>/dev/null; then exec bash "$DIR/bootstrap.sh" "$@" </dev/tty; fi
   exec bash "$DIR/bootstrap.sh" "$@"
 }
 

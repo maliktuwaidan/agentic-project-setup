@@ -4,6 +4,8 @@
 
 `install.sh` runs first (POSIX sh, so `curl | sh` works before bash exists): with `--install-prereqs` it installs the missing base packages for the distro (`/etc/os-release` `ID`, `ID_LIKE` to apt, dnf, yum, zypper, pacman or apk; root, else `sudo`, else `doas`), clones `~/agent-stack` (new server) or fast-forwards it (update, refuses local changes), then runs `bootstrap.sh` with the same flags. `bootstrap.sh` sources the same package helpers from `install.sh` (`AGENT_STACK_LIB=1`).
 
+No prompt (an agent, a script, a terminal nobody types in): `install.sh </dev/null` and the answers as flags and env: `--private-repos` or `--no-private-repos`, `--gh-git` or `--no-gh-git` (step 12d), `GH_TOKEN` for the `gh` login (step 13). Only a pipe (`curl | sh`) gets the terminal back; a question with no terminal and no flag takes its saved answer, else off for that run.
+
 | # | Step | Writes to |
 |---|---|---|
 | 0 | `--install-prereqs` only: missing base packages (distro package manager), gh `2.106.1` and Node `24.23.0` LTS tarballs (replaces the kit's own older Node, and a gh in `~/.local/bin` older than the pin) (sha256 pinned; musl: distro `nodejs`), uv, Claude Code | system packages, `~/.local/bin/`, `~/.local/share/agent-stack/` |
