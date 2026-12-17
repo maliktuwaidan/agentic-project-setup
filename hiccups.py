@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """agent-hiccups: find hiccups (errors, loops, waits, owner corrections) in Claude Code sessions, for /retro.
 
-  agent-hiccups scan [--days 14] [--project PATH]   analyse new or changed sessions, save details
-  agent-hiccups pending [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
+  agent-hiccups scan [--days N|all] [--project PATH]   analyse new or changed sessions, save details
+  agent-hiccups pending [--limit N|all] [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
+  agent-hiccups listed FILE|-               keep the Desktop app's session list (JSON), so archived sessions are left out
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines to read
   agent-hiccups done SESSION... [--fp A9,C7]   mark audited; --fp: triggers that fired on intended work
   agent-hiccups triggers                    each trigger: threshold, sessions hit, false alarms, NOISY or DEAD
@@ -10,11 +11,13 @@
 
 Reads ~/.claude/projects/*/*.jsonl ($CLAUDE_CONFIG_DIR wins). Makes no model call. Details stay on this
 server in ~/.local/state/agent-stack/hiccups ($XDG_STATE_HOME wins). Thresholds: AGENT_HICCUP_<ID>=<n>.
+Scope of /retro: every session the owner still sees in Claude Code, in every repo (hiccup_list.py). Smaller: AGENT_RETRO_SESSIONS=<n> (per run, flagged first) and AGENT_RETRO_DAYS=<n> in the env block of ~/.claude/settings.json; --limit and --days win for one call.
 Procedure: ~/.claude/skills/lesson/hiccups.md (read by /retro).
 """
 import argparse, datetime, glob, hashlib, json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import hiccup_list as hl  # noqa: E402
 import hiccup_rules as hr  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -24,10 +27,24 @@ KEEP_AUDITED, KEEP_ROWS, OPEN_S, LIVE_DAYS = 8, 200, 600, 30
 LIVE_KEYS = ("hook_event_name", "notification_type", "error", "error_details", "tool_name", "reason", "trigger")
 
 
+def scope(value, env):
+    """A whole number over 0, or 0 for no limit ("all", empty, 0). Anything else stops: never audit less by a typo."""
+    v = str(value if value is not None else os.environ.get(env, "")).strip().lower()
+    if v in ("", "all", "0"):
+        return 0
+    return int(v) if v.isdigit() else sys.exit(f"agent-hiccups: '{v}' is not a number or 'all' (option or {env})")
+
+
 def repo_root(cwd):
     d = cwd
     while d and d != os.path.dirname(d):
-        if os.path.exists(os.path.join(d, ".git")):
+        g = os.path.join(d, ".git")
+        if os.path.isfile(g):   # linked worktree: its sessions belong to the main checkout
+            with open(g, encoding="utf-8", errors="replace") as fh:
+                main, sep, _ = fh.read().strip().replace("gitdir: ", "", 1).partition("/.git/worktrees/")
+            main = os.path.normpath(os.path.join(d, main))   # git can write it relative
+            return main if sep and os.path.isdir(main) else d
+        if os.path.exists(g):
             return d
         d = os.path.dirname(d)
     return cwd
@@ -102,27 +119,49 @@ def peek_cwd(path):
 
 
 def scan(days, project):
-    cutoff, done = time.time() - days * 86400, {}
-    for f in glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")):
+    cutoff, done = time.time() - days * 86400 if days else 0, {}
+    files = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+    old = {}   # sid -> (index, row): keeps the audit when a session moves to another index (a linked worktree outside the repo)
+    for s, idx in indexes():
+        for sid, r in idx.items():
+            if sid not in old or r.get("audited") and not old[sid][1].get("audited"):
+                old[sid] = (s, r)
+    for f in files:
         mt = os.path.getmtime(f)
         if mt < cutoff:
             continue
         sid, cwd = os.path.basename(f)[:-6], peek_cwd(f)
-        if project and not (cwd and inside(cwd, project)):
+        was, row = old.get(sid, ("", {}))
+        root = repo_root(cwd) if cwd else ""
+        if cwd and not os.path.isdir(cwd) and os.path.isdir(row.get("repo") or ""):
+            root = row["repo"]   # its worktree is gone: stay with the repo it was in
+        if project and not (cwd and (inside(cwd, project) or inside(root, project))):
             continue
-        s = slug(cwd)
-        idx = done.setdefault(s, jload(os.path.join(STATE, s, "index.json"), {}))
-        row, lp = idx.get(sid, {}), os.path.join(STATE, "live", sid + ".jsonl")
+        s = slug(root)
+        idx, lp = done.setdefault(s, jload(os.path.join(STATE, s, "index.json"), {})), os.path.join(STATE, "live", sid + ".jsonl")
         lmt = os.path.getmtime(lp) if os.path.exists(lp) else 0
-        if row.get("mtime") == mt and row.get("lmtime", 0) == lmt:
-            continue
-        a = hr.analyse(f, live(sid))
-        a["repo"] = repo_root(cwd) if cwd else ""
-        jsave(os.path.join(STATE, s, sid + ".json"), a)
-        idx[sid] = {"mtime": mt, "lmtime": lmt, "end": a["metrics"]["end"], "ids": sorted({x["id"] for x in a["findings"]}),
-                    "audited": row.get("audited", False), "fp": row.get("fp", []), "repo": a["repo"]}
+        if row.get("audited") and not (row.get("audited_end") or row.get("audited_on")):
+            row = dict(row, audited=False)   # an older kit kept the mark when the session went on: audit it again
+        same = sid in idx and row.get("mtime") == mt
+        about = {k: row[k] for k in ("app", "cwd", "titles")} if same and "app" in row else hl.facts(f)
+        if same and row.get("lmtime", 0) == lmt:
+            idx[sid] = row
+        else:
+            a = hr.analyse(f, live(sid))
+            a["repo"], end, seen = root, a["metrics"]["end"], row.get("audited_end") or row.get("end") or 0
+            jsave(os.path.join(STATE, s, sid + ".json"), a)
+            idx[sid] = {"mtime": mt, "lmtime": lmt, "end": end, "ids": sorted({x["id"] for x in a["findings"]}),
+                        "audited": False, "fp": row.get("fp", []), "repo": root}
+            if row.get("audited") and (end or 0) <= seen:   # else it went on after its audit: audit it again
+                idx[sid].update(audited=True, audited_on=row.get("audited_on", ""), audited_end=seen)
+        idx[sid].update(about)
+        for t in {t for t, i in indexes() if t != s and sid in i} if was and was != s else ():   # one row per session
+            done.setdefault(t, jload(os.path.join(STATE, t, "index.json"), {})).pop(sid, None)
+            stale = os.path.join(STATE, t, sid + ".json")
+            os.path.exists(stale) and os.remove(stale)
+    here = {os.path.basename(f)[:-6] for f in files}
     for s, idx in done.items():
-        prune(s, idx)
+        prune(s, idx, here)
         jsave(os.path.join(STATE, s, "index.json"), idx)
     for f in glob.glob(os.path.join(STATE, "live", "*.jsonl")):
         if os.path.getmtime(f) < time.time() - LIVE_DAYS * 86400:
@@ -130,13 +169,13 @@ def scan(days, project):
     return done
 
 
-def prune(s, idx):
+def prune(s, idx, here):
     audited = sorted((r.get("end") or 0, k) for k, r in idx.items() if r.get("audited"))
     for _, k in audited[:-KEEP_AUDITED]:
         p = os.path.join(STATE, s, k + ".json")
         os.path.exists(p) and os.remove(p)
-    for _, k in audited[:max(0, len(idx) - KEEP_ROWS)]:
-        idx.pop(k, None)
+    for k in [k for _, k in audited if k not in here][:max(0, len(idx) - KEEP_ROWS)]:
+        idx.pop(k, None)   # never while the transcript is still there: it would come back as not audited
 
 
 def indexes():
@@ -149,13 +188,15 @@ def mine(r, project):
     return not project or bool(repo) and inside(repo, project)
 
 
-def pending(project):
-    rows, now = [], time.time()
+def pending(project, days=0):
+    rows, now, entries = [], time.time(), hl.load()
     for s, idx in indexes():
         for k, r in idx.items():
-            if not r.get("audited") and now - r.get("mtime", 0) > OPEN_S and mine(r, project):
-                rows.append((0 if r.get("ids") else 1, -(r.get("end") or 0), s, k, r))
-    return sorted(rows)
+            age = now - r.get("mtime", 0)
+            if not r.get("audited") and age > OPEN_S and (not days or age < days * 86400) and mine(r, project) \
+                    and glob.glob(os.path.join(CLAUDE, "projects", "*", k + ".jsonl")):   # only sessions that still exist
+                rows.append((0 if r.get("ids") else 1, -(r.get("end") or 0), s, k, dict(r, state=hl.state(k, r, entries))))
+    return sorted(rows, key=lambda x: x[:4])
 
 
 def when(t):
@@ -201,7 +242,7 @@ def done(ids, fp):
             bad = 1
             continue
         for s, idx in hits:
-            idx[sid].update(audited=True, audited_on=str(datetime.date.today()), fp=sorted(set(idx[sid].get("fp", []) + fp)))
+            idx[sid].update(audited=True, audited_on=str(datetime.date.today()), audited_end=idx[sid].get("end"), fp=sorted(set(idx[sid].get("fp", []) + fp)))
             jsave(os.path.join(STATE, s, "index.json"), idx)
         print(f"audited: {sid}" + (f" (false alarms: {','.join(fp)})" if fp else ""))
     return bad
@@ -231,9 +272,10 @@ def triggers():
 
 def main():
     ap = argparse.ArgumentParser(prog="agent-hiccups", description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=["scan", "pending", "show", "done", "triggers", "record"])
+    ap.add_argument("cmd", choices=["scan", "pending", "listed", "show", "done", "triggers", "record"])
     ap.add_argument("ids", nargs="*")
-    ap.add_argument("--days", type=int, default=14)
+    ap.add_argument("--days", help="only sessions changed in the last N days (default AGENT_RETRO_DAYS, else all)")
+    ap.add_argument("--limit", help="pending: at most N sessions (default AGENT_RETRO_SESSIONS, else all)")
     ap.add_argument("--project")
     ap.add_argument("--count", action="store_true")
     ap.add_argument("--json", action="store_true")
@@ -243,19 +285,35 @@ def main():
         return record()
     proj = os.path.realpath(o.project) if o.project else None
     if o.cmd == "scan":
-        for s, idx in scan(o.days, proj).items():
+        for s, idx in scan(scope(o.days, "AGENT_RETRO_DAYS"), proj).items():
             print(f"{s}: {len(idx)} sessions indexed, {sum(1 for r in idx.values() if r['ids'])} flagged, "
                   f"{sum(1 for r in idx.values() if not r.get('audited'))} not audited")
         return 0
     if o.cmd == "pending":
-        rows = pending(proj)
+        found, limit = pending(proj, scope(o.days, "AGENT_RETRO_DAYS")), scope(o.limit, "AGENT_RETRO_SESSIONS")
+        unknown = sum(1 for r in found if r[4]["state"] == "unknown")   # counted, so the owner is told; not listed
+        rows = [r for r in found if r[4]["state"] in hl.VISIBLE]
+        total, rows = len(rows), rows if o.count or not limit else rows[:limit]
         if o.count:
-            print(len(rows))
+            print(len(rows) + unknown)
         elif o.json:
             print(json.dumps([dict(r, session=k, slug=s) for _, _, s, k, r in rows], indent=1))
         else:
             print("\n".join(f"{k}  {when(r.get('end'))}  {','.join(r.get('ids')) or 'no trigger'}  {s}" for _, _, s, k, r in rows)
                   or "no session waiting for audit")
+            if len(rows) < total:
+                print(f"{len(rows)} of {total} shown: limit {limit} (--limit all shows every session)")
+            for st in ("archived", "headless", "unknown"):
+                if n := sum(1 for r in found if r[4]["state"] == st):
+                    print(f"left out: {n}, {hl.WHY[st]}")
+        return 0
+    if o.cmd == "listed":
+        try:
+            with (sys.stdin if o.ids == ["-"] else open(o.ids[0], encoding="utf-8")) as fh:
+                got = hl.save(fh.read())
+        except (OSError, ValueError, IndexError) as e:
+            sys.exit(f"agent-hiccups: not a session list: {e}")
+        print(f"session list kept for {hl.FRESH_S // 60} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")
         return 0
     if o.cmd == "show":
         return show(o.ids[0], o.json) if o.ids else ap.error("show needs SESSION")

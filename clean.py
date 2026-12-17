@@ -1,35 +1,29 @@
 #!/usr/bin/env python3
 """agent-clean: after /retro, delete finished sessions and the branches they left behind (decision 46).
 
-  agent-clean sessions [ID...] [--project PATH] [--yes]   plan, or with --yes delete, the named audited sessions
+  agent-clean sessions [ID...] [--project PATH] [--yes]   plan, or with --yes delete, the named audited sessions (all repos)
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
 No --yes: nothing changes. A deleted transcript cannot be restored; its branch list is saved first, for `branches`.
-No NAME: saved branches of deleted sessions, the current session's branches, and lessons/* in the kit clone.
+No NAME and no --repo: every repo with saved branches of deleted sessions, the current session's branches, and lessons/*
+in the kit clone. Only sessions the owner still sees in Claude Code are deleted: hiccup_list.py decides.
 Every removed branch is logged with its commit in ~/.local/state/agent-stack/clean/removed.log.
 Procedure: ~/.claude/skills/lesson/cleanup.md (read by /retro).
 """
-import argparse, datetime, glob, json, os, re, shutil, subprocess, sys, time
+import argparse, datetime, glob, json, os, re, shutil, sys, time
 
-HOME = os.path.expanduser("~")
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import clean_git as cg  # noqa: E402
+import hiccup_list as hl  # noqa: E402
+from clean_git import CURRENT, HOME, PROTECTED, Repo, belongs, main_checkout, run  # noqa: E402
+
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "agent-stack")
 STATE, SAVED = os.path.join(ROOT, "clean"), os.path.join(ROOT, "clean", "branches.json")
-CURRENT, OPEN_S = os.environ.get("CLAUDE_CODE_SESSION_ID", ""), 600
+OPEN_S = 600
 PER_SESSION = ("file-history", "tasks", "debug", "session-env", "image-cache", "uploads", "dev-mods")
-PROTECTED = re.compile(r"^(main|master|develop|dev|staging|production|prod|gh-pages|HEAD)$|^(release|hotfix|renovate|release-please)[-/]")
 USES = re.compile(r"\bgit\b[^\n;&|]*?\b(?:switch\s+(?:-c|-C|--create)|checkout\s+-[bB]|worktree\s+add|push)\b([^\n;&|]*)")
-ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_AUTHOR_NAME="agent-clean", GIT_AUTHOR_EMAIL="agent-clean@localhost",
-           GIT_COMMITTER_NAME="agent-clean", GIT_COMMITTER_EMAIL="agent-clean@localhost")
-
-
-def run(*a, cwd=None):
-    try:
-        r = subprocess.run(a, cwd=cwd, env=ENV, capture_output=True, text=True, errors="replace", timeout=180)
-        return r.returncode, r.stdout.strip(), r.stderr.strip()
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 127, "", str(e)
 
 
 def jload(p, default):
@@ -53,107 +47,6 @@ def log(*cols):
     os.makedirs(STATE, exist_ok=True)
     with open(os.path.join(STATE, "removed.log"), "a", encoding="utf-8") as fh:
         fh.write("\t".join((datetime.datetime.now().isoformat(timespec="seconds"),) + cols) + "\n")
-
-
-def inside(path, root):
-    path, root = os.path.realpath(path), os.path.realpath(root)
-    return path == root or path.startswith(root.rstrip("/") + "/")
-
-
-def main_checkout(path):
-    """Main checkout of the repo that holds path (also from a linked worktree), or ''."""
-    rc, out, _ = run("git", "-C", path, "worktree", "list", "--porcelain")
-    return os.path.realpath(out.splitlines()[0][9:]) if rc == 0 and out else ""
-
-
-def belongs(path, repo):
-    """Is path (maybe a removed folder) in this repo, linked worktrees included?"""
-    return bool(path) and (main_checkout(path) == repo.path if os.path.isdir(path) else inside(path, repo.path))
-
-
-class Repo:
-    def __init__(s, path):
-        s.path = main_checkout(path) or sys.exit(f"agent-clean: not a git repo: {path}")
-        remotes = s.git("remote")[1].split()
-        s.remote = "origin" if "origin" in remotes else remotes[0] if remotes else ""
-        if s.remote and s.git("fetch", "-q", "--prune", s.remote)[0]:
-            sys.exit(f"agent-clean: cannot fetch {s.remote} in {s.path}: nothing changed")
-        head = s.git("symbolic-ref", "-q", "--short", f"refs/remotes/{s.remote}/HEAD")[1] if s.remote else ""
-        names = [head.split("/", 1)[1]] if "/" in head else ["main", "master"]
-        pre = f"refs/remotes/{s.remote}/" if s.remote else "refs/heads/"
-        s.default = next((n for n in names if s.sha(pre + n)), "") or sys.exit(f"agent-clean: no default branch found in {s.path}")
-        s.base = pre + s.default
-        s.git("worktree", "prune")
-
-    def git(s, *a):
-        return run("git", "-C", s.path, *a)
-
-    def sha(s, ref):
-        return s.git("rev-parse", "-q", "--verify", ref + "^{commit}")[1]
-
-    def tips(s, name):
-        t = {"local": s.sha("refs/heads/" + name), "remote": s.sha(f"refs/remotes/{s.remote}/{name}") if s.remote else ""}
-        return {k: v for k, v in t.items() if v}
-
-    def names(s):
-        out = set(s.git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")[1].split())
-        if s.remote:
-            out |= set(s.git("for-each-ref", "--format=%(refname:lstrip=3)", f"refs/remotes/{s.remote}")[1].split())
-        return {n for n in out if n != s.default and not PROTECTED.match(n)}
-
-    def landed(s, name, sha):
-        """Is everything on this tip already in the default branch? Merge, squash merge or rebase merge."""
-        if s.git("merge-base", "--is-ancestor", sha, s.base)[0] == 0:
-            return True
-        rc, out, _ = s.git("merge-tree", "--write-tree", s.base, sha)          # merging it would change nothing
-        if rc == 0 and out.splitlines()[0] == s.git("rev-parse", s.base + "^{tree}")[1]:
-            return True
-        mb = s.git("merge-base", s.base, sha)[1]
-        one = mb and s.git("commit-tree", sha + "^{tree}", "-p", mb, "-m", "x")[1]   # the branch as one commit
-        if one and s.git("cherry", s.base, one)[1].startswith("-"):
-            return True
-        if mb and name.startswith("lessons/"):                                  # inbox entries landed by a triage PR
-            files = s.git("diff", "--name-only", mb, sha)[1].splitlines()
-            if files == ["LESSONS-INBOX.md"]:
-                have = set(s.git("show", s.base + ":LESSONS-INBOX.md")[1].splitlines())
-                new = [x[1:] for x in s.git("diff", "-U0", mb, sha)[1].splitlines() if x[:1] == "+" and x[:3] != "+++"]
-                return all(not x.strip() or x in have for x in new)
-        return False
-
-    def worktree(s, name):
-        for i, block in enumerate(s.git("worktree", "list", "--porcelain")[1].split("\n\n")):
-            rows = block.splitlines()
-            if f"branch refs/heads/{name}" in rows:
-                return rows[0][9:], i == 0
-        return "", False
-
-
-def agents():
-    """Sessions Claude Code knows of (running, and finished background ones), or None when it cannot say."""
-    rc, out, _ = run("claude", "agents", "--json", "--all", cwd=HOME)
-    try:
-        d = json.loads(out) if rc == 0 else None
-        return d if isinstance(d, list) else None
-    except ValueError:
-        return None
-
-
-def alive(a):
-    return bool(a.get("pid") or a.get("status")) or a.get("state") in ("working", "blocked")
-
-
-def processes():
-    for p in glob.glob("/proc/[0-9]*"):
-        try:
-            with open(p + "/cmdline", "rb") as fh:
-                yield os.path.realpath(os.readlink(p + "/cwd")), fh.read().decode("utf-8", "replace").split("\0")
-        except OSError:
-            continue
-
-
-def resumes(argv, sid):   # a command that only names the id (this one, its shell) does not count
-    return any(b == sid and a in ("-r", "--resume", "--session-id") or b in ("--resume=" + sid, "--session-id=" + sid)
-               for a, b in zip(argv, argv[1:]))
 
 
 def transcripts(sid):
@@ -197,21 +90,27 @@ def audited():
     return rows
 
 
-def why_keep(sid, row, known, procs):
+def why_keep(sid, row, known, procs, entries):
     files = transcripts(sid)
     if not files:
         return "no transcript (already deleted)"
     mt = max(os.path.getmtime(f) for f in files)
+    agents = [g for f in files for g in glob.glob(os.path.join(f[:-6], "**", "*.jsonl"), recursive=True)]
     if sid == CURRENT:
         return "this session: the next /retro deletes it"
-    if not row or not row.get("audited"):
+    if not row.get("audited") or not (row.get("audited_end") or row.get("audited_on")):
         return "not audited by /retro"
-    if mt > row.get("mtime", 0) + 1 or str(datetime.date.fromtimestamp(mt)) > row.get("audited_on", ""):
-        return "changed after its audit"
-    if time.time() - mt < OPEN_S:
+    if mt > row.get("mtime", 0) + 1:
+        return "changed after its audit: the next /retro audits it again"
+    if time.time() - max([mt] + [os.path.getmtime(g) for g in agents]) < OPEN_S:
         return "changed in the last 10 minutes"
-    if any(a.get("sessionId") == sid and alive(a) for a in known) or any(resumes(argv, sid) for _, argv in procs):
+    if any(a.get("sessionId") == sid and cg.alive(a) for a in known) or any(cg.resumes(p[2], sid) for p in procs):
         return "still open"
+    if any(p[3] == sid for p in procs):
+        return "a program it started still runs"
+    st = hl.state(sid, row, entries)
+    if st != "visible":
+        return hl.WHY[st]
     return ""
 
 
@@ -240,67 +139,55 @@ def sessions(o):
         sys.exit(f"agent-clean: not a session id: {bad[0]}")
     if o.yes and not o.names:
         sys.exit("agent-clean: --yes needs the ids of the finished sessions (run it without --yes to list them)")
-    rows, known, procs = audited(), agents(), list(processes())
+    rows, known, procs = audited(), cg.agents(), cg.processes()
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
-    repo, rc = Repo(o.project), 0
-    ids = o.names or sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and belongs(r.get("repo"), repo))
+    only, repos, rc, entries = Repo(o.project) if o.project else None, {}, 0, hl.load()
+    ids = o.names or sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and (not only or belongs(r.get("repo"), only)))
     for sid in ids:
-        row = rows.get(sid, {})
-        keep = why_keep(sid, row, known, procs)
-        if not keep and not belongs(row.get("repo"), repo):
-            keep = "belongs to another repo: run it there"
-        used = [] if keep else sorted(used_branches(sid, repo))
+        row, repo, used = rows.get(sid, {}), None, []
+        keep = why_keep(sid, row, known, procs, entries)
+        if not keep and only and not belongs(row.get("repo"), only):
+            keep = "belongs to another repo"
+        if not keep and not os.path.isdir(row.get("repo") or "/nonexistent"):
+            keep = "its folder is gone, so its branches are unknown"
+        if not keep and main_checkout(row["repo"]):   # else: not in a git repo, so it left no branches
+            try:
+                root = main_checkout(row["repo"])
+                repo = repos[root] = repos.get(root) or Repo(root)   # one fetch per repo
+                used = sorted(used_branches(sid, repo))
+            except SystemExit as e:
+                keep = str(e).replace("agent-clean: ", "")
         if not keep and o.yes:
-            save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
+            if used:
+                save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
             keep = delete_session(sid, known)
             if not keep:
-                log("session", repo.path, sid, ",".join(used) or "-")
+                log("session", repo.path if repo else row.get("repo") or "-", sid, ",".join(used) or "-")
         rc |= bool(keep and o.names)
         word = "KEEP" if keep else "DELETED" if o.yes else "DELETE"
-        print(f"{word:8} {sid}  {keep or 'branches: ' + (', '.join(used) or 'none')}")
+        print(f"{word:8} {sid}  {keep or (os.path.basename(row.get('repo') or '') or '-') + ', branches: ' + (', '.join(used) or 'none')}")
     if not ids:
         print("no audited session to delete")
     return rc
 
 
-def remove(repo, name, tips, drop, known, procs):
-    """Remove worktree, local and remote branch. Returns the reason it was kept, or ''."""
-    wt, is_main = repo.worktree(name)
-    if wt and os.path.isdir(wt):
-        if run("git", "-C", wt, "status", "--porcelain")[1]:
-            return f"uncommitted files in {wt}"
-        if is_main:
-            if any(alive(a) and a.get("sessionId") != CURRENT and os.path.realpath(a.get("cwd") or "/") == repo.path for a in known):
-                return "another open session uses the main checkout"
-            if repo.git("switch", "-q", repo.default)[0]:
-                return f"could not switch the main checkout to {repo.default}"
-            repo.git("merge", "-q", "--ff-only", repo.base)
-        else:
-            if any(inside(cwd, wt) for cwd, _ in procs):
-                return f"a process runs in {wt}"
-            rc, _, err = repo.git("worktree", "remove", wt)
-            if rc:
-                return (err.splitlines() or ["worktree remove failed"])[0]
-    if drop:
-        for side, sha in tips.items():
-            if repo.git("update-ref", f"refs/agent-stack/dropped/{name}/{side}-{sha[:12]}", sha)[0]:
-                return "could not write the backup ref"
-    if "remote" in tips:   # only when the remote branch is still the commit that was checked
-        ref = "refs/heads/" + name
-        rc, _, err = repo.git("push", "-q", "--no-verify", f"--force-with-lease={ref}:{tips['remote']}", repo.remote, ":" + ref)
-        if rc:
-            return "remote delete refused: " + (err.splitlines() or ["no reason given"])[-1]
-    if "local" in tips and repo.git("update-ref", "-d", "refs/heads/" + name, tips["local"])[0]:
-        return "local branch moved or is locked"
-    repo.git("config", "--remove-section", "branch." + name)
-    for side, sha in tips.items():
-        log("dropped" if drop else "merged", repo.path, f"{side}:{name}", sha)
-    return ""
-
-
 def branches(o):
-    repo = Repo(o.repo)
+    if o.repo or o.names or o.drop:
+        return repo_branches(o, o.repo or ".")
+    kit, rc = jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path")), 0
+    for path in sorted({p for p in [main_checkout("."), main_checkout(kit) if kit else "", *jload(SAVED, {})] if p}):
+        print(f"== {path}")
+        try:
+            rc |= repo_branches(o, path)
+        except SystemExit as e:
+            print(e)
+            rc = 1
+    return rc
+
+
+def repo_branches(o, path):
+    repo = Repo(path)
     saved = set(jload(SAVED, {}).get(repo.path, []))
     names = set(o.names or o.drop or saved)
     if not o.names and not o.drop:
@@ -309,7 +196,7 @@ def branches(o):
         kit = jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path"))
         if kit and os.path.realpath(kit) == repo.path:
             names |= set(repo.git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/lessons")[1].split())
-    known, procs, left = agents() or [], list(processes()), 0
+    known, procs, me, left = cg.agents(), cg.processes(), cg.ancestors(), 0
     for n in sorted(names):
         tips = repo.tips(n)
         if not tips:
@@ -317,19 +204,24 @@ def branches(o):
         elif n == repo.default or PROTECTED.match(n):
             word, why = "KEEP", "protected name"
         elif o.drop or all(repo.landed(n, t) for t in tips.values()):
-            why = remove(repo, n, tips, bool(o.drop), known, procs) if o.yes else ""
+            why = cg.blocked(repo, n, tips, known, procs) or (cg.remove(repo, n, tips, bool(o.drop), log) if o.yes else "")
             word = "KEEP" if why else ("DROP" if o.drop else "MERGED") if not o.yes else "REMOVED"
             why = why or "+".join(tips) + " " + " ".join(sorted({t[:12] for t in tips.values()}))
         else:
             ahead = max(int(repo.git("rev-list", "--count", f"{repo.base}..{t}")[1] or 0) for t in tips.values())
-            word, why = "LEFTOVER", f"{ahead} commit(s) not in {repo.default} ({'+'.join(tips)}): land it, or --drop it"
+            wt, is_main = repo.worktree(n)
+            if why := cg.in_use(repo, wt, is_main, known, procs, me) if wt and os.path.isdir(wt) else "":
+                word, why = "KEEP", f"not merged, and {why}"
+            else:
+                word, why = "LEFTOVER", f"{ahead} commit(s) not in {repo.default} ({'+'.join(tips)}): land it, or --drop it"
         left += word in ("LEFTOVER", "KEEP")
         if word in ("GONE", "REMOVED") or (word == "KEEP" and why == "protected name"):
             saved.discard(n)
-        elif o.yes or n in saved:
+        else:
             saved.add(n)
         print(f"{word:8} {n}  {why}".rstrip())
-    save_branches(repo.path, saved)
+    if o.yes:
+        save_branches(repo.path, saved)
     if not names:
         print("no branch to clean")
     return 1 if left else 0
@@ -347,8 +239,8 @@ def main():
     ap = argparse.ArgumentParser(prog="agent-clean", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s, b = sub.add_parser("sessions"), sub.add_parser("branches")
-    s.add_argument("--project", default=".")
-    b.add_argument("--repo", default=".")
+    s.add_argument("--project")
+    b.add_argument("--repo")
     b.add_argument("--drop", nargs="+", default=[], metavar="NAME")
     for p in (s, b):
         p.add_argument("names", nargs="*")

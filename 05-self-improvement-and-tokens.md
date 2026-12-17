@@ -177,7 +177,7 @@ Goal: fewer tokens and less time on the next request, from what went wrong in pa
 ```text
 hooks (async, no tokens): owner waits, API error type, denial reason -> ~/.local/state/agent-stack/hiccups/live/
 agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per hiccup -> details on the server
-  -> /retro step 1 (lesson skill hiccups.md): every session once, flagged first, at most 5 per run
+  -> /retro step 1 (lesson skill hiccups.md): every session you still see in Claude Code, every repo, flagged first (smaller: AGENT_RETRO_SESSIONS, AGENT_RETRO_DAYS)
        review the listed lines only, plus 10 review-only types (lost constraint, false "done", scope, ...)
        confirmed cause -> hiccup lesson: General (fix reusable, stack inbox) or Specific (fix in the repo)
        missed hiccup   -> detector-gap lesson -> new trigger + test (kit PR)
@@ -188,8 +188,9 @@ agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per 
 
 | Command | Does |
 |---|---|
-| `agent-hiccups scan [--project P] [--days 14]` | analyse new or changed sessions (main + subagents) |
-| `agent-hiccups pending [--project P] [--count]` | sessions not audited, flagged first; a session changed in the last 10 minutes waits |
+| `agent-hiccups scan [--project P] [--days N]` | analyse new or changed sessions (main + subagents); default every session, or `AGENT_RETRO_DAYS` |
+| `agent-hiccups pending [--project P] [--limit N] [--days N] [--count]` | sessions not audited, flagged first; default every session, or `AGENT_RETRO_SESSIONS` and `AGENT_RETRO_DAYS`; `--limit all` and `--days all` for one full run; a session changed in the last 10 minutes waits; `--count` ignores the limit |
+| `agent-hiccups listed <file>` | keep the Desktop app's session list (JSON) for 1 hour, so archived sessions are left out |
 | `agent-hiccups show <id>` | wall and active time, first edit, calls, tokens, findings with `file:line` evidence |
 | `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms |
 | `agent-hiccups triggers` | threshold, home (G, P, GP), sessions hit, false alarms, NOISY or DEAD |
