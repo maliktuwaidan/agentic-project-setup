@@ -59,3 +59,5 @@ For a `cost` entry the first rung is a script or check (one command for repeated
 Also read the newest weekly report (`agent-token-usage --last --project .`) for this repo's cost findings, and offer each as a `cost` entry.
 
 After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
+
+Last, always and without asking: `cleanup.md` in this skill folder. It deletes the finished sessions and removes or lands the branches they left.

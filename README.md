@@ -97,6 +97,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `token-usage.py` | Installed as `agent-token-usage`: reads local session transcripts and shows token hot spots (agents over 40 calls, long contexts, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs); opt-in weekly report (`--token-report`) |
 | `hiccups.py` + `hiccup_rules.py` + `hiccup_more.py` | Installed as `agent-hiccups`: finds hiccups in session transcripts (errors, loops, waits, owner corrections), time lost and tokens per hiccup; `record` is the async hook; procedure in `skills/lesson/hiccups.md` |
 | `cpu-gate.sh` | Installed as `agent-cpu-gate`: `PreToolUse` hook on the `Agent` tool, refuses a new subagent while total CPU use is over 50% (`AGENT_CPU_MAX`); `status` before a heavy run |
+| `clean.py` | Installed as `agent-clean`: after `/retro`, deletes finished audited sessions and removes the merged branches they left (worktree, local, remote); plan only without `--yes`; procedure in `skills/lesson/cleanup.md` |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
@@ -148,7 +149,7 @@ request -> graphify recon -> gate line (files, architecture, security)
   -> security trigger? differential-review + local opengrep
   -> finishing branch -> PR -> CI (secrets, SAST, deps, workflows, + component jobs)
   -> release-please -> deployment-patterns -> canary-watch (Playwright MCP) -> /retro offer
-any gotcha or small decision along the way -> lesson inbox -> /retro promotes it
+any gotcha or small decision along the way -> lesson inbox -> /retro promotes it -> clean up (sessions, branches)
 ```
 
 ## Update
