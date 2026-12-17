@@ -146,7 +146,7 @@ def indexes():
 
 def mine(r, project):
     repo = r.get("repo") or ""
-    return not project or bool(repo) and (inside(repo, project) or inside(project, repo))
+    return not project or bool(repo) and inside(repo, project)
 
 
 def pending(project):

@@ -11,7 +11,7 @@ Read by `deployment-patterns` and `canary-watch`. Server names are listed for de
 
 ## Release steps
 
-1. Security gate: `sh scripts/security-gate.sh`. It fails when the last `security.yml` scan failed, is older than 72 h, or never ran. Fail: do not deploy; run `gh workflow run security.yml`, fix any findings, then retry.
+1. Security gate: `sh scripts/security-gate.sh`. It fails when the last `security.yml` scan failed, is older than 72 h, or never ran. Fail: do not deploy; run `gh workflow run security.yml`, fix any findings, then retry. Run it before the release push too: the scan runs on a schedule, not on push, so a lockfile fix clears the gate only after a dispatched scan passes.
 2. <build command>
 3. <deploy command or CI job name>
 4. Run canary checks (below).

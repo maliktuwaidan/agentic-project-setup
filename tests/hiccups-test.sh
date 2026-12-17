@@ -145,6 +145,7 @@ for sid, cmd, rc in (("g1", "grep -n foo x", 1), ("g2", "grep -n foo x", 2), ("g
         g.call("Bash", {"command": f"{cmd} {i}"}, f"Exit code {rc}\nout", True)
     g.save(f"{P}/-a/{sid}.jsonl")
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
+o = S("p1", T, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-parent/p1.jsonl")   # parent folder of repo-a and repo-b
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
 for i in range(10):
     r = S(f"r{i}", B, B0 - 50_000 + i * 100); r.prompt("x"); r.say("y"); r.save(f"{P}/-b/r{i}.jsonl")
@@ -197,6 +198,7 @@ p="$("${H[@]}" pending 2>&1)"
 has "$p" "s2" "not-audited clean session is pending too"
 hasnt "$p" "s4" "open session (changed < 10 min ago) waits"
 pa="$("${H[@]}" pending --project "$T/repo-a")"; hasnt "$pa" "s3" "project filter"
+hasnt "$pa" "p1" "a parent-folder session is not pending for a child repo"
 [ "$("${H[@]}" pending --project "$T/repo-b" --count)" = 11 ] && ok "count for repo-b" || no "count repo-b: $("${H[@]}" pending --project "$T/repo-b" --count)"
 
 echo "done, false alarms, triggers"
