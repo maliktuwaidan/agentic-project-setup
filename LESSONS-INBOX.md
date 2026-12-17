@@ -358,3 +358,11 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: a whole-app run of the out-of-tree format helper reported "already formatted" after a LiveView bump, but CI's `mix format --check-formatted` flagged 10 untouched templates (the new HTML formatter joins inline text differently). Passing the flagged paths explicitly fixed them.
   Rule: after bumping a formatter plugin dependency, run the full lint check (tree-wide format check) before pushing, not the changed-files format helper.
   Dropped 2026-12-17 (owner approved): the format helper is a server's own tool; the kit ships none (LESSONS-LOG).
+
+<!-- from server-b9f5f3, synced 2026-12-17 -->
+- 2026-12-17 | gotcha | kit tests, hiccups-test fixtures
+  What: new fixtures that repeated one Bash command 3 times tripped A9 (polling) and broke the shared trigger-count assertions.
+  Rule: give each repeated call in a hiccups-test fixture a distinct command.
+- 2026-12-17 | gotcha | test entry points, background notices
+  What: a "--quick" test entry point ran only lint (1 line, exit 0), and a backgrounded test wrapper notified "completed" while its test VM was still running.
+  Rule: read the result line (tests passed count) before calling a suite green; wait on an end marker written into the log, not on the completion notice.
