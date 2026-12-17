@@ -273,3 +273,28 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
   Kept 2026-12-16, owner decision: the logs show each failing repo hung 3 to 5 min on a curl timeout (Leap: 3 update repos, about 14 min, then the 30-min job limit; Tumbleweed: OSS repo skipped, exit 104), so a retry adds time and does not fix it. Options: prune the unused openSUSE repos in `tests/distro.sh`, or let the openSUSE jobs not fail `gate`. Every run since 07:19 UTC passed. (seen again 2026-12-16: the Leap job timed out on #80, a re-run passed)
   Promoted 2026-12-16 (owner chose pruning): `tests/distro.sh` keeps only repo-oss on openSUSE; every kit package installed from it alone (Leap 15.6: 87 in 27 s, Tumbleweed: 98 in 16 s) (LESSONS-LOG). A Tumbleweed repo-oss outage can still fail the job.
+
+<!-- from server-b9f5f3, synced 2026-12-17 -->
+- 2026-12-17 | hiccup | B2 session context
+  What: one session took about 8 follow-up requests (translate, two extra fixes, a move, two prod releases, a hand-off) past 150k context, auto-compacted at 287k, and never offered a fresh session at a request boundary (seen again 2026-12-17; the rule already exists in token-cost section 1).
+  Cost: 156 main calls, 36.8M tokens read, 1 session (agent-hiccups)
+  Rule: the context nudge hook should make the offer blocking at a request boundary over 200k, since a reminder line alone was ignored again.
+- 2026-12-17 | hiccup | A8 C2 shared-box heavy runs
+  What: several sessions ran full suites, deploy preflights and CI on one small box at once (load up to 72); a dev deploy preflight and a branch CI run failed on timeouts and a third run was cancelled, and each session's own load check could not see the others' planned runs.
+  Cost: 1000 s in slow commands, 281 s in failed checks, 17M tokens, 1 session (agent-hiccups)
+  Rule: heavy runs (full suite, preflight, release) take one machine-wide lock with a queue, not a per-session load check.
+- 2026-12-17 | hiccup | C10 child session report
+  What: a child session's final report said a commit was held for a later release while it had already been merged and released about two hours earlier; the parent caught it only by re-reading git and CI before acting.
+  Cost: 4 calls, about 1.2M tokens, 1 session (agent-hiccups)
+  Rule: a report that states a held or pending state re-reads that state (git, CI) in the same turn, and a parent re-checks a child's held or pending claim before relaying it.
+- 2026-12-17 | false-positive | agent-hiccups A1 E4
+  What: a read-only structure check that prints a diff and exits 1 by design counted as tool errors in 4 translation subagents, and E4 read those exits as agents failing on a first error.
+  Rule: a check script used in briefs exits 0 and prints PASS or FAIL lines, so A1 and E4 only see real errors.
+- 2026-12-17 | hiccup | A8 deploy skill browser verify
+  What: a deploy skill's post-deploy step ran the whole browser scenario set, which includes an opt-in scenario for a different app; it took 400 s, went red only on that other app's stale spec, and needed a second run of the changed app's scenario to clear the release.
+  Cost: 400 s, 1 extra run, 1 session (agent-hiccups)
+  Rule: a post-deploy browser check runs only the changed app's scenarios; the opt-in scenarios of other apps never join a default set.
+- 2026-12-17 | hiccup | browser page-check script, copy verification
+  What: a multi-URL headless browser check with a text selector to confirm translated headings ran past the 300 s timeout and FAILed one page with "no controls matched, nothing was checked"; curl plus grep on the same pages confirmed the copy in seconds.
+  Cost: 406 s, one background job, 13.8M tokens of context read during it (agent-hiccups A8, A13).
+  Rule: to confirm server-rendered copy after a deploy, curl the page and grep the HTML; use the headless browser check only for layout, JS or interaction.
