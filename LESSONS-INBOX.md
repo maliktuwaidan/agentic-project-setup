@@ -278,55 +278,69 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-17 | detector-gap | scripts/check-file-size.sh (agent-project-init)
   What: a database schema dump that the framework regenerates (pg_dump output, no "@generated" header) is classified as code by its .sql extension, sits in the size baseline, and any schema change grows it, so the pre-commit size check refuses every schema change with no legal fix (the baseline must not be edited, the dump cannot be split).
   Rule: the generator's is_code() must skip schema dumps (e.g. */structure.sql, */schema.sql, db/schema.rb) as generated output, like lockfiles.
+  Promoted 2026-12-17: `project-template/scripts/check-file-size.sh` `is_code()` skips `structure.sql`, `schema.sql`, `db/schema.rb`; `tests/security-schedule-test.sh` (LESSONS-LOG).
 - 2026-12-17 | hiccup | A13 branch lifecycle script, abandon step
   What: a docs branch whose one commit reached the default branch by cherry-pick was refused by the abandon step as "not merged" (exit 0, refusal text); the agent proved a zero diff by hand, deleted the branch locally and on the remote by hand, then re-ran abandon to clear its state.
   Cost: about 3 extra calls, 1 session (agent-hiccups)
   Rule: the abandon step should treat a branch as merged when `git cherry <default> <branch>` lists no `+` commits, and exit non-zero when it refuses.
+  Dropped 2026-12-17 (owner approved): the branch script belongs to a server's own frozen engine, not the kit (LESSONS-LOG).
 - 2026-12-17 | hiccup | D4 token-cost ship over 150k
   What: one session ran recon, grill, plan, TDD build, owner SQL handoff, release and prod verify in one context: 75k at start, 226k by the release, auto-compacted at 245k; the existing rule to clear or hand the ship to one agent over 150k was not applied. (seen again 2026-12-17: a child session built, shipped and shipped a fix release at 172k to 258k, 113 main calls, 22.1M tokens) (seen again 2026-12-17: a child session shipped a fix to prod, auto-compacted at 208k, then took the owner's next request at 205k although the prompt hook said to offer a fresh session first; 83 main calls, 12.6M tokens)
   Cost: 147 main calls, 25.7M tokens read, 1 session (agent-hiccups)
   Rule: at the plan-approved boundary write the state file and offer a fresh session for build and ship, before the first build call.
+  Promoted 2026-12-17 with the B2 entry below: `agent-context-nudge` blocks the first prompt over 200k once per session; `token-cost` 1 (LESSONS-LOG).
 - 2026-12-17 | hiccup | A8 main-session waits on background jobs
   What: (seen again 2026-12-17: 3 more `timeout 170 sh -c 'until grep ...'` waits on a test run, a deploy and a CI watch in another main session, 1313 s, 12.7M tokens) the main session waited on its own background CI watch and deploy with foreground `until grep ...; sleep 10` loops (190 s and 242 s) instead of ending the turn and letting the completion notice wake it.
   Cost: 380 s, 2.15M tokens, 1 session (agent-hiccups)
   Rule: after starting a background job in the main session, end the turn with one line; never wrap its output file in a wait loop.
+  Promoted 2026-12-17: `agent-wait-guard` (`wait-guard.py`, PreToolUse on Bash, main session only via a missing `agent_id`), `tests/wait-guard-test.sh`; `token-cost` 3 (LESSONS-LOG).
 - 2026-12-17 | hiccup | C10 release merged before the pre-merge review pass
   What: a feature was merged and released on green tests and CI alone; the owner's standing rule to run an independent review pass before the merge was skipped, and the review run after the release found 2 defects (a failed admin save blanked stored data; a fallback gate hid valid text), so a second release followed. (seen again 2026-12-17: a test-only fix set was merged to prod with 0 agent calls, no review pass; no defect found afterwards)
   Cost: 1 extra release cycle, about 15 min, 1 session
   Rule: dispatch the independent review agent on the branch diff before the release command, every time, even when the owner says "release it".
+  Promoted 2026-12-17: `token-cost` 3 ship tail (LESSONS-LOG).
 - 2026-12-17 | hiccup | D4 release chain piped through tail
   What: a fail-fast release chain (CI watch && merge && deploy) piped each step through `tail`, so a red CI would still have merged; caught and stopped before the merge, re-run with pipefail. An owner rule on pipes and exit codes already existed.
   Cost: 2 extra calls, 1 session
   Rule: in any `&&` chain that gates a merge or deploy, set `-o pipefail` and pipe nothing; read the log afterwards.
+  Promoted 2026-12-17: `token-cost` 6 shell line (LESSONS-LOG).
 - 2026-12-17 | hiccup | A tool surprise, task-list and wrap-up tools
   What: the app's task-list and wrap-up tools both failed with "PreToolUse hook did not respond before its timeout (host client may be unreachable)"; the session went on without them, so the owner saw no task list and no next-step box for that turn.
   Cost: 2 failed calls, 1 session
   Rule: on that error, do not retry; put the recap and the open question in the closing message instead.
+  Dropped 2026-12-17 (owner approved): already `token-cost` 6 "Desktop task tools" since 2026-12-16 (LESSONS-LOG).
 - 2026-12-17 | detector-gap | agent-hiccups
   What: C2 "checks failed" fired on two recon commands whose only non-zero exit was a `grep` with no match (exit 1); no check had failed.
   Rule: C2 should skip a Bash call whose last command is `grep`/`rg` and whose exit is 1 with no stderr; home G.
+  Promoted 2026-12-17 with the A1 E4 false-positive below: `hiccup_rules.py` sets no error flag for exit 1 of a last `grep`/`rg`/`diff`/`cmp`, or an empty exit 1 of a chain with `grep`; `tests/hiccups-test.sh` (LESSONS-LOG).
 
 <!-- from server-b9f5f3, synced 2026-12-17 -->
 - 2026-12-17 | hiccup | B2 session context
   What: one session took about 8 follow-up requests (translate, two extra fixes, a move, two prod releases, a hand-off) past 150k context, auto-compacted at 287k, and never offered a fresh session at a request boundary (seen again 2026-12-17; the rule already exists in token-cost section 1).
   Cost: 156 main calls, 36.8M tokens read, 1 session (agent-hiccups)
   Rule: the context nudge hook should make the offer blocking at a request boundary over 200k, since a reminder line alone was ignored again.
+  Promoted 2026-12-17: `context-nudge.py` blocks once per session over `AGENT_CONTEXT_BLOCK` (200k, 0 = off), `tests/context-nudge-test.sh`; `token-cost` 1 (LESSONS-LOG).
 - 2026-12-17 | hiccup | A8 C2 shared-box heavy runs
   What: several sessions ran full suites, deploy preflights and CI on one small box at once (load up to 72); a dev deploy preflight and a branch CI run failed on timeouts and a third run was cancelled, and each session's own load check could not see the others' planned runs.
   Cost: 1000 s in slow commands, 281 s in failed checks, 17M tokens, 1 session (agent-hiccups)
   Rule: heavy runs (full suite, preflight, release) take one machine-wide lock with a queue, not a per-session load check.
+  Promoted 2026-12-17: `agent-cpu-gate run -- <cmd>` (flock queue, `AGENT_HEAVY_LOCK`, `AGENT_HEAVY_WAIT`), `tests/cpu-gate-test.sh`; `token-cost` 3. CI jobs on the same box do not take the lock yet (LESSONS-LOG).
 - 2026-12-17 | hiccup | C10 child session report
   What: a child session's final report said a commit was held for a later release while it had already been merged and released about two hours earlier; the parent caught it only by re-reading git and CI before acting.
   Cost: 4 calls, about 1.2M tokens, 1 session (agent-hiccups)
   Rule: a report that states a held or pending state re-reads that state (git, CI) in the same turn, and a parent re-checks a child's held or pending claim before relaying it.
+  Promoted 2026-12-17: `token-cost` 7 reports line (LESSONS-LOG).
 - 2026-12-17 | false-positive | agent-hiccups A1 E4
   What: a read-only structure check that prints a diff and exits 1 by design counted as tool errors in 4 translation subagents, and E4 read those exits as agents failing on a first error.
   Rule: a check script used in briefs exits 0 and prints PASS or FAIL lines, so A1 and E4 only see real errors.
+  Promoted 2026-12-17 in part, with the C2 entry above: exit 1 of `grep`/`rg`/`diff`/`cmp` is no error for A1, C2, E4. Not adopted: "check scripts exit 0" (exit codes keep their meaning); a custom check script that exits 1 still counts (LESSONS-LOG).
 - 2026-12-17 | hiccup | A8 deploy skill browser verify
   What: a deploy skill's post-deploy step ran the whole browser scenario set, which includes an opt-in scenario for a different app; it took 400 s, went red only on that other app's stale spec, and needed a second run of the changed app's scenario to clear the release.
   Cost: 400 s, 1 extra run, 1 session (agent-hiccups)
   Rule: a post-deploy browser check runs only the changed app's scenarios; the opt-in scenarios of other apps never join a default set.
+  Dropped from the kit 2026-12-17 (owner approved): the fix is in a server's own deploy skill, done there (LESSONS-LOG).
 - 2026-12-17 | hiccup | browser page-check script, copy verification
   What: a multi-URL headless browser check with a text selector to confirm translated headings ran past the 300 s timeout and FAILed one page with "no controls matched, nothing was checked"; curl plus grep on the same pages confirmed the copy in seconds.
   Cost: 406 s, one background job, 13.8M tokens of context read during it (agent-hiccups A8, A13).
   Rule: to confirm server-rendered copy after a deploy, curl the page and grep the HTML; use the headless browser check only for layout, JS or interaction.
+  Promoted 2026-12-17: `token-cost` 3 copy-check line (LESSONS-LOG).

@@ -3,6 +3,10 @@
 #   agent-cpu-gate hook      PreToolUse hook for the Agent tool: waits for a free CPU, then allows (no output)
 #                            or denies with a reason. Agents that already run are never touched.
 #   agent-cpu-gate status    one line; exit 0 at or under the limit, 1 over it (use it before a heavy run)
+#   agent-cpu-gate run -- <cmd> [args...]
+#                            one machine-wide queue for heavy runs (full tests, preflight, release): flock on
+#                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), waits up to AGENT_HEAVY_WAIT s (3600),
+#                            then exit 75; otherwise the command's own exit code
 #
 # CPU use = busy share of all cores over 2 s, from /proc/stat (the whole server, every user; not the load average).
 # Env (settings.json "env", kept on updates): AGENT_CPU_MAX=50 (percent; 100 turns the gate off),
@@ -51,5 +55,17 @@ case "${1:-}" in
     if [ "$MAX" -ge 100 ]; then echo "cpu: $p% of total in use, gate off (AGENT_CPU_MAX=$MAX)"
     elif [ "$p" -gt "$MAX" ]; then echo "cpu: $p% of total in use, limit $MAX%: start no new agent"; exit 1
     else echo "cpu: $p% of total in use, limit $MAX%: free"; fi ;;
-  *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  run)
+    shift; [ "${1:-}" != -- ] || shift
+    [ $# -gt 0 ] || { echo "usage: agent-cpu-gate run -- <cmd> [args...]" >&2; exit 2; }
+    L="${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"
+    { [ -e "$L" ] || { : >>"$L"; chmod 0666 "$L"; }; } 2>/dev/null   # world-writable: every user's session shares it
+    exec 9<"$L" || exit 1   # read-only: an O_CREAT open of another user's file in /tmp fails (fs.protected_regular)
+    if ! flock -n 9; then
+      echo "heavy-run queue: waiting for $(cat "$L.holder" 2>/dev/null || echo "another heavy run")" >&2
+      flock -w "$(num "${AGENT_HEAVY_WAIT:-}" 3600)" 9 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
+    fi
+    { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
+    "$@" 9<&-; exit $? ;;   # 9<&-: a process the command leaves running must not keep the lock
+  *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

@@ -145,7 +145,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | SessionStart | superpowers, ponytail, agent-stack MAIN.md, i-have-adhd (full mode only), graphify (compact only) | no |
 | SubagentStart | ponytail (not for Explore, Plan) | no |
 | UserPromptSubmit | ponytail mode tracker | no |
-| PreToolUse Bash | RTK rewrite, graphify reminder, `agent-secret-guard`: refuses a command that names a `Read()`-denied path, or searches, archives or copies recursively above one | yes, by design (`AGENT_SECRET_GUARD=0` off) |
+| PreToolUse Bash | RTK rewrite, graphify reminder, `agent-secret-guard`: refuses a command that names a `Read()`-denied path, or searches, archives or copies recursively above one; `agent-wait-guard`: refuses an until/while sleep loop that polls a file or output, in the main session only | yes, by design (`AGENT_SECRET_GUARD=0`, `AGENT_WAIT_GUARD=0` off) |
 | PreToolUse Read/Glob/Grep | graphify reminder | no |
 | PreToolUse Agent | `agent-cpu-gate hook`: new subagents wait up to 20 s, then are refused, while total CPU use is over 50% | yes, by design (`AGENT_CPU_MAX`) |
 | git pre-commit / commit-msg | file size / Conventional Commits | yes, by design (rule 5 escape) |

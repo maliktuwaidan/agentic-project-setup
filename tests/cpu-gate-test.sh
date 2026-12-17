@@ -42,5 +42,19 @@ setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000
 denied && grep -q "70% of" <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
 unset AGENT_CPU_STAT; out="$(AGENT_CPU_MAX=100 sh "$KIT/cpu-gate.sh" status)"
 grep -Eq '^cpu: [0-9]+% ' <<<"$out" && ok "real /proc/stat: $out" || no "real: $out"
+export AGENT_HEAVY_LOCK="$T/heavy.lock"; unset AGENT_HEAVY_WAIT
+run_() { sh "$KIT/cpu-gate.sh" run "$@" >"$T/run.out" 2>"$T/run.err"; rc=$?; }
+run_ -- sh -c 'exit 0'; [ "$rc" = 0 ] && ok "run: exit 0 passes through" || no "run 0: $rc"
+run_ -- sh -c 'exit 3'; [ "$rc" = 3 ] && ok "run: exit 3 passes through" || no "run 3: $rc"
+run_; [ "$rc" = 2 ] && grep -qi usage "$T/run.err" "$T/run.out" && ok "run: no command, usage, exit 2" || no "run bare: $rc"
+: > "$T/marks"
+for id in a b; do sh "$KIT/cpu-gate.sh" run -- sh -c 'echo s$0 >> "$1"; sleep 1; echo e$0 >> "$1"' "$id" "$T/marks" 2>/dev/null & done
+wait
+[ "$(wc -l < "$T/marks" | tr -d ' ')" = 4 ] && [ "$(sed -n 1p "$T/marks" | tr s e)" = "$(sed -n 2p "$T/marks")" ] \
+  && [ "$(sed -n 3p "$T/marks" | tr s e)" = "$(sed -n 4p "$T/marks")" ] && ok "run: two concurrent runs do not overlap" || no "overlap: $(tr '\n' ' ' < "$T/marks")"
+flock "$AGENT_HEAVY_LOCK" sleep 4 & holder=$!
+sleep 0.5; AGENT_HEAVY_WAIT=1 run_ -- sh -c 'exit 0'
+[ "$rc" = 75 ] && ok "run: wait timeout exits 75" || no "timeout: $rc"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 rm -rf "$T"
 [ "$fails" -eq 0 ]

@@ -26,8 +26,7 @@ CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|myp
 CODE = re.compile(r"\.(py|sh|js|mjs|ts|tsx|jsx|go|rs|rb|java|kt|php|c|h|cpp|cs|swift|sql|yml|yaml|json|toml)$")
 TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^/]*$")
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal")   # A8: the time is the owner's, not a slow command
-NOMATCH = re.compile(r"(^|[|;&(]\s*)(rtk\s+)?(e|f|z|ug)?grep\b|(^|[|;&]\s*)rg\b")
-NOMATCH_RES = re.compile(r"\s*Exit code 1\s*((\S+:)?0\s*)*")   # grep found nothing: exit 1, no output or counts of 0
+EXIT1 = re.compile(r"Exit code 1\b"); QUIET1 = re.compile(r"(^|[|;&(])\s*(rtk\s+)?(e|f|z|ug)?(grep|rg|diff|cmp)\b([^|;&]|>&)*$")   # exit 1 of grep, diff, cmp = no match or a difference, not a failure
 HOST_NOTICE = re.compile(r"Not shown: you are a subagent|hook did not respond before its timeout \(host client may be unreachable\)")   # the host app's, not the agent's
 R = {k: re.compile(v, re.I) for k, v in {
     "A5": r"command not found|No such file or directory|exit code 127|not recognized as",
@@ -120,7 +119,7 @@ def read(path):
                         c = by_id.get(b.get("tool_use_id")) if isinstance(b, dict) else None
                         if c:
                             body = text(b.get("content"))
-                            c.update(err=bool(b.get("is_error")), rts=t, res=body[:2000],
+                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, res=body[:2000],
                                      rhash=hashlib.sha1(body.encode(errors="replace")).hexdigest()[:12])
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
@@ -160,8 +159,7 @@ def hit(out, tid, ev, note=""):
 
 def rules(th, label, out):
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
-    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])   # intended refusals and host notices (A3 still sees a retry loop)
-            and not (NOMATCH.search(c["cmd"]) and NOMATCH_RES.fullmatch(c["res"]))]
+    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])]   # intended refusals and host notices (A3 still sees a retry loop)
     hit(out, "A1", [E(c, c["res"]) for c in errs])
     for k in {c["key"] for c in errs}:
         hit(out, "A2", [E(c, c["res"]) for c in errs if c["key"] == k])

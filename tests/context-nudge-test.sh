@@ -36,5 +36,24 @@ run "$T/last.jsonl"; grep -qF 'Context is 190k' <<<"$out" && ok "usage-less last
 run "$T/shrunk.jsonl"; [ -z "$out" ] && ok "last usage wins (after /compact): silent" || no "shrunk: $out"
 { echo '{"type":"assistant","message":{"usage":{"input_tokens":1,"cache_read_input_tokens":190000}}}'; python3 -c 'print(("x" * 2000 + "\n") * 300, end="")'; } > "$T/big.jsonl"
 run "$T/big.jsonl"; [ "$rc" = 0 ] && [ -z "$out" ] && ok "usage older than 256 KB tail: silent" || no "big: ($rc) $out"
+runs() { # runs <transcript> <session_id|-> [env...]: like run, with a session id and a fake state dir
+  local sid=""; [ "$2" != - ] && sid=",\"session_id\":\"$2\""
+  out="$(printf '{"transcript_path":"%s"%s}' "$1" "$sid" | env XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
+}
+asst 5 230000 0 > "$T/huge.jsonl"
+runs "$T/huge.jsonl" s1
+jq -e '.decision == "block" and (.reason | contains("230k")) and (.reason | contains("200k"))' <<<"$out" >/dev/null && ok "block: first prompt over 200k" || no "block: ($rc) $out"
+[ -e "$T/state/agent-context-nudge/s1" ] && ok "block: session marker written" || no "block: no marker"
+runs "$T/huge.jsonl" s1
+jq -e '.hookSpecificOutput.additionalContext | startswith("Context is 230k")' <<<"$out" >/dev/null && ok "block: same session next prompt only reminds" || no "block twice: $out"
+runs "$T/huge.jsonl" s2 AGENT_CONTEXT_BLOCK=0
+grep -q '"decision"' <<<"$out" && no "block off: blocked" || ok "block off (0): no block"
+grep -qF 'Context is 230k' <<<"$out" && ok "block off (0): reminder" || no "block off: $out"
+runs "$T/over.jsonl" s3
+grep -q '"decision"' <<<"$out" && no "150-200k: blocked" || ok "150-200k: no block"
+grep -qF 'Context is 160k' <<<"$out" && ok "150-200k: reminder" || no "150-200k: $out"
+runs "$T/huge.jsonl" -
+grep -q '"decision"' <<<"$out" && no "no session_id: blocked" || ok "no session_id: no block"
+grep -qF 'Context is 230k' <<<"$out" && ok "no session_id: reminder" || no "no session_id: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

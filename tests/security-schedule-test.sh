@@ -49,4 +49,13 @@ TAB=$'\t'
 [ "$(cd "$R" && PATH="$T/bin:$PATH" SECURITY_MAX_AGE_HOURS=200 GH_OUT="success${TAB}100${TAB}u" sh scripts/security-gate.sh main >/dev/null 2>&1; echo $?)" = 0 ] \
   && ok "gate: SECURITY_MAX_AGE_HOURS" || no "gate: max age env"
 
+# check-file-size: framework schema dumps are generated output, not code
+S="$T/size"; mkdir -p "$S/db/migrate" "$S/app/db"
+for f in structure.sql schema.sql db/schema.rb app/db/structure.sql db/migrate/x.sql; do head -c 20000 /dev/zero | tr '\0' 'a' > "$S/$f"; done
+sz() { (cd "$S" && sh "$R/scripts/check-file-size.sh" "$1" >/dev/null 2>&1; echo $?); }
+for f in structure.sql schema.sql db/schema.rb app/db/structure.sql; do
+  [ "$(sz "$f")" = 0 ] && ok "size: $f not refused" || no "size: $f refused"
+done
+[ "$(sz db/migrate/x.sql)" != 0 ] && ok "size: migration .sql over cap refused" || no "size: migration .sql"
+
 exit "$fails"
