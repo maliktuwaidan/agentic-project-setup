@@ -363,6 +363,8 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-17 | gotcha | kit tests, hiccups-test fixtures
   What: new fixtures that repeated one Bash command 3 times tripped A9 (polling) and broke the shared trigger-count assertions.
   Rule: give each repeated call in a hiccups-test fixture a distinct command.
+  Dropped 2026-12-17 (owner approved): already a fixture comment at `tests/hiccups-test.sh` (distinct commands, #84) (LESSONS-LOG).
 - 2026-12-17 | gotcha | test entry points, background notices
   What: a "--quick" test entry point ran only lint (1 line, exit 0), and a backgrounded test wrapper notified "completed" while its test VM was still running.
   Rule: read the result line (tests passed count) before calling a suite green; wait on an end marker written into the log, not on the completion notice.
+  Promoted 2026-12-17 (owner approved): merged into `token-cost` 2 long-checks line (LESSONS-LOG).
