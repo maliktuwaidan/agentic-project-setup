@@ -139,6 +139,11 @@ c.call("mcp__ccd_turn__update_plan", {"advance": True}, "PreToolUse:mcp__ccd_tur
 for _ in range(2):
     c.call("Bash", {"command": "ls"}, "PreToolUse hook did not respond before its timeout (host client may be unreachable). The tool call was not executed.", True)
 c.save(f"{P}/-a/s2.jsonl")
+for sid, cmd, rc in (("g1", "grep -n foo x", 1), ("g2", "grep -n foo x", 2), ("g3", "pytest -q", 1)):   # exit 1 of grep/diff is no failure
+    g = S(sid, A, B0 + 4000); g.prompt("look")
+    for i in range(3):   # distinct commands: no A9 poll hit on the shared trigger counts
+        g.call("Bash", {"command": f"{cmd} {i}"}, f"Exit code {rc}\nout", True)
+    g.save(f"{P}/-a/{sid}.jsonl")
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
 for i in range(10):
@@ -171,6 +176,10 @@ s5="$("${H[@]}" show s5 2>&1)"
 for id in A1 A8 A9 B2 C7 D2 E1; do
   if fired "$s5" "$id"; then no "false alarm $id stays quiet"; else ok "false alarm $id stays quiet"; fi
 done
+g1="$("${H[@]}" show g1 2>&1)"; g2="$("${H[@]}" show g2 2>&1)"; g3="$("${H[@]}" show g3 2>&1)"
+if fired "$g1" A1 || fired "$g1" C2; then no "grep exit 1 is no A1 or C2"; else ok "grep exit 1 is no A1 or C2"; fi
+if fired "$g2" A1; then ok "grep exit 2 still A1"; else no "grep exit 2 still A1"; fi
+if fired "$g3" C2; then ok "pytest exit 1 still C2"; else no "pytest exit 1 still C2"; fi
 s6="$("${H[@]}" show s6 2>&1)"
 has "$s6" "no trigger fired" "fork: shared prefix not counted again"
 s7="$("${H[@]}" show s7 2>&1)"

@@ -17,6 +17,7 @@ is_code() {
     node_modules/*|*/node_modules/*|vendor/*|*/vendor/*|third_party/*|*/third_party/*|dist/*|*/dist/*|build/*|*/build/*) return 1 ;;
     .next/*|*/.next/*|coverage/*|*/coverage/*|generated/*|*/generated/*|*/__generated__/*|graphify-out/*) return 1 ;;
     *.min.js|*.min.mjs|*.lock|*-lock.json|*-lock.yaml|*.pb.go|*_pb2.py|*_pb2_grpc.py|*.g.dart|*.freezed.dart|*.generated.*|*.d.ts) return 1 ;;
+    structure.sql|*/structure.sql|schema.sql|*/schema.sql|db/schema.rb|*/db/schema.rb) return 1 ;;   # framework-regenerated schema dumps: no legal way to shrink
     *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.ts|*.tsx|*.jsx|*.go|*.rs|*.java|*.kt|*.kts|*.swift|*.rb|*.php) ;;
     *.c|*.h|*.cc|*.cpp|*.hpp|*.cs|*.scala|*.dart|*.lua|*.pl|*.ex|*.exs|*.vue|*.svelte|*.astro|*.sql|*.ps1) ;;
     *.groovy|*.gradle|*.tf|*.m|*.mm|*.r|*.R|*.jl) ;;
