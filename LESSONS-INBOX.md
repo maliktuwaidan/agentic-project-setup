@@ -273,3 +273,35 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
   Kept 2026-12-16, owner decision: the logs show each failing repo hung 3 to 5 min on a curl timeout (Leap: 3 update repos, about 14 min, then the 30-min job limit; Tumbleweed: OSS repo skipped, exit 104), so a retry adds time and does not fix it. Options: prune the unused openSUSE repos in `tests/distro.sh`, or let the openSUSE jobs not fail `gate`. Every run since 07:19 UTC passed. (seen again 2026-12-16: the Leap job timed out on #80, a re-run passed)
   Promoted 2026-12-16 (owner chose pruning): `tests/distro.sh` keeps only repo-oss on openSUSE; every kit package installed from it alone (Leap 15.6: 87 in 27 s, Tumbleweed: 98 in 16 s) (LESSONS-LOG). A Tumbleweed repo-oss outage can still fail the job.
+
+<!-- from server-b9f5f3, synced 2026-12-17 -->
+- 2026-12-17 | detector-gap | scripts/check-file-size.sh (agent-project-init)
+  What: a database schema dump that the framework regenerates (pg_dump output, no "@generated" header) is classified as code by its .sql extension, sits in the size baseline, and any schema change grows it, so the pre-commit size check refuses every schema change with no legal fix (the baseline must not be edited, the dump cannot be split).
+  Rule: the generator's is_code() must skip schema dumps (e.g. */structure.sql, */schema.sql, db/schema.rb) as generated output, like lockfiles.
+- 2026-12-17 | hiccup | A13 branch lifecycle script, abandon step
+  What: a docs branch whose one commit reached the default branch by cherry-pick was refused by the abandon step as "not merged" (exit 0, refusal text); the agent proved a zero diff by hand, deleted the branch locally and on the remote by hand, then re-ran abandon to clear its state.
+  Cost: about 3 extra calls, 1 session (agent-hiccups)
+  Rule: the abandon step should treat a branch as merged when `git cherry <default> <branch>` lists no `+` commits, and exit non-zero when it refuses.
+- 2026-12-17 | hiccup | D4 token-cost ship over 150k
+  What: one session ran recon, grill, plan, TDD build, owner SQL handoff, release and prod verify in one context: 75k at start, 226k by the release, auto-compacted at 245k; the existing rule to clear or hand the ship to one agent over 150k was not applied. (seen again 2026-12-17: a child session built, shipped and shipped a fix release at 172k to 258k, 113 main calls, 22.1M tokens) (seen again 2026-12-17: a child session shipped a fix to prod, auto-compacted at 208k, then took the owner's next request at 205k although the prompt hook said to offer a fresh session first; 83 main calls, 12.6M tokens)
+  Cost: 147 main calls, 25.7M tokens read, 1 session (agent-hiccups)
+  Rule: at the plan-approved boundary write the state file and offer a fresh session for build and ship, before the first build call.
+- 2026-12-17 | hiccup | A8 main-session waits on background jobs
+  What: (seen again 2026-12-17: 3 more `timeout 170 sh -c 'until grep ...'` waits on a test run, a deploy and a CI watch in another main session, 1313 s, 12.7M tokens) the main session waited on its own background CI watch and deploy with foreground `until grep ...; sleep 10` loops (190 s and 242 s) instead of ending the turn and letting the completion notice wake it.
+  Cost: 380 s, 2.15M tokens, 1 session (agent-hiccups)
+  Rule: after starting a background job in the main session, end the turn with one line; never wrap its output file in a wait loop.
+- 2026-12-17 | hiccup | C10 release merged before the pre-merge review pass
+  What: a feature was merged and released on green tests and CI alone; the owner's standing rule to run an independent review pass before the merge was skipped, and the review run after the release found 2 defects (a failed admin save blanked stored data; a fallback gate hid valid text), so a second release followed. (seen again 2026-12-17: a test-only fix set was merged to prod with 0 agent calls, no review pass; no defect found afterwards)
+  Cost: 1 extra release cycle, about 15 min, 1 session
+  Rule: dispatch the independent review agent on the branch diff before the release command, every time, even when the owner says "release it".
+- 2026-12-17 | hiccup | D4 release chain piped through tail
+  What: a fail-fast release chain (CI watch && merge && deploy) piped each step through `tail`, so a red CI would still have merged; caught and stopped before the merge, re-run with pipefail. An owner rule on pipes and exit codes already existed.
+  Cost: 2 extra calls, 1 session
+  Rule: in any `&&` chain that gates a merge or deploy, set `-o pipefail` and pipe nothing; read the log afterwards.
+- 2026-12-17 | hiccup | A tool surprise, task-list and wrap-up tools
+  What: the app's task-list and wrap-up tools both failed with "PreToolUse hook did not respond before its timeout (host client may be unreachable)"; the session went on without them, so the owner saw no task list and no next-step box for that turn.
+  Cost: 2 failed calls, 1 session
+  Rule: on that error, do not retry; put the recap and the open question in the closing message instead.
+- 2026-12-17 | detector-gap | agent-hiccups
+  What: C2 "checks failed" fired on two recon commands whose only non-zero exit was a `grep` with no match (exit 1); no check had failed.
+  Rule: C2 should skip a Bash call whose last command is `grep`/`rg` and whose exit is 1 with no stderr; home G.
