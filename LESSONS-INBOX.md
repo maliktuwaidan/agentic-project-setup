@@ -344,3 +344,17 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Cost: 406 s, one background job, 13.8M tokens of context read during it (agent-hiccups A8, A13).
   Rule: to confirm server-rendered copy after a deploy, curl the page and grep the HTML; use the headless browser check only for layout, JS or interaction.
   Promoted 2026-12-17: `token-cost` 3 copy-check line (LESSONS-LOG).
+
+<!-- from server-b9f5f3, synced 2026-12-16 -->
+- 2026-12-16 | detector-gap | agent-hiccups pending, `mine()`
+  What: `pending --project <kit>` listed 45 sessions indexed under a parent folder's repo slug (none ran in the kit), because `mine()` also accepts a session whose repo folder contains the project (`inside(project, repo)`); `agent-lessons status` then asked for a kit /retro on those sessions.
+  Rule: `pending` and `status` count a session for a project only when its repo or cwd is inside the project; test: a parent-folder session is not pending for a child repo.
+  Promoted 2026-12-17 (owner approved): `hiccups.py` `mine()` drops the `inside(project, repo)` case; `tests/hiccups-test.sh` parent-folder case (LESSONS-LOG).
+- 2026-12-16 | tool-surprise | deploy security gate, scheduled scans
+  What: a release pipeline passed tests, then its deploy preflight refused: the last scheduled `security.yml` run had failed on a new dependency advisory published that morning. Scans run on a schedule, not on push, so fixing the lockfile did not clear the gate; a manual workflow dispatch of the scan, then of `ci.yml`, did.
+  Rule: before a release, read the latest scheduled scan's result; after a lockfile fix, dispatch the scan and wait for it to pass before the release pipeline reaches its preflight.
+  Promoted 2026-12-17 (owner approved): `project-template/docs/DEPLOY.md` release step 1 runs the gate before the release push too. `security-gate.sh` already prints the dispatch command (LESSONS-LOG).
+- 2026-12-16 | tool-surprise | formatter after a dependency bump
+  What: a whole-app run of the out-of-tree format helper reported "already formatted" after a LiveView bump, but CI's `mix format --check-formatted` flagged 10 untouched templates (the new HTML formatter joins inline text differently). Passing the flagged paths explicitly fixed them.
+  Rule: after bumping a formatter plugin dependency, run the full lint check (tree-wide format check) before pushing, not the changed-files format helper.
+  Dropped 2026-12-17 (owner approved): the format helper is a server's own tool; the kit ships none (LESSONS-LOG).
