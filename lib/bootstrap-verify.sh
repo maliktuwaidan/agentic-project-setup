@@ -90,6 +90,7 @@ verify() {
   chk "agent-token-usage"      test -x "$BIN_DIR/agent-token-usage"
   chk "agent lean-worker"      test -f "$CLAUDE_DIR/agents/lean-worker.md"
   chk "agent-hiccups"          "$BIN_DIR/agent-hiccups" triggers
+  chk "agent-clean"            "$BIN_DIR/agent-clean" --help
   ok "$("$BIN_DIR/agent-token-usage" --status 2>/dev/null | head -1) (opt-in: install.sh --token-report)"
   local sk=(grilling domain-modeling grill-with-docs deployment-patterns canary-watch lesson token-cost)
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)

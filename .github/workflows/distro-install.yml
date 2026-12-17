@@ -8,7 +8,7 @@ on:
   pull_request:   # every PR runs: the gate job below must always report
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lib/**, cpu-gate.sh, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, context-nudge.py, secret-guard.py, hiccups.py, hiccup_rules.py, hiccup_more.py, skills/lesson/**, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, cpu-gate.sh, lessons.sh, secrets.sh, repo-access.sh, forge.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, context-nudge.py, secret-guard.py, hiccups.py, hiccup_rules.py, hiccup_more.py, clean.py, skills/lesson/**, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
   schedule:
     - cron: "17 2 * * 1"   # Monday 02:17 UTC
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|cpu-gate\.sh|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|context-nudge\.py|secret-guard\.py|hiccups\.py|hiccup_rules\.py|hiccup_more\.py|skills/lesson/|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
+          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|cpu-gate\.sh|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|context-nudge\.py|secret-guard\.py|hiccups\.py|hiccup_rules\.py|hiccup_more\.py|clean\.py|skills/lesson/|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
             echo code=true >> "$GITHUB_OUTPUT"
           else
             echo code=false >> "$GITHUB_OUTPUT"
@@ -76,6 +76,7 @@ jobs:
           bash tests/retro-keep-test.sh "$PWD"
           bash tests/token-usage-test.sh "$PWD"
           bash tests/hiccups-test.sh "$PWD"
+          bash tests/clean-test.sh "$PWD"
           bash tests/cpu-gate-test.sh "$PWD"
           bash tests/context-nudge-test.sh "$PWD"
           bash tests/secret-guard-test.sh "$PWD"

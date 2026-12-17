@@ -59,5 +59,5 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 | When | Do |
 |---|---|
 | First Dockerfile, OpenAPI file, mobile app or brand appears | Run `agent-project-init` again |
-| After a gate-hit branch | Accept the `/retro` offer |
+| After a gate-hit branch | Accept the `/retro` offer. Its last step deletes finished sessions and merges or removes their branches without asking; to merge by hand set `.merge.policy` to `ask` in `.agent-stack.json` |
 | Monthly | Decision health check (`05-self-improvement-and-tokens.md`, part A) |
