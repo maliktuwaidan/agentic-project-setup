@@ -50,9 +50,11 @@ chk "own ask kept after migration"  '.permissions.ask | index(["Bash(gh release 
 chk "own deny kept after migration" '.permissions.deny | index(["Bash(*--no-verify*)"]) != null'
 chk "deny no dup"             '(.permissions.deny | length) == (.permissions.deny | unique | length)'
 chk "auto mode when unset"    '.permissions.defaultMode == "auto"'
-jq '.permissions.defaultMode = "default"' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+chk "auto-compact window when unset" '.autoCompactWindow == 550000'
+jq '.permissions.defaultMode = "default" | .autoCompactWindow = 200000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 merge_settings "$s" >/dev/null
 chk "own permission mode kept" '.permissions.defaultMode == "default"'
+chk "own auto-compact window kept" '.autoCompactWindow == 200000'
 # a kit-only sandbox block goes away completely; a fresh file gets no sandbox
 s2="$T/2.json"; s="$s2"
 echo '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"excludedCommands":["gh *"],"network":{"allowedDomains":["github.com"]}},"permissions":{"ask":["Bash(gh release *)"]}}' > "$s2"
