@@ -36,6 +36,7 @@ setup_access() { # setup_access <private on|off|""> <gh-git on|off|"">
   install -m 644 "$HERE"/lib/access-*.sh "$ad/lib/"
   ln -sfn "$ad/repo-access.sh" "$BIN_DIR/agent-repo-access"
   install -m 755 "$HERE/forge.sh" "$BIN_DIR/agent-forge"
+  install -m 755 "$HERE/headless-check.sh" "$BIN_DIR/agent-headless-check"
 
   server_choice private-repos "$1" "Do projects on this server use private repos, another forge than github.com, or private dependencies?"; priv="$CHOICE"
   if [ "$priv" = on ]; then install_forge; log "private repos: in each such repo run 'agent-repo-access setup' (owner, terminal)"; fi
