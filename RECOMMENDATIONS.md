@@ -18,6 +18,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | Secrets store | Default (fnox, age, always unlocked) | unattended runs keep working | back up `~/.config/fnox/agent-stack-ed25519` offline, once |
 | Chromium for web e2e and Playwright MCP | On (default, required since decision 42) | the web pre-push and Playwright MCP need it; install and verify fail without it | first install with `--install-prereqs` (needs root for its libraries); `--no-chromium` only on a server with no web repos (`--chromium` back on, kept) |
 | Parallel subagents and the CPU gate | On (default, 50% of total CPU, decision 44) | independent steps finish sooner, and a busy server gets no new agents | leave `AGENT_CPU_MAX` unset; on a server where other services always use much CPU, raise it in `~/.claude/settings.json` `env` |
+| `/retro` scope | Every session you still see, in every repo (default, decision 47) | a session past a limit is never checked, and never cleaned up | leave `AGENT_RETRO_SESSIONS` and `AGENT_RETRO_DAYS` unset; a first pass that costs too much: set them in `~/.claude/settings.json` `env` (for example `"AGENT_RETRO_SESSIONS": "10"`), or say "retro 10" for one run |
 | Claude Code | 2.1.285 or newer | tested minimum | `claude update` |
 
 ## 2. Owner tasks after upgrading to decision 31 to 33
@@ -65,6 +66,6 @@ Choose the narrowest push auth that works:
 | 5 | Medium | No | Allowed commands grow over time | Every 3 months: `agent-secrets list`; `agent-secrets revoke` what is no longer needed |
 | 6 | Medium | No | Tokens have no expiry in the kit (owner choice) | Set an expiry on the forge side where it offers one, and rotate before it ends (`agent-repo-access rotate`) |
 | 7 | Medium | No | Rules alone drift; cost lessons need numbers | Weekly (or with `--token-report`): `agent-token-usage`, then `/retro` in the repos it names; after a cost rule is promoted, check the next report shows the drop |
-| 8 | Medium | No | Hiccups repeat until a rule or trigger stops them | After a hard session, or when `agent-lessons status` shows a `hiccups` count: `/retro` in that repo (audits up to 5 sessions, flagged first); monthly: `agent-hiccups triggers`, and fix NOISY or DEAD triggers |
+| 8 | Medium | No | Hiccups repeat until a rule or trigger stops them | After a hard session, or when `agent-lessons status` shows a `hiccups` count: `/retro` (audits every session you still see, in every repo, flagged first); use Desktop and archive sessions: start it from the Desktop app; monthly: `agent-hiccups triggers`, and fix NOISY or DEAD triggers |
 | 9 | Low | Yes, for maintainers | Pins drift from upstream | Monthly: `UPGRADE.md` part 2 (releases at least 3 days old); watch the Monday CI run |
 | 10 | Low | No | Repos change | After big changes to a repo: `agent-project-init` again (it only adds what is missing); once after decision 31, with `--drop-old-sandbox` |

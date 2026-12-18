@@ -4,7 +4,7 @@
 # Usage: bash tests/clean-test.sh <kit dir>
 set -uo pipefail
 KIT="$(cd "${1:?kit dir}" && pwd)"
-[ -f "$KIT/clean.py" ] || { echo "usage: $0 <kit dir>"; exit 2; }
+[ -f "$KIT/clean_git.py" ] || { echo "usage: $0 <kit dir>"; exit 2; }
 T="$(mktemp -d "${TMPDIR:-/tmp}/clean-test.XXXXXX")"; T="$(cd "$T" && pwd -P)"
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.claude/projects/p" "$T/bin"
@@ -45,6 +45,8 @@ git worktree add -q "$T/wt" feat/wt; git worktree add -q "$T/wt-busy" feat/busy
 ( cd "$T/wt-busy" && exec sleep 300 ) & BUSY=$!
 trap 'kill $BUSY 2>/dev/null; rm -rf "$T"' EXIT
 
+git init -q --bare -b main "$T/o2.git"; git clone -q "$T/o2.git" "$T/repo2" 2>/dev/null
+( cd "$T/repo2" && git switch -q -c main; git commit -q --allow-empty -m i; git push -q -u origin main; git remote set-head origin main; git branch feat/two; git push -q origin feat/two ) >/dev/null 2>&1
 echo "== sessions"
 python3 - "$T" <<'PY'
 import datetime, json, os, sys, time
@@ -61,44 +63,68 @@ def b(branch, cwd=R, cmd=None):
 tr("sess-done", [b("main"), b("feat/squash"), b("feat/merged"), b("feat/left"), b("feat/drop"), b("feat/remote-ahead"),
    b("main", cmd="git worktree add ../wt feat/wt && git push -u origin HEAD:feat/dirty"), b("main", cmd="git log origin/feat/other"), "junk"],
    sub=[b("feat/busy", T + "/wt-busy"), b("feat/stale")])
-for s in ("sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg"): tr(s, [b("main")])
+for s in ("sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-oldkit", "sess-child", "sess-arch", "sess-desk", "sess-lost", "sess-head", "sess-noapp", "sess-gone", "sess-other"): tr(s, [b("main")])
 tr("sess-fresh", [b("main")], age=60)
-tr("sess-wt", [b("feat/wt", T + "/wt")]); tr("sess-foreign", [b("main", T)])
+tr("sess-agent", [b("main")], sub=[b("main")]); os.utime(f"{P}/sess-agent/subagents/a1.jsonl", (now - 60, now - 60))
+tr("sess-other", [b("feat/two", T + "/repo2")]); tr("sess-wt", [b("feat/wt", T + "/wt")]); tr("sess-foreign", [b("main", T)])
 for d in ("file-history", "tasks", "session-env"): os.makedirs(f"{H}/.claude/{d}/sess-done")
 os.makedirs(f"{P}/memory"); open(f"{P}/memory/MEMORY.md", "w").write("keep")
 idx = {}
-for s in ("sess-done", "sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-fresh", "sess-wt", "sess-foreign"):
-    idx[s] = {"mtime": os.path.getmtime(f"{P}/{s}.jsonl"), "audited": s != "sess-new", "audited_on": str(datetime.date.today()),
-              "repo": {"sess-wt": T + "/wt", "sess-foreign": T + "/else"}.get(s, R)}
+for s in ("sess-done", "sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-fresh", "sess-wt", "sess-foreign", "sess-oldkit", "sess-child", "sess-agent", "sess-arch", "sess-desk", "sess-lost", "sess-head", "sess-noapp", "sess-gone", "sess-other"):
+    idx[s] = {"mtime": os.path.getmtime(f"{P}/{s}.jsonl"), "app": {"sess-arch": "claude-desktop", "sess-desk": "claude-desktop", "sess-lost": "claude-desktop", "sess-head": "sdk-cli", "sess-noapp": ""}.get(s, "cli"),
+              "cwd": R, "end": now - 7200, "titles": [s], "audited": s != "sess-new", **({} if s == "sess-oldkit" else {"audited_on": str(datetime.date.today())}),
+              "repo": {"sess-wt": T + "/wt", "sess-foreign": T, "sess-gone": T + "/else", "sess-other": T + "/repo2"}.get(s, R)}
 idx["sess-grew"]["mtime"] -= 500
 os.makedirs(f"{H}/.local/state/agent-stack/hiccups/repo-x")
 json.dump(idx, open(f"{H}/.local/state/agent-stack/hiccups/repo-x/index.json", "w"))
 json.dump([{"sessionId": "sess-open", "kind": "interactive", "cwd": R, "pid": 1, "status": "idle"},
            {"sessionId": "sess-bg", "kind": "background", "cwd": R, "id": "bg1", "state": "done"}], open(H + "/agents.json", "w"))
 PY
+( export CLAUDE_CODE_SESSION_ID=sess-child; exec sleep 300 ) & CHILD=$!
+trap 'kill $BUSY $CHILD 2>/dev/null; rm -rf "$T"' EXIT
 export CLAUDE_CODE_SESSION_ID=sess-cur
 out="$(C sessions)"
-has "$out" '^DELETE +sess-done  branches: .*feat/squash' "plan lists the finished session and its branches"
+has "$out" '^DELETE +sess-done  repo, branches: .*feat/squash' "plan lists the finished session and its branches"
 has "$out" '^DELETE +sess-wt ' "a session in a linked worktree outside the repo folder counts"
 has "$out" '^KEEP +sess-open  still open' "an idle open session is kept"
 has "$out" '^KEEP +sess-cur  this session' "the current session is kept"
 has "$out" '^KEEP +sess-grew  changed after' "a session that went on after its audit is kept"
 has "$out" '^KEEP +sess-fresh  changed in the last' "a session changed a minute ago is kept"
-if grep -qE 'sess-(new|foreign)' <<<"$out"; then no "not audited or foreign session listed"; else ok "not audited and foreign sessions are not offered"; fi
+has "$out" '^DELETE +sess-other  repo2, branches: feat/two' "sessions of every repo are in the plan"
+has "$out" '^DELETE +sess-foreign ' "a session outside any git repo can go too"
+has "$out" '^KEEP +sess-gone  its folder is gone' "repo folder gone: kept"
+if grep -qE 'sess-new' <<<"$out"; then no "not audited session listed"; else ok "not audited sessions are not offered"; fi
+if grep -qE 'sess-(other|foreign)' <<<"$(C sessions --project "$R")"; then no "--project leaves other repos out"; else ok "--project leaves other repos out"; fi
+has "$out" '^KEEP +sess-head  not in your session list' "claude -p session: not in the list, kept"
+has "$out" '^KEEP +sess-noapp  cannot tell' "app unknown: kept"
+for s in arch desk lost; do has "$out" "^KEEP +sess-$s  Desktop session: no match" "no Desktop list given: sess-$s kept"; done
+python3 - "$T" "$KIT" <<'PY'
+import json, sys, time
+sys.path.insert(0, sys.argv[2]); import hiccup_list as hl
+R, now = sys.argv[1] + "/repo", time.time()
+hl.save(json.dumps([{"sessionId": "local_1", "title": "sess-arch", "cwd": R, "isArchived": True, "lastActivityAt": (now - 7200) * 1000},
+                    {"sessionId": "local_2", "title": "sess-desk", "cwd": R, "isArchived": False, "lastActivityAt": (now - 7200) * 1000}]))
+PY
+out="$(C sessions)"
+has "$out" '^KEEP +sess-arch  archived in the Desktop app' "archived in Desktop: kept"
+has "$out" '^DELETE +sess-desk ' "active in the Desktop list: can be deleted"
+has "$out" '^KEEP +sess-child  a program it started' "a program the session started still runs: kept"
+has "$out" '^KEEP +sess-agent  changed in the last' "a subagent wrote a minute ago: kept"
+has "$(C sessions sess-oldkit)" '^KEEP +sess-oldkit  not audited' "an audit mark with no date (older kit) does not count"
 yes_ "a plan deletes nothing" test -f "$P/sess-done.jsonl"
 has "$(C sessions --yes)" 'needs the ids' "--yes without ids is refused"
 has "$(C sessions '../x' --yes)" 'not a session id' "a path is not a session id"
-out="$(C sessions sess-new sess-foreign sess-open --yes)"
+out="$(C sessions sess-new sess-arch sess-open --yes)"
 has "$out" '^KEEP +sess-new  not audited' "not audited: kept"
-has "$out" '^KEEP +sess-foreign  belongs to another repo' "another repo's session: kept"
-yes_ "kept transcripts still there" test -f "$P/sess-new.jsonl" -a -f "$P/sess-foreign.jsonl" -a -f "$P/sess-open.jsonl"
+has "$(C sessions sess-foreign --project "$R" --yes)" '^KEEP +sess-foreign  belongs to another repo' "another repo's session: kept with --project"
+yes_ "kept transcripts still there" test -f "$P/sess-new.jsonl" -a -f "$P/sess-foreign.jsonl" -a -f "$P/sess-arch.jsonl" -a -f "$P/sess-open.jsonl"
 mv "$HOME/agents.json" "$T/agents.json"; has "$(C sessions sess-done --yes)" 'nothing deleted' "open sessions unknown: refused"
 mv "$T/agents.json" "$HOME/agents.json"; yes_ "transcript still there" test -f "$P/sess-done.jsonl"
 ( exec -a claude python3 -c 'import time; time.sleep(60)' --resume sess-wt ) & RES=$!; sleep 0.5
 has "$(C sessions sess-wt --yes)" '^KEEP +sess-wt  still open' "a process that resumed the session: kept"; kill $RES
 touch "$HOME/rm-refuse"; has "$(C sessions sess-bg --yes)" 'KEEP +sess-bg  claude rm refused' "claude rm refuses: transcript kept"
 rm "$HOME/rm-refuse"; yes_ "bg transcript there" test -f "$P/sess-bg.jsonl"
-has "$(C sessions sess-done sess-bg --yes)" '^DELETED +sess-bg' "finished background session deleted"
+has "$(C sessions sess-done sess-bg sess-other --yes)" '^DELETED +sess-bg' "finished background session deleted"
 yes_ "claude rm got the short id" grep -qx bg1 "$HOME/rm.log"
 not_ "transcript deleted" test -e "$P/sess-done.jsonl"; not_ "subagent transcripts deleted" test -e "$P/sess-done"
 not_ "file history, tasks and env deleted" ls -d "$HOME"/.claude/{file-history,tasks,session-env}/sess-done
@@ -107,9 +133,13 @@ yes_ "hiccup audit row kept" grep -q sess-done "$XDG_STATE_HOME/agent-stack/hicc
 
 echo "== branches"
 out="$(C branches)"
-for b in feat/squash feat/merged feat/wt feat/dirty feat/busy feat/stale; do has "$out" "^MERGED +$b " "$b: merged"; done
+has "$out" "^== $T/repo2" "branches: every repo with saved branches"; has "$out" '^MERGED +feat/two ' "also the second repo"
+for b in feat/squash feat/merged feat/wt feat/stale; do has "$out" "^MERGED +$b " "$b: merged"; done
+has "$out" '^KEEP +feat/dirty  uncommitted' "the plan already says a dirty worktree stays"; has "$out" '^KEEP +feat/busy  a process' "and a busy one"
 for b in feat/left feat/drop feat/remote-ahead; do has "$out" "^LEFTOVER +$b  [0-9]+ commit" "$b: left over"; done
 if grep -q feat/other <<<"$out"; then no "a branch only read was listed"; else ok "a branch the session only read is not listed"; fi
+cp "$XDG_STATE_HOME/agent-stack/clean/branches.json" "$T/saved"; C branches feat/nope >/dev/null
+yes_ "a plan does not touch the saved list" cmp "$T/saved" "$XDG_STATE_HOME/agent-stack/clean/branches.json"
 yes_ "a plan removes nothing" git rev-parse -q --verify feat/squash
 out="$(C branches --yes)"
 has "$out" '^REMOVED +feat/squash ' "squash merged branch removed, main edited the file later"
@@ -129,7 +159,12 @@ yes_ "log has the commit" grep -q "dropped.*feat/drop.*$SHA" "$LOG"
 has "$(C branches --drop main --yes)" '^KEEP +main  protected' "the default branch cannot be dropped"
 git switch -q -c feat/here main
 has "$(C branches feat/here --yes)" '^KEEP +feat/here  another open session' "main checkout used by another open session: not switched"
-echo '[]' > "$HOME/agents.json"; has "$(C branches feat/here --yes)" '^REMOVED +feat/here' "merged branch of the main checkout removed"
+mkdir -p sub; echo "[{\"sessionId\": \"x\", \"cwd\": \"$R/sub\", \"status\": \"idle\"}]" > "$HOME/agents.json"
+has "$(C branches feat/here --yes)" '^KEEP +feat/here  another open session' "also when that session sits in a subfolder"
+rm "$HOME/agents.json"; has "$(C branches feat/here --yes)" '^KEEP +feat/here  open sessions are unknown' "open sessions unknown: main checkout not switched"
+git switch -q feat/left; echo "[{\"sessionId\": \"x\", \"cwd\": \"$R\", \"status\": \"idle\"}]" > "$HOME/agents.json"
+has "$(C branches feat/left)" '^KEEP +feat/left  not merged, and another open session' "a leftover another session works on is not offered to land"
+echo '[]' > "$HOME/agents.json"; git switch -q feat/here; has "$(C branches feat/here --yes)" '^REMOVED +feat/here' "merged branch of the main checkout removed"
 yes_ "main checkout is on main" test "$(git branch --show-current)" = main
 git switch -q -c feat/race main; git push -q origin feat/race
 cat > "$T/origin.git/hooks/pre-receive" <<'S'
@@ -141,6 +176,20 @@ has "$(C branches feat/race --yes)" '^KEEP +feat/race  remote delete refused' "r
 yes_ "local branch kept too" git rev-parse -q --verify refs/heads/feat/race
 rm "$T/origin.git/hooks/pre-receive"
 mv "$T/origin.git" "$T/away.git"; has "$(C branches feat/left --yes)" 'cannot fetch origin' "no fetch: nothing changed"; mv "$T/away.git" "$T/origin.git"
+
+git switch -q -c feat/base main; git push -q origin feat/base; git switch -q main
+cat > "$T/bin/gh" <<'S'
+#!/bin/sh
+[ "$4" = feat/base ] && echo 12; exit 0
+S
+cat > "$T/bin/git" <<S
+#!/bin/sh
+case "\$*" in *"remote get-url"*) echo https://github.com/o/r; exit 0 ;; esac
+exec $(command -v git) "\$@"
+S
+chmod 755 "$T/bin/gh" "$T/bin/git"
+has "$(C branches feat/base --yes)" '^KEEP +feat/base  open PR #12 is based on it' "base branch of an open PR: kept"
+rm "$T/bin/git" "$T/bin/gh"; hash -r
 
 echo "== kit clone: lessons branches"
 printf '# inbox\n' > LESSONS-INBOX.md; git add -A; git commit -qm inbox

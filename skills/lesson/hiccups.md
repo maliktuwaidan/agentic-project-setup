@@ -4,12 +4,26 @@ Goal: fewer tokens and less time on the next request. `agent-hiccups` reads tran
 
 ## 1. Find sessions
 
+**Full pass (owner choice, decision 47):** every session the owner still sees in Claude Code, in every repo on this server. Archived sessions are left out: not audited, not deleted. Do not stop early or sample.
+
+1. Desktop app: the archived mark is only in the app. When a session tool `list_sessions` can be loaded, call it with `include_archived: true` and a limit above the number of sessions, write its JSON (at least `title`, `cwd`, `isArchived`, `lastActivityAt` per session, unchanged) to a scratch file, then `agent-hiccups listed <file>` (valid 1 hour). No such tool: go on; Desktop sessions are left out, and the report says to run `/retro` from the Desktop app.
+2. Then:
+
 ```
-agent-hiccups scan --project .
-agent-hiccups pending --project .
+agent-hiccups scan
+agent-hiccups pending
 ```
 
-Pending = not audited yet. Sessions where a trigger fired come first, then the others: every session is audited once. A session changed in the last 10 minutes waits for the next run. Audit at most 5 sessions per `/retro`; the rest stay pending.
+Pending = not audited yet, or went on after its audit. Sessions where a trigger fired come first. A session changed in the last 10 minutes waits for the next run. `left out` lines tell what is missing and why: put them in the report, never guess an archived mark.
+
+The owner can make it smaller:
+
+| For | Do |
+|---|---|
+| Good (owner edits it) | `env` in `~/.claude/settings.json`: `"AGENT_RETRO_SESSIONS": "10"` (at most 10 per run, flagged first), `"AGENT_RETRO_DAYS": "30"` (changed in the last 30 days). Unset or `all`: everything |
+| This run, from the owner's words ("retro 10", "retro, last 30 days", "retro this repo", "retro all") | `pending --limit 10`, `--days 30`, `--project .`, `--limit all --days all`; they win over the setting |
+
+Over 5 sessions: load `token-cost`, then read-only subagents with about 5 sessions each, flagged ones first, sent in one message. Each gets its session ids and parts 2 and 3, and returns per session: confirmed findings with `file:line`, false alarms, missed hiccups. The main session checks the evidence line of each finding, merges causes, and alone writes the inboxes and runs `done`.
 
 ## 2. Each session
 
@@ -49,7 +63,7 @@ One entry per cause, merged across sessions; already in the inbox: `(seen again 
 
 The fix decides the inbox (lesson skill part 1). The trigger home (G, P, GP) is only a hint.
 - **General**: a fix any project can reuse (kit, skill, hook, server config, `token-cost` row). Stack inbox. No project, repo, path, host, customer or person name.
-- **Specific**: the fix is in this repo. `docs/lessons/inbox.md`.
+- **Specific**: the fix is in the repo the session worked in. That repo's `docs/lessons/inbox.md`. Another repo than this one: append it in a temporary worktree of that repo, branch `chore/retro-lessons-<date>` from its default branch, commit only that file, and land it like a leftover (`cleanup.md` part 2), then `agent-clean branches <branch> --repo <path> --yes`. It is promoted there, by its own `/retro`. Repo without `docs/lessons/`: one `TODO` line.
 
 ## 5. Detector health
 
@@ -66,7 +80,8 @@ The fix decides the inbox (lesson skill part 1). The trigger home (G, P, GP) is 
 
 ## 6. Close
 
-1. Entries written and checked first, then `agent-hiccups done <id>...`. Never the other way round.
-2. Promote (lesson skill part 4). For `hiccup`, the first rung is a check, script or trigger that prevents or catches it, then a `token-cost` row (stack) or a project rule, with its numbers. After promotion the next scan must show fewer hits; none fewer: back to the inbox with `(no drop YYYY-MM-DD)`.
-3. Processed entries move to `LOG.md`: the inbox is emptied, the history is kept.
-4. Report one table, ranked by severity: Rank, Category (General or Specific), Severity, Mandatory, Why, Action, Time lost, Tokens.
+1. Entries written and checked first, then `agent-hiccups done <id>...`. Never the other way round. Mark only sessions that were really reviewed.
+2. Validate the pass: `agent-hiccups pending` again, with the same options. With no limit it must be empty. What is left goes in the report with the reason (over the owner's limit, changed during the run, agent refused by the CPU gate, `left out` lines).
+3. Promote (lesson skill part 4). For `hiccup`, the first rung is a check, script or trigger that prevents or catches it, then a `token-cost` row (stack) or a project rule, with its numbers. After promotion the next scan must show fewer hits; none fewer: back to the inbox with `(no drop YYYY-MM-DD)`.
+4. Processed entries move to `LOG.md`: the inbox is emptied, the history is kept.
+5. Report one table, ranked by severity: Rank, Category (General or Specific), Severity, Mandatory, Why, Action, Time lost, Tokens. Above it one line: sessions audited, left, left out and why, and the limit used.
