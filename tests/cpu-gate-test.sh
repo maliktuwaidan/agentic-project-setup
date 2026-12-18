@@ -1,48 +1,89 @@
 #!/usr/bin/env bash
 # Usage: tests/cpu-gate-test.sh <kit dir>
-# agent-cpu-gate: allow, deny, wait, opt-out and fail-open, on a fake /proc/stat. A stub `sleep` moves its
-# counters forward: each call takes the next busy percent from $T/plan (the last one repeats).
+# agent-cpu-gate: allow, queue, refuse, opt-out and fail-open on a fake /proc/stat and /proc/meminfo. A stub `sleep`
+# moves the counters and the stub clock (`date`) forward: each call adds $T/step seconds and takes the next busy percent from $T/plan (the last one
+# repeats) and the next memory percent from $T/mplan. The queue itself is tested with real processes at the end.
 set -uo pipefail
 KIT="$1"; T="$(mktemp -d)"; fails=0
 [ -f "$KIT/cpu-gate.sh" ] || { echo "usage: $0 <kit dir>"; exit 2; }
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
-mkdir -p "$T/bin"; export AGENT_CPU_STAT="$T/stat" T
-unset AGENT_CPU_MAX AGENT_CPU_WAIT
+mkdir -p "$T/bin"; export AGENT_CPU_STAT="$T/stat" AGENT_MEMINFO="$T/meminfo" AGENT_GATE_LOCK="$T/gate.lock" XDG_STATE_HOME="$T/state" T
+unset AGENT_CPU_MAX AGENT_MEM_MAX AGENT_CPU_WAIT
 cat > "$T/bin/sleep" <<'S'
 #!/usr/bin/env bash
-read -r p < "$T/plan"; [ "$(wc -l < "$T/plan")" -le 1 ] || sed -i 1d "$T/plan"
+next() { read -r v < "$1"; [ "$(wc -l < "$1")" -le 1 ] || sed -i 1d "$1"; echo "$v"; }
+p="$(next "$T/plan")"; "$T/bin/mem" "$(next "$T/mplan")"
 read -r b i < "$T/ticks"; b=$((b + p * 10)); i=$((i + 1000 - p * 10))
-echo "$b $i" > "$T/ticks"; echo x >> "$T/sleeps"
+echo "$b $i" > "$T/ticks"; echo x >> "$T/sleeps"; echo $(($(cat "$T/clock") + $(cat "$T/step"))) > "$T/clock"
 # idle time split over idle and iowait; guest (column 10) repeats user time and must not count twice
-echo "cpu  $b 0 0 $((i - 100)) 100 0 0 0 $b 0" > "$T/stat"
+[ ! -e "$T/stat" ] || echo "cpu  $b 0 0 $((i - 100)) 100 0 0 0 $b 0" > "$T/stat"
 S
-chmod +x "$T/bin/sleep"
-setup() { printf '%s\n' "$@" > "$T/plan"; echo "5000 9000" > "$T/ticks"; : > "$T/sleeps"; echo "cpu  5000 0 0 8900 100 0 0 0 5000 0" > "$T/stat"; }
-hook() { out="$(printf '{"tool_name":"Agent"}' | PATH="$T/bin:$PATH" sh "$KIT/cpu-gate.sh" hook)"; rc=$?; }
-stat_() { out="$(PATH="$T/bin:$PATH" sh "$KIT/cpu-gate.sh" status)"; rc=$?; }
+printf '#!/bin/sh\necho "MemTotal: 10000 kB\nMemFree: 1 kB\nMemAvailable: $((10000 - $1 * 100)) kB" > "$T/meminfo"\n' > "$T/bin/mem"
+printf '#!/bin/sh\ncat "$T/clock"\n' > "$T/bin/date"
+chmod +x "$T/bin/"*
+setup() { rm -rf "$T/state"; echo 20 > "$T/step"; printf '%s\n' "$@" > "$T/plan"; echo 10 > "$T/mplan"; "$T/bin/mem" 10; echo 1000 > "$T/clock"; echo "5000 9000" > "$T/ticks"; : > "$T/sleeps"; echo "cpu  5000 0 0 8900 100 0 0 0 5000 0" > "$T/stat"; }
+mem() { printf '%s\n' "$@" > "$T/mplan"; "$T/bin/mem" "$1"; }
+gate() { PATH="$T/bin:$PATH" sh "$KIT/cpu-gate.sh" "$@"; }
+hook() { out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"%s"}' "${1:-Agent}" | gate hook)"; rc=$?; }
+prompt() { out="$(printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s"}' "$1" | gate hook)"; rc=$?; }
+stat_() { out="$(gate status)"; rc=$?; }
 allowed() { [ "$rc" = 0 ] && [ -z "$out" ]; }
 denied() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"' <<<"$out" >/dev/null; }
+blocked() { [ "$rc" = 0 ] && jq -e '.decision == "block" and (.reason | length > 0)' <<<"$out" >/dev/null; }
 sleeps() { wc -l < "$T/sleeps" | tr -d ' '; }
 
-setup 20; hook; allowed && [ "$(sleeps)" = 1 ] && ok "20%: allowed after one window" || no "20%: $rc $out"
-setup 50; hook; allowed && ok "50%: allowed (limit is above 50)" || no "50%: $rc $out"
-setup 51; hook; denied && ok "51%: denied" || no "51%: $rc $out"
-setup 90; hook; denied && [ "$(sleeps)" = 10 ] && ok "90%: denied after 20 s" || no "90%: $(sleeps) windows, $out"
-grep -q '90% of total CPU.*limit 50%.*do the step yourself' <<<"$out" && ok "reason: numbers and the way out" || no "reason: $out"
+setup 20; hook; allowed && [ "$(sleeps)" = 1 ] && ok "CPU 20%: allowed after one window" || no "20%: $rc $out"
+setup 60; hook; allowed && ok "CPU 60%: allowed (the limit itself is fine)" || no "60%: $rc $out"
+setup 61; hook; denied && ok "CPU 61%: held back" || no "61%: $rc $out"
+setup 10; mem 70; hook; allowed && ok "memory 70%: allowed" || no "mem 70: $out"
+setup 10; mem 71; hook; denied && grep -q 'memory 71% (limit 70%)' <<<"$out" && ok "memory 71%: held back" || no "mem 71: $out"
+setup 90; hook; denied && [ "$(sleeps)" = 30 ] && ok "busy: refused only after 600 s in the queue" || no "90%: $(sleeps) windows, $out"
+grep -q 'waited 600 s in the queue.*CPU 90% (limit 60%), memory 10% (limit 70%).*goes back in the queue' <<<"$out" && ok "reason: numbers and the way out" || no "reason: $out"
 setup 90 80 30; hook; allowed && [ "$(sleeps)" = 3 ] && ok "CPU gets free while waiting: allowed" || no "wait: $(sleeps) windows, $out"
-setup 90; AGENT_CPU_WAIT=0 hook; denied && [ "$(sleeps)" = 1 ] && ok "AGENT_CPU_WAIT=0: denied at once" || no "no wait: $(sleeps) $out"
-setup 90; AGENT_CPU_WAIT=600 hook; denied && [ "$(sleeps)" = 25 ] && ok "wait capped at 50 s, under the hook timeout" || no "cap: $(sleeps)"
+setup 10; mem 90 90 40; hook Bash; allowed && ok "memory gets free while waiting: allowed" || no "mem wait: $(sleeps) $out"
+setup 90; AGENT_CPU_WAIT=0 hook; denied && [ "$(sleeps)" = 1 ] && ok "AGENT_CPU_WAIT=0: refused at once" || no "no wait: $(sleeps) $out"
+setup 90; echo 100 > "$T/step"; AGENT_CPU_WAIT=9999 hook; denied && [ "$(sleeps)" = 35 ] && ok "wait capped at 3500 s, under the hook timeout" || no "cap: $(sleeps)"
 setup 70; AGENT_CPU_MAX=80 hook; allowed && ok "AGENT_CPU_MAX=80: 70% allowed" || no "max 80: $out"
-setup 100; AGENT_CPU_MAX=100 hook; allowed && [ "$(sleeps)" = 0 ] && ok "AGENT_CPU_MAX=100: gate off, no wait" || no "off: $out"
-setup 90; AGENT_CPU_MAX=abc hook; denied && ok "bad AGENT_CPU_MAX: default 50" || no "bad max: $out"
-setup 90; rm "$T/stat"; AGENT_CPU_STAT="$T/none" hook; allowed && ok "unreadable CPU: fails open" || no "fail open: $rc $out"
-setup 30; stat_; [ "$rc" = 0 ] && grep -q '30%.*free' <<<"$out" && ok "status: free, exit 0" || no "status free: $rc $out"
-setup 75; stat_; [ "$rc" = 1 ] && grep -q '75%.*no new agent' <<<"$out" && ok "status: busy, exit 1" || no "status busy: $rc $out"
-setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000 0 0 900000008900 100 0 0 0 0 0" > "$T/stat"; hook
-denied && grep -q "70% of" <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
-unset AGENT_CPU_STAT; out="$(AGENT_CPU_MAX=100 sh "$KIT/cpu-gate.sh" status)"
-grep -Eq '^cpu: [0-9]+% ' <<<"$out" && ok "real /proc/stat: $out" || no "real: $out"
-export AGENT_HEAVY_LOCK="$T/heavy.lock"; unset AGENT_HEAVY_WAIT
+setup 100; mem 99; AGENT_CPU_MAX=100 AGENT_MEM_MAX=100 hook; allowed && [ "$(sleeps)" = 0 ] && ok "both 100: gate off, no wait" || no "off: $out"
+setup 100; AGENT_CPU_MAX=100 hook; allowed && ok "AGENT_CPU_MAX=100: CPU part off" || no "cpu off: $out"
+setup 10; mem 95; AGENT_CPU_MAX=100 AGENT_CPU_WAIT=200 hook; denied && [ "$(sleeps)" = 10 ] && ok "CPU part off: memory still counts, no busy loop" || no "mem only: $(sleeps) $out"
+setup 10; mem 95; AGENT_MEM_MAX=100 hook; allowed && ok "AGENT_MEM_MAX=100: memory part off" || no "mem off: $out"
+setup 90; AGENT_CPU_MAX=abc AGENT_CPU_WAIT=08 hook; denied && [ "$(sleeps)" = 30 ] && ok "bad values: defaults" || no "bad values: $(sleeps) $out"
+setup 90; rm "$T/stat" "$T/meminfo"; AGENT_MEMINFO="$T/none" hook; allowed && ok "nothing readable: fails open" || no "fail open: $rc $out"
+setup 10; out="$(echo 'not json' | gate hook)"; rc=$?; allowed && ok "bad input: fails open" || no "bad input: $rc $out"
+
+# shell commands: no 2 s sample when the last one is fresh; agents always take one
+setup 20 90; echo 2 > "$T/step"; hook Bash; hook Bash; allowed && [ "$(sleeps)" = 1 ] && ok "second command at once: last sample used" || no "quick: $(sleeps) $out"
+echo 1008 > "$T/clock"; echo "cpu  5300 0 0 10600 100 0 0 0 0 0" > "$T/stat"; hook Bash; allowed && [ "$(sleeps)" = 1 ] && ok "command 6 s later: average since the last one, no sample" || no "delta: $(sleeps) $out"
+hook Agent; [ "$(sleeps)" -gt 1 ] && ok "agent: always a fresh sample" || no "agent fresh: $(sleeps)"
+setup 90; hook Bash; denied && ok "shell command: held back too" || no "bash: $out"
+
+# conversations
+echo '{"type":"user","message":{}}' > "$T/new.jsonl"; { cat "$T/new.jsonl"; echo '{"parentUuid":null,"type":"assistant","message":{}}'; } > "$T/old.jsonl"
+setup 90; prompt "$T/none.jsonl"; blocked && grep -q 'CPU 90%' <<<"$out" && ok "new conversation, busy: first message held back" || no "new conv: $out"
+setup 90; prompt "$T/new.jsonl"; blocked && ok "blocked before, sent again, still busy: held back" || no "again: $out"
+setup 90 20; prompt "$T/none.jsonl"; allowed && ok "new conversation: waits, then goes on" || no "conv wait: $out"
+setup 90; prompt "$T/old.jsonl"; allowed && [ "$(sleeps)" = 0 ] && ok "running conversation: never held back" || no "old conv: $out"
+setup 90; prompt ""; allowed && ok "no transcript path: passes" || no "no path: $out"
+
+setup 30; stat_; [ "$rc" = 0 ] && grep -q '^cpu: 30%.*memory: 10%.*queue: 0: free' <<<"$out" && ok "status: free, exit 0" || no "status free: $rc $out"
+setup 75; stat_; [ "$rc" = 1 ] && grep -q '75%.*busy' <<<"$out" && ok "status: busy, exit 1" || no "status busy: $rc $out"
+setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000 0 0 900000008900 100 0 0 0 0 0" > "$T/stat"; AGENT_CPU_WAIT=0 hook
+denied && grep -q "CPU 70% " <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
+unset AGENT_CPU_STAT AGENT_MEMINFO; out="$(sh "$KIT/cpu-gate.sh" status)"
+grep -Eq '^cpu: [0-9]+% .*memory: [0-9]+% ' <<<"$out" && ok "real /proc: $out" || no "real: $out"
+
+# the queue, with real processes and a memory file that says busy until it is rewritten
+export AGENT_MEMINFO="$T/meminfo" AGENT_CPU_MAX=100; "$T/bin/mem" 90; : > "$T/out"
+for id in 1 2 3; do (printf '{"hook_event_name":"PreToolUse","tool_name":"Bash"}' | sh "$KIT/cpu-gate.sh" hook > "$T/q$id"; echo "$id" >> "$T/out") & sleep 0.3; done
+sleep 1; out="$(sh "$KIT/cpu-gate.sh" status)"; grep -q 'in the queue: 3: busy' <<<"$out" && ok "three waiting: status counts them" || no "count: $out"
+[ ! -s "$T/out" ] && ok "nobody starts while busy" || no "started while busy"
+"$T/bin/mem" 20; wait; [ "$(wc -l < "$T/out" | tr -d ' ')" = 3 ] && [ -z "$(cat "$T/q1" "$T/q2" "$T/q3")" ] && ok "server free: all three start, none refused" || no "release: $(cat "$T/out" "$T"/q?)"
+"$T/bin/mem" 90; (printf '{"hook_event_name":"PreToolUse","tool_name":"Bash"}' | exec sh "$KIT/cpu-gate.sh" hook) & sleep 0.5; pkill -KILL -P $! 2>/dev/null; kill -KILL $! 2>/dev/null; { wait; } 2>/dev/null; sleep 2.5
+out="$(sh "$KIT/cpu-gate.sh" status)"; grep -q 'in the queue: 0' <<<"$out" && ok "a killed waiter leaves the queue" || no "killed: $out"
+unset AGENT_CPU_MAX AGENT_MEMINFO
+
+export AGENT_CPU_MAX=100 AGENT_MEM_MAX=100 AGENT_HEAVY_LOCK="$T/heavy.lock"; unset AGENT_HEAVY_WAIT
 run_() { sh "$KIT/cpu-gate.sh" run "$@" >"$T/run.out" 2>"$T/run.err"; rc=$?; }
 run_ -- sh -c 'exit 0'; [ "$rc" = 0 ] && ok "run: exit 0 passes through" || no "run 0: $rc"
 run_ -- sh -c 'exit 3'; [ "$rc" = 3 ] && ok "run: exit 3 passes through" || no "run 3: $rc"
@@ -56,5 +97,7 @@ flock "$AGENT_HEAVY_LOCK" sleep 4 & holder=$!
 sleep 0.5; AGENT_HEAVY_WAIT=1 run_ -- sh -c 'exit 0'
 [ "$rc" = 75 ] && ok "run: wait timeout exits 75" || no "timeout: $rc"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+"$T/bin/mem" 90; AGENT_HEAVY_LOCK="$T/heavy2.lock" AGENT_MEMINFO="$T/meminfo" AGENT_MEM_MAX=70 AGENT_HEAVY_WAIT=1 run_ -- touch "$T/started"
+[ "$rc" = 75 ] && [ ! -e "$T/started" ] && grep -q 'memory 90%' "$T/run.err" && ok "run: server over a limit, does not start, exit 75" || no "run busy: $rc $(cat "$T/run.err")"
 rm -rf "$T"
 [ "$fails" -eq 0 ]

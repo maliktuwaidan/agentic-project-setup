@@ -94,7 +94,8 @@ ENV_ADD='{
 MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # agent-hiccups: only signals the transcript lacks (owner waits, API error type, denial reason). async: no model tokens, no wait.
 HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
-# agent-cpu-gate: refuses a new subagent while total CPU use is over 50% (decision 44; AGENT_CPU_MAX in env).
+# agent-cpu-gate: new subagents, workflows, shell commands and the first message of a conversation wait in one machine-wide
+# queue while the server is over 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 150000). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
@@ -119,6 +120,7 @@ merge_settings() { # merge_settings <settings.json>
     # one-time migration (decision 31): the run that adds "Bash" to allow removes the retired rules and the
     # kit sandbox values; a rule or sandbox entry you add back later stays
     (((.permissions.allow // []) | index(["Bash"])) == null) as $migrate
+    | {"type":"command","command":$cpu,"timeout":3600,"statusMessage":"Checking CPU and memory, or waiting in the start queue"} as $gate
     | .env = ($ENV_ADD + (.env // {}))
     | .hooks = (.hooks // {})
     | .hooks.SessionStart = (nohook(.hooks.SessionStart; "agent-stack/MAIN.md")
@@ -128,10 +130,10 @@ merge_settings() { # merge_settings <settings.json>
           + (if $hon == "1" then [{"matcher": $e[1], "hooks": [{"type": "command", "command": $hk, "async": true, "timeout": 10}]}] else [] end))
         | if .hooks[$e[0]] == [] then del(.hooks[$e[0]]) else . end)
     | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard")
-        + [{"matcher":"Agent","hooks":[{"type":"command","command":$cpu,"timeout":60}]},
+        + [{"matcher":"Agent|Workflow|Bash","hooks":[$gate]},
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]}])
-    | .hooks.UserPromptSubmit = (nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge")
-        + [{"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
+    | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
+        + [{"hooks":[$gate]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
     | if $migrate then
         .permissions.deny  = ((.permissions.deny  // []) - $rdeny)
