@@ -63,5 +63,5 @@ Reviews (116 agents under 30 calls: 8% of agent tokens) and test output (about 1
 
 ## 6. Tool and shell gotchas, 7. Handover to the owner
 
-In `gotchas.md` beside this file. Read the part you need (`grep -n '^## \|^- ' gotchas.md`, then the lines) before: a brief whose agent edits files, runs shell chains or removes a worktree; a change to a hook or Bash guard; a headless `claude -p` test; a command, sudo step, credential request or report handed to the owner.
+In `gotchas.md` beside this file. Read the part you need (`grep -n '^## \|^- ' gotchas.md`, then the lines) before: a brief whose agent edits files, runs shell chains or removes a worktree; a change to a hook or Bash guard; SQL on a table you do not know; a headless `claude -p` test; a command, sudo step, credential request or report handed to the owner.
 After a compaction, load this skill again before the next Agent call or ship.
