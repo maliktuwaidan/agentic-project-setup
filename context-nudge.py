@@ -2,7 +2,7 @@
 """agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 150000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. Context = last assistant usage in the transcript tail (input + cache read + cache creation).
-Over AGENT_CONTEXT_BLOCK (default 200000, 0 = off) the first prompt of a session (session_id) is blocked once,
+Over AGENT_CONTEXT_BLOCK (default 300000, 0 = off) the first prompt of a session (session_id) is blocked once,
 with a reason to start fresh or resend; a marker file under $XDG_STATE_HOME/agent-context-nudge/ records it."""
 import json
 import os
@@ -48,7 +48,7 @@ def main():
     ctx = context_tokens(hook["transcript_path"])
     if ctx is None or ctx <= limit:
         return
-    block = int(os.environ.get("AGENT_CONTEXT_BLOCK") or 200000)
+    block = int(os.environ.get("AGENT_CONTEXT_BLOCK") or 300000)
     sid = hook.get("session_id")
     if block > 0 and ctx > block and sid and first_block(str(sid)):
         print(json.dumps({"decision": "block", "reason": (
