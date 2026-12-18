@@ -240,7 +240,8 @@ install_config() {
   sed "1s|.*|#!$py|" "$HERE/clean.py" > "$BIN_DIR/agent-clean"
   install -m 644 "$HERE/clean_git.py" "$BIN_DIR/"   # imported by agent-clean
   chmod 755 "$BIN_DIR/agent-clean"
-  install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"  sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
+  install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
+  sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
   chmod 755 "$BIN_DIR/agent-context-nudge"
   sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
   chmod 755 "$BIN_DIR/agent-secret-guard"
