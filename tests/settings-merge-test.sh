@@ -50,7 +50,7 @@ chk "own ask kept after migration"  '.permissions.ask | index(["Bash(gh release 
 chk "own deny kept after migration" '.permissions.deny | index(["Bash(*--no-verify*)"]) != null'
 chk "deny no dup"             '(.permissions.deny | length) == (.permissions.deny | unique | length)'
 chk "auto mode when unset"    '.permissions.defaultMode == "auto"'
-chk "auto-compact window when unset" '.autoCompactWindow == 550000'
+chk "auto-compact window when unset" '.autoCompactWindow == 400000'
 jq '.permissions.defaultMode = "default" | .autoCompactWindow = 200000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 merge_settings "$s" >/dev/null
 chk "own permission mode kept" '.permissions.defaultMode == "default"'

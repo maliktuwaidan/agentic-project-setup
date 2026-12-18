@@ -153,8 +153,8 @@ merge_settings() { # merge_settings <settings.json>
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
     # auto mode for the other tools: no prompts for routine work. Only when you set none (yours wins).
     | .permissions.defaultMode = (.permissions.defaultMode // "auto")
-    # auto-compact at about 517k tokens (it runs about 33k under the window; decision 48). Only when you set none.
-    | .autoCompactWindow = (.autoCompactWindow // 550000)
+    # auto-compact at about 367k tokens, also on Claude Code before 2.1.334 (decision 48). Only when you set none.
+    | .autoCompactWindow = (.autoCompactWindow // 400000)
   ' "$s" > "$s.tmp"
   mv "$s.tmp" "$s"
 }
