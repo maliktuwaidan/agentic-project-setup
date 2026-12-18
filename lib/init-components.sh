@@ -107,6 +107,19 @@ fi
 [ "${ON[web]}" = 0 ] && [ -f .claude/rules/browser.md ] && \
   warn "web is off but .claude/rules/browser.md is still there: remove it so it stops loading"
 
+# Brand rules: loaded at start in brand repos only. A CLAUDE.md from before 2026-12-18 has them inside: not written twice.
+if [ "${ON[brands]}" = 1 ] && ! grep -q '^\*\*Brand rules:\*\*' CLAUDE.md 2>/dev/null; then
+  put .claude/rules/brands.md <<'EOF'
+# Brand rules
+
+- Customer copy follows `brands/<slug>/BRAND.md` voice. Reply-style rules do not apply to it.
+- Never mix tokens, logos or copy between brands. A product's brand comes from `PRODUCTS.md`; if missing, ask.
+- Shared code takes the brand as input, never hard-codes it.
+EOF
+fi
+[ "${ON[brands]}" = 0 ] && [ -f .claude/rules/brands.md ] && \
+  warn "brands is off but .claude/rules/brands.md is still there: remove it so it stops loading"
+
 # ---------- mobile ----------
 if [ "${ON[mobile]}" = 1 ]; then
   put .maestro/smoke.yaml <<'EOF'

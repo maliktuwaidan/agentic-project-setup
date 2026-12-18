@@ -41,6 +41,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Agent `lean-worker`, skill `token-cost` | Kit files, replaced on each update. Your own agent named `lean-worker.md` is moved to the backup folder once. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
 | Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
+| Auto-compact window (`autoCompactWindow`) | Yours kept. The kit sets `400000` only when you set none. |
 
 Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
 

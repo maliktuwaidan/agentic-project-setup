@@ -57,4 +57,20 @@ touch "$T/repo/mix.exs"; reinit
 rm "$T/repo/release-please-config.json"; reinit
 [ "$(rt)" = elixir ] && ok "no release-please config: detected type" || no "no config release_type: $(rt)"
 
+# project rules: brand rules only in brand repos, and every generated rule file together fits the PROJECT budget
+export AGENT_TEMPLATE="$KIT/project-template"
+rm -rf /tmp/init-settings-test/repo; mkdir -p "$T/repo"; git -C "$T/repo" init -q
+(cd "$T/repo" && bash "$KIT/project-init.sh" --yes >"$T/out" 2>&1)
+[ ! -e "$T/repo/.claude/rules/brands.md" ] && ! grep -q 'Never mix tokens' "$T/repo/CLAUDE.md" && ok "no brands: no brand rules" || no "brand rules in a repo with no brands"
+rm -rf /tmp/init-settings-test/repo; mkdir -p "$T/repo"; git -C "$T/repo" init -q
+(cd "$T/repo" && bash "$KIT/project-init.sh" --yes --with web,brands >"$T/out" 2>&1)
+grep -q 'Never mix tokens' "$T/repo/.claude/rules/brands.md" && ok "brands: rules file written" || no "no brands.md: $(tail -3 "$T/out")"
+sed -n "/forge.md <<'EOF'/,/^EOF/p" "$KIT/lib/access-setup.sh" | sed '1d;$d' > "$T/repo/.claude/rules/forge.md"
+[ -s "$T/repo/.claude/rules/forge.md" ] && [ -s "$T/repo/.claude/rules/browser.md" ] || no "rule files missing for the budget check"
+size="$(python3 "$KIT/token-audit.py" --repo "$T/repo" | grep 'project CLAUDE.md size')"
+grep -q '^PASS' <<<"$size" && ok "web + brands + forge rules: $size" || no "project rules over budget: $size"
+# an older CLAUDE.md with the brand rules inside: not written twice
+rm "$T/repo/.claude/rules/brands.md" "$T/repo/.agent-stack.json"; printf '**Brand rules:**\n- x\n' >> "$T/repo/CLAUDE.md"
+(cd "$T/repo" && bash "$KIT/project-init.sh" --yes --with web,brands >"$T/out" 2>&1)
+[ ! -e "$T/repo/.claude/rules/brands.md" ] && ok "older CLAUDE.md with brand rules: no second copy" || no "brand rules twice"
 exit "$fails"

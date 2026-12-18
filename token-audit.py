@@ -21,11 +21,12 @@ from token_audit_find import read, load_json, frontmatter, description, plugin_d
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "CORE": 600,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
-    "MAIN_RULES": 2200,   # ~/.claude/agent-stack/MAIN.md, main session only
-    "PROJECT": 700,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
-    "SUBAGENT": 2000,     # everything a general-purpose subagent starts with
+    "MAIN_RULES": 2400,   # ~/.claude/agent-stack/MAIN.md, main session only
+    "PROJECT": 900,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
+    "SUBAGENT": 2400,     # everything a general-purpose subagent starts with: at least CORE + PROJECT + ponytail (794)
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
     "DESCRIPTIONS": 3500,   # skill / agent / command descriptions listed to the main session
+    "SKILL_BODY": 4500,   # each kit skill's SKILL.md: after a compaction Claude Code keeps its first 5,000 tokens
 }
 for k in BUDGET:
     v = os.environ.get(f"AGENT_TOKEN_BUDGET_{k}")
@@ -107,6 +108,16 @@ def size_with_imports(path, seen=None):
         if n > 2000:
             big.append(f"{imp} ({tok(n)} tok)")
     return total, big
+
+
+def listing_cap(settings):
+    """Characters Claude Code gives the skill listing on a 200K window (1% of it: 8,000); None on a 1M window."""
+    model = str(env.get("ANTHROPIC_MODEL") or settings.get("model") or "")
+    if env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT") != "1" and not re.search(r"(opus|sonnet)-4-[56](?!.*\[1m\])", model):
+        return None
+    fixed = env.get("SLASH_COMMAND_TOOL_CHAR_BUDGET", "")
+    frac = settings.get("skillListingBudgetFraction")
+    return int(fixed) if fixed.isdigit() else round(800_000 * (frac if isinstance(frac, (int, float)) else 0.01))
 
 
 def main():
@@ -210,6 +221,9 @@ def main():
             rows.append((f"{key} descriptions ({dn})", "main", tok(dc)))
     for p in glob.glob(str(CLAUDE / "skills" / "*" / "SKILL.md")) + glob.glob(str(CLAUDE / "agents" / "*.md")):
         fm = frontmatter(read(p))
+        if read(Path(p).parent / ".agent-stack").strip() == "agent-stack" and tok(len(read(p))) > BUDGET["SKILL_BODY"]:
+            add("FAIL", f"kit skill {Path(p).parent.name} size", f"{tok(len(read(p)))} / {BUDGET['SKILL_BODY']} tok: "
+                "its end is lost after a compaction; move detail to a file beside it")
         name = Path(p).parent.name if p.endswith("SKILL.md") else Path(p).stem  # agents: listed in the Agent tool
         if not re.search(r"^disable-model-invocation:\s*true", fm, re.M):
             desc_total += len(description(fm)) + len(name) + 4
@@ -219,6 +233,10 @@ def main():
         f"{tok(start_total)} / {BUDGET['SESSION_START']} tok")
     add("PASS" if tok(desc_total) <= BUDGET["DESCRIPTIONS"] else "FAIL", "descriptions",
         f"{tok(desc_total)} / {BUDGET['DESCRIPTIONS']} tok")
+    cap = listing_cap(settings)
+    if cap and desc_total > cap:
+        add("WARN", "descriptions on a 200K window", f"about {desc_total} / {cap} chars: Claude Code drops the rest, so skills may "
+            "not trigger; raise skillListingBudgetFraction in settings.json")
     add("PASS" if tok(sub_total) <= BUDGET["SUBAGENT"] else "FAIL", "general-purpose subagent start",
         f"{tok(sub_total)} / {BUDGET['SUBAGENT']} tok")
 

@@ -65,17 +65,18 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 | Component | Token rule | Setting |
 |---|---|---|
-| Global rules | Split in two. Core (~470 tok) goes to every agent. Main-session rules (~1700 tok) are injected only into the main session, by a SessionStart hook. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
+| Global rules | Split in two. Core (~590 tok with `RTK.md`) goes to every agent. Main-session rules (~2,200 tok) are injected only into the main session, by a SessionStart hook. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | i-have-adhd | Its rules live in compact form in `MAIN.md` (~250 tok) instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
 | ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
 | graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. Terse lookups for symbols (`def` 68, `chain` 28 tok). CLI only: MCP ignores `.graphifyrc`. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200`, core rule 2, deny `mcp__plugin_graphify_graphify` |
 | RTK | Trims command output. | PreToolUse hook |
 | MCP tools | Deferred until used (tool search on). Loaded only in repos where the component is on. | no `ENABLE_TOOL_SEARCH=false` |
-| Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Errors-only console, no generated code, no page tools. | `.claude/rules/browser.md` (web repos, ~190 tok), `--image-responses allow --console-level error --codegen none --no-webmcp` |
-| Project `CLAUDE.md` | One pointer line per topic (~360 tok). It is loaded by every subagent too. | template |
+| Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Errors-only console, no generated code, no page tools. | `.claude/rules/browser.md` (web repos, ~235 tok), `--image-responses allow --console-level error --codegen none --no-webmcp` |
+| Project `CLAUDE.md` | One pointer line per topic (~280 tok). It is loaded by every subagent too. Brand rules (~85 tok) load in brand repos only. | template, `.claude/rules/brands.md` |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
 | Parallel subagents | Independent steps go out in one message, one worktree per writer. A hook refuses new agents while total CPU use is over 50% (2 s per start, no model tokens unless it refuses). | `agent-cpu-gate`, `AGENT_CPU_MAX`, `token-cost` section 2 |
 | Long context | A UserPromptSubmit hook adds one line when the session context is over 150k tokens: offer a fresh session first (reads the last 256 KB of the transcript, no model tokens when under). | `agent-context-nudge`, `AGENT_CONTEXT_NUDGE` (0 = off), `token-cost` section 1 |
+| Auto-compact | Last backstop: Claude Code summarizes the chat at about 367k tokens. Set only when you have no own value. | `autoCompactWindow` 400000 in `~/.claude/settings.json` |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
 | Heavy scans | CI only (every 3 days), never in the agent's context. | `security.yml` |
 | Skills | 7 copied skills + 3 ToB plugins, not 328 + 38 + 47. | bootstrap |
@@ -90,6 +91,8 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Each Explore / Plan subagent (ponytail part) | 794 | 0 | -100% |
 | 10-task plan with subagent-driven development (~30 subagents) | ~118,000 | ~49,000 | about -69,000 |
 
+2026-12-18 (CI install, `main` at `8100a81`): main session start 4,526 to 4,630, descriptions 2,843, subagent start 1,381, each without project rules.
+
 ### Enforce: `agent-token-audit`
 
 It runs every enabled plugin's start hooks the way Claude Code does, measures what each injects, and checks the settings above. It fails (exit 1) when a budget or a setting fails.
@@ -103,13 +106,14 @@ agent-token-audit --json
 | Budget (est. tok) | Default | Why |
 |---|---|---|
 | Core rules | 600 | paid again by every subagent |
-| Main rules | 2,200 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
-| Project `CLAUDE.md` | 700 | paid again by every subagent |
-| General-purpose subagent start | 2,000 | multiplied by plan size |
+| Main rules | 2,400 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
+| Project `CLAUDE.md` + rules | 900 | paid again by every subagent; a web repo with brands and `forge.md` starts at about 710 |
+| General-purpose subagent start | 2,400 | multiplied by plan size; covers core, project and ponytail (794) at their limits |
 | Main session start | 7,500 | before skill descriptions |
-| Skill descriptions | 3,500 | grows with every plugin |
+| Skill descriptions | 3,500 | grows with every plugin; on a 200K window Claude Code lists only about 8,000 chars (the audit warns there) |
+| Body of each kit skill | 4,500 | after a compaction Claude Code keeps only the first 5,000 tok of a skill; detail goes in a file beside `SKILL.md` |
 
-Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`). `bootstrap.sh --verify` runs it.
+Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`). `bootstrap.sh --verify` runs it.
 
 Run it after: adding a plugin, editing any `CLAUDE.md` or `MAIN.md`, upgrading a plugin, or `agent-project-init`.
 
@@ -139,7 +143,7 @@ agent-token-usage (by hand, or weekly with --token-report)
 | Part | Where | Cost per session |
 |---|---|---|
 | Cost rules with measured `Why` | `token-cost` skill, loaded before planning, an Agent call, a ship or a repeated check | about 70 tok of description; the body only when loaded |
-| Pointer and precedence over plugin skills | `MAIN.md` section 7 | inside the 2,200 tok budget |
+| Pointer and precedence over plugin skills | `MAIN.md` section 7 | inside the 2,400 tok budget |
 | Small-context worker | `~/.claude/agents/lean-worker.md`: 6 tools, brief rules built in | its description in the Agent tool list (counted by `agent-token-audit`) |
 | Hot spot report | `agent-token-usage` | 0 (local, no model call) |
 

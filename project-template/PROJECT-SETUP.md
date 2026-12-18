@@ -38,7 +38,7 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 | `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
 | `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
 | `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |
-| `brands` | a folder `brands/<slug>/` (not `_template`) | Style Dictionary config per brand, `scripts/build-tokens.sh`, `tokens` CI job |
+| `brands` | a folder `brands/<slug>/` (not `_template`) | Style Dictionary config per brand, `scripts/build-tokens.sh`, `tokens` CI job, `.claude/rules/brands.md` |
 | `fastlane` | `--with fastlane` (needs `mobile`) | `Gemfile`, `fastlane/README.md` |
 | `mobsf` | `--with mobsf` (needs `mobile`) | `docs/security/MOBSF.md` runbook |
 | `context7` | `--with context7` | context7 MCP in `.mcp.json` |
