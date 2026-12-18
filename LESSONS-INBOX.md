@@ -368,3 +368,44 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: a "--quick" test entry point ran only lint (1 line, exit 0), and a backgrounded test wrapper notified "completed" while its test VM was still running.
   Rule: read the result line (tests passed count) before calling a suite green; wait on an end marker written into the log, not on the completion notice.
   Promoted 2026-12-17 (owner approved): merged into `token-cost` 2 long-checks line (LESSONS-LOG).
+
+<!-- from server-b9f5f3, synced 2026-12-18 -->
+- 2026-12-17 | correction | main session, turns that end while a background job or child session runs
+  What: In one long goal the user typed "continue until production is deployed" 4 times and "do all recommended" 3 times; each nudge got a text-only reply, and the real wake came from the background-task notice minutes later, so the turn-end was a legitimate wait the user could not see.
+  Rule: When ending a turn to wait, make the last line `Waiting on: <task id or session> -> wakes me, nothing for you to do`, and keep that step `in_progress` in the task list; do not add a Stop hook that forces polling (it fights the no-wait-loop hook).
+- 2026-12-17 | false-positive | agent-hiccups E1 (two agents edited one file)
+  What: In one audit E1 fired on subagents that ran one after another; the rule compares whole-thread spans (first to last message of each agent), not the edit calls, so threads that touch in time count as "ran at once" even when their edits never interleaved.
+  Cost: part of 9 false alarms in a 10-session audit (source: hiccups audit 2026-12-16); each costs a transcript read to dismiss.
+  Rule: E1 fires only when two agents' Edit/Write calls on the same file interleave in time (agent A edits, B edits, A edits again, or the intervals first-edit..last-edit of that file overlap), not their whole threads; one agent resumed under a new id counts once.
+- 2026-12-17 | false-positive | agent-hiccups A11 (hook blocked or broke)
+  What: A11 fired on deliberate guard probes: an agent ran a command that the guard hook is meant to deny, to prove the deny, and the denial is the expected result, not a hiccup. D2 fired on a user's bug report ("does not work") and C3 on an edit that was a TDD red step; both are the same class (intended work read as trouble).
+  Cost: the other false alarms of the same 10-session audit (9 of 10 sessions were false alarms in total, across E1, A11, D2, C3); source: hiccups audit 2026-12-16.
+  Rule: A11 skips a hook denial when the same turn is a guard test (the command or the preceding prompt names a selftest, probe, deny/allow table or the guard itself) or the agent then reports the denial as the expected result; count only unexpected denials and hook crashes or timeouts. Same pattern for D2 (a bug report as the first prompt of a fix task is the task, not a correction) and C3 (an edit to a test file before its code is the TDD red step).
+- 2026-12-17 | detector-gap | agent-hiccups scan input
+  What: scan globs every transcript folder, including about 105 probe sessions (127 now) whose folder name ends in -scratchpad-<name> (sessions started from a scratchpad cwd to try a hook or a tool). They have no real work, so every trigger on them is noise, and each new probe adds one more session to audit.
+  Cost: 105 of the sessions scanned in one audit were probes; hiccups pending lists them next to real work (source: agent-hiccups pending).
+  Rule: Skip transcript folders whose name matches *-scratchpad-* (and any session whose cwd is inside a scratchpad dir) in scan and pending, or mark them audited on first sight.
+- 2026-12-18 | hiccup | A8 parallel sessions sharing one repo checkout
+  What: A session finished its change while a sibling session held the same checkout on another branch, so it ran two foreground loops (`for i in $(seq 1 28); do <checkout back on default branch and clean?> && break; sleep 20; done`), the first lasting 560 s and timing out with the sibling's branch still checked out.
+  Cost: 560 s+ (agent-hiccups A8), tokens not counted by the trigger, 1 session (agent-hiccups)
+  Rule: Parallel sessions on one repo each work in their own git worktree, so none waits for a sibling to release the checkout; when a wait is unavoidable, end the turn on the sibling's completion notice instead of polling.
+- 2026-12-18 | hiccup | A8 wait guard misses foreground sleep waits
+  What: The no-wait-loop hook denied `until grep -q ... log; do sleep 10; done` but let through a `for ... seq ...; do <check>; sleep 20; done` loop (560 s) and a plain `sleep 150; <check>` (hit the 120 s tool timeout and moved to the background), both waiting on state another process would change.
+  Cost: about 680 s, tokens not counted by the trigger, 2 sessions (agent-hiccups A8)
+  Rule: The wait guard also denies a foreground `sleep N` with N >= 60 and any for/while/until loop whose body sleeps, with the same message (run it in the background, end the turn, the notice wakes you); add both shapes to its test fixture.
+- 2026-12-18 | hiccup | A11 agent-secret-guard false positive
+  What: The secret guard denied, as a read of the protected SSH directory, a `cat <task output>; grep ...; curl ... | tr | grep -oE '<li[^>]*>' | sed 's/<li[^>]*>//; s/^ *//; s/ *$//'` pipeline that names no protected path (twice, then rerun as a shorter command), and in another session a jq/grep over a transcript whose regex text contained the directory name. (seen again 2026-12-18: three subagents ran `cd <home>; grep -iE 'msgid ".*(verif|magic)' <file>`; the quoted `.*` was read as the home glob `~/.*`, which covers the SSH directory: 6 denials, each rerun shorter.)
+  Cost: 3 denied calls, time and tokens not split out, 2 sessions (agent-hiccups A1/A11)
+  Rule: The secret guard matches only resolved path operands of read commands, never regex, sed-script or quoted pattern text; add the denied pipeline as an allow fixture in its test.
+- 2026-12-18 | hiccup | A1 SQL written from guessed column names
+  What: Queries used column names that were guessed, not copied: one used `translation_group` right after a column list showing `group_uuid`; another joined on `event_uuid` (real: a differently named varchar column), then failed again on a varchar = uuid comparison.
+  Cost: 3 failed queries, time and tokens not split out (A1 totals cover all tool errors of those sessions), 2 sessions (agent-hiccups A1)
+  Rule: Before a join or filter on an unfamiliar table, read its column names and types from information_schema and copy them exactly, casting when a key's types differ.
+- 2026-12-18 | tool-surprise | ship / kit-update steps, bind_pr on a kit repo PR
+  What: Twice (2026-12-16) the PR was opened on the kit repo from a session whose working directory is the user's home, not that repo; `bind_pr` failed with "not a repository this session works in" and the session fell back to `gh pr checks` by hand after the failed call.
+  Cost: 2 failed calls plus the fallback, 2 sessions (retro of 2026-12-16 transcripts)
+  Rule: The ship and kit-update steps say: for a kit PR opened from a session whose cwd is not the kit repo, skip `bind_pr` and use `gh pr checks <n> --repo <owner/repo>` (add `--watch` to wait); never retry `bind_pr` there.
+- 2026-12-18 | hiccup | C11 config option handed to the owner unchecked
+  What: A session handed the owner a sudo command setting a collector option from memory (`-S DISK,PSI`); the installed version rejects that keyword, the service failed to start, and the owner had to type a second sudo command to fix it.
+  Cost: 1 extra owner sudo round, about 115k tokens on the retraction turn, 1 session (agent-hiccups C11, D8)
+  Rule: Before handing the owner a command that sets a config option or flag, check it against the installed version (`<tool> --help`, its man page, or a dry run as the service user) and say which check passed.
