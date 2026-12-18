@@ -57,8 +57,16 @@ merge() {
     *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
   esac
   if [ -n "$CUSTOM" ]; then sh -c "$CUSTOM" agent-forge "$n"; return; fi
-  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch
+  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch || refused "$n"
   else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
+}
+
+refused() { # gh refused the merge of PR $1: name unresolved review threads, else keep gh's message and exit code
+  local rc=$? k q='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}'
+  k="$(tool api graphql -F o='{owner}' -F r='{repo}' -F n="$1" -f query="$q" 2>/dev/null \
+    | jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length' 2>/dev/null)" || k=0
+  [ "${k:-0}" = 0 ] || die "PR $1 has $k unresolved review thread(s); the base branch requires resolved conversations: reply with the fix and resolve them, then land again"
+  exit "$rc"
 }
 
 reviews() { # reviews plus comments on PR $1; empty when unknown
