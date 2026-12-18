@@ -419,3 +419,15 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   Cost: 1 extra owner sudo round, about 115k tokens on the retraction turn, 1 session (agent-hiccups C11, D8)
   Rule: Before handing the owner a command that sets a config option or flag, check it against the installed version (`<tool> --help`, its man page, or a dry run as the service user) and say which check passed.
   Promoted 2026-12-18: `token-cost` `gotchas.md` 7 (LESSONS-LOG).
+
+<!-- from a 2026-12-18 retro, fixed in the kit PR that adds agent-call-cap -->
+- 2026-12-18 | cost | subagent call cap, `maxTurns`
+  What: two parallel `lean-worker` agents ran past the brief's "stop at 40 tool calls": 89 tool calls in 51 model turns, and 65 in 24. The agent file's `maxTurns: 60` never fired: it counts model turns, and the parallel tool calls of one reply are one turn (up to 10 in one reply). A retro read the first agent as 135 model calls and 12.1M tokens; those are transcript records, one per content block, each repeating its reply's usage.
+  Cost: 4.4M and 1.2M tokens, counted once per model call (subagent transcripts, deduplicated by message id).
+  Rule: a PreToolUse hook counts each subagent's tool calls by `agent_id` and refuses every call after the 40th with a reason to report done and left; it fails open; the count spans resumes. Count tokens once per message id, never per transcript record.
+  Fixed: `call-cap.py` (`agent-call-cap`), `tests/call-cap-test.sh`, `token-cost` section 2, `lean-worker`, `02` decision 50.
+- 2026-12-18 | cost | design gate, fresh session before the build
+  What: a session approved a gated design at 141k context, then built and shipped the whole plan in the same session; the 150k reminder fires only on a new prompt, and the approval came in under it. `MAIN.md` 2 had no step at that point, and the token-cost "fresh session for a new feature" line was not acted on.
+  Cost: 79 build and ship calls after the approval, 74 of them over 150k, 15.7M tokens, context up to 276k (main transcript, deduplicated by message id; the whole session: 125 calls, 24.3M).
+  Rule: plan written and context over 100k: before the first task, offer a fresh session that reads only the plan path. 100k because a fresh session starts at about 75k to 90k, so above it every build call carries design talk the plan already holds.
+  Fixed: `MAIN.md` 2 step 5, `token-cost` section 1.
