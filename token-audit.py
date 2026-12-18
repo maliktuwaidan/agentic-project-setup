@@ -42,6 +42,14 @@ def tok(n_chars):
     return round(n_chars / CHARS_PER_TOKEN)
 
 
+def over_detail(text, budget):
+    """'N / B tok, over by X; sections: ## H n, ...' so one edit fixes an over-budget file."""
+    parts = re.split(r"^(?=## )", text, flags=re.M)
+    secs = [(p.split("\n", 1)[0].strip() if p.startswith("## ") else "(top)", tok(len(p))) for p in parts if p]
+    n = tok(len(text))
+    return f"{n} / {budget} tok, over by {n - budget}; sections: " + ", ".join(f"{h} {t}" for h, t in secs)
+
+
 def add(status, check, detail=""):
     results.append((status, check, detail))
 
@@ -165,7 +173,8 @@ def main():
         main_chars = len(read(main_md))
         rows.append(("agent-stack MAIN.md (hook)", "main", tok(main_chars)))
         add("PASS" if tok(main_chars) <= BUDGET["MAIN_RULES"] else "FAIL", "main rules size",
-            f"{tok(main_chars)} / {BUDGET['MAIN_RULES']} tok")
+            f"{tok(main_chars)} / {BUDGET['MAIN_RULES']} tok" if tok(main_chars) <= BUDGET["MAIN_RULES"]
+            else over_detail(read(main_md), BUDGET["MAIN_RULES"]))
         add("PASS" if main_chars < 10000 else "FAIL", "main rules under hook limit",
             f"{main_chars} / 10000 chars (above it Claude Code sends only a preview)")
     else:
@@ -222,8 +231,8 @@ def main():
     for p in glob.glob(str(CLAUDE / "skills" / "*" / "SKILL.md")) + glob.glob(str(CLAUDE / "agents" / "*.md")):
         fm = frontmatter(read(p))
         if read(Path(p).parent / ".agent-stack").strip() == "agent-stack" and tok(len(read(p))) > BUDGET["SKILL_BODY"]:
-            add("FAIL", f"kit skill {Path(p).parent.name} size", f"{tok(len(read(p)))} / {BUDGET['SKILL_BODY']} tok: "
-                "its end is lost after a compaction; move detail to a file beside it")
+            add("FAIL", f"kit skill {Path(p).parent.name} size", over_detail(read(p), BUDGET["SKILL_BODY"])
+                + "; its end is lost after a compaction, move detail to a file beside it")
         name = Path(p).parent.name if p.endswith("SKILL.md") else Path(p).stem  # agents: listed in the Agent tool
         if not re.search(r"^disable-model-invocation:\s*true", fm, re.M):
             desc_total += len(description(fm)) + len(name) + 4
