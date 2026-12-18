@@ -54,5 +54,28 @@ cpt = float(re.search(r"^CHARS_PER_TOKEN = ([0-9.]+)", s, re.M).group(1))
 budget = int(re.search(r"\"MAIN_RULES\": (\d+)", s).group(1))
 print(round(len(open(sys.argv[1] + "/03b-MAIN.md").read()) / cpt), budget)' "$KIT")"
 set -- $main_tok
-[ -n "${2:-}" ] && [ "$1" -le "$2" ] && ok "03b-MAIN.md $1 / $2 tok" || no "03b-MAIN.md over budget: ${1:-?} / ${2:-?} tok (move text to a token-cost row)"
+[ -n "${2:-}" ] && [ "$1" -le "$2" ] && ok "03b-MAIN.md $1 / $2 tok" || no "03b-MAIN.md over budget: ${1:-?} / ${2:-?} tok (shorten a rule, or move text to a token-cost row)"
+# each kit SKILL.md stays whole after a compaction (about the first 5,000 tokens are kept)
+body_max="$(sed -n 's/^ *"SKILL_BODY": \([0-9]*\).*/\1/p' "$KIT/token-audit.py")"
+for f in "$KIT"/skills/*/SKILL.md; do
+  n=$(($(wc -m < "$f") * 10 / 36)); s="$(basename "$(dirname "$f")")"
+  [ -n "$body_max" ] && [ "$n" -le "$body_max" ] && ok "skill $s $n / $body_max tok" || no "skill $s over budget: $n / ${body_max:-?} tok (move detail to a file beside SKILL.md)"
+done
+# the audit itself fails a kit skill over the limit, and leaves an upstream skill alone
+big() { mkdir -p "$T/.claude/skills/$1"; { printf -- '---\nname: %s\ndescription: d\n---\n' "$1"; head -c 17000 /dev/zero | tr '\0' x; } > "$T/.claude/skills/$1/SKILL.md"; echo "$2" > "$T/.claude/skills/$1/.agent-stack"; }
+big kitbig agent-stack; big upbig owner/repo@v1
+out="$(cd "$T" && python3 "$KIT/token-audit.py" --global 2>&1)"
+grep -q 'FAIL *kit skill kitbig size' <<<"$out" && ok "kit skill over the limit fails" || no "kitbig not reported"
+grep -q 'upbig size' <<<"$out" && no "upstream skill reported" || ok "upstream skill not judged"
+# parts that each pass must pass together: core + project + ponytail's subagent text (794 tok, CI 2026-12-18)
+b() { sed -n "s/^ *\"$1\": \([0-9]*\).*/\1/p" "$KIT/token-audit.py"; }
+[ $(($(b CORE) + $(b PROJECT) + 794)) -le "$(b SUBAGENT)" ] && ok "subagent budget covers its parts" || no "subagent budget below CORE + PROJECT + ponytail"
+# a 200K window lists 8,000 characters of descriptions: warn only there, and not when the owner raised it
+skill "$T/.claude" long "$(printf 'x%.0s' $(seq 1 9000))"
+w200() { (cd "$T" && env "$@" python3 "$KIT/token-audit.py" --global 2>&1) | grep -c 'descriptions on a 200K window'; }
+[ "$(w200 A=1)" = 0 ] && ok "1M window: no listing warning" || no "listing warning on 1M"
+[ "$(w200 CLAUDE_CODE_DISABLE_1M_CONTEXT=1)" = 1 ] && ok "1M off: listing warning" || no "no listing warning with 1M off"
+[ "$(w200 ANTHROPIC_MODEL=claude-opus-4-6)" = 1 ] && ok "opus 4.6: listing warning" || no "no listing warning on opus 4.6"
+[ "$(w200 'ANTHROPIC_MODEL=claude-opus-4-6[1m]')" = 0 ] && ok "opus 4.6 [1m]: no listing warning" || no "listing warning on [1m]"
+[ "$(w200 CLAUDE_CODE_DISABLE_1M_CONTEXT=1 SLASH_COMMAND_TOOL_CHAR_BUDGET=20000)" = 0 ] && ok "raised listing budget: no warning" || no "warning with a raised budget"
 echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]

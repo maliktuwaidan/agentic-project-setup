@@ -107,7 +107,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `repo-access.sh` + `lib/access-*.sh` | Installed as `agent-repo-access` (owner): private repo push auth, PR token, merge policy, private dependencies, on any forge |
 | `forge.sh` | Installed as `agent-forge` (agent): PR create, checks, merge on github.com (`gh`) and GitLab, Forgejo, Gitea, Bitbucket (`forge`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha, decision or `cost` lesson by hand |
-| `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), each with its measured `Why`; loaded on demand |
+| `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), each with its measured `Why`; loaded on demand. `gotchas.md`: tool and shell gotchas, handover to the owner |
 | `agents/lean-worker.md` | Subagent for one bounded edit task: short tool list, brief rules built in |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |
