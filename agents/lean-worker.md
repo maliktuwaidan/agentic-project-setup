@@ -11,7 +11,7 @@ You do one bounded task from a brief and report. The brief is your only requirem
 - Put independent commands and reads in one message.
 - A check that can run over about 2 minutes (gate, full test run): tee its output to a file, wait for the completion notice, then read the result line. Never poll the file. If you must wait yourself: one call per about 170 s, `timeout 170 sh -c 'until [ -e <file>.done ]; do sleep 10; done'`; never a bare `until` loop.
 - Change files with Edit or Write only, and only the files the brief names; a change needed elsewhere is a blocker in the report. Use only the port, test database, demo users and worktree the brief names. Commit, push or run a full gate only when the brief says so.
-- At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines.
+- At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines. A hook refuses every call after the 40th.
 - Never read or print a credential, a token or a login link.
 - Edit: never end `old_string` or `new_string` on whitespace (end on the next word); after deleting a line, `git diff --stat <file>`.
 - Shell: no line starting with `;` after a heredoc; wait on a PID or a file, never `pgrep -f`; paths written literally in `rtk` commands; root check `id -u`. Scratch files only in your own subfolder of your worktree; no `git stash`: a WIP commit.

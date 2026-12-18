@@ -105,6 +105,8 @@ verify() {
   chk "secret guard hook (Bash)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command | select(contains("bin/agent-secret-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "wait guard hook (Bash)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command | select(contains("bin/agent-wait-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "wait guard denies a polling loop" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' | AGENT_WAIT_GUARD=1 "$BIN_DIR/agent-wait-guard" 2>&1)"
+  chk "call cap hook (all tools)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "*") | .hooks[]?.command | select(contains("bin/agent-call-cap"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "call cap denies a subagent past its cap" grep -q '"deny"' <<<"$(d="$(mktemp -d)"; for _ in 1 2; do printf '{"agent_id":"verify"}' | XDG_STATE_HOME="$d" AGENT_CALL_CAP=1 "$BIN_DIR/agent-call-cap"; done 2>&1; rm -rf "$d")"
   chk "secret guard denies ~/.ssh" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"cat ~/.ssh"}}' | AGENT_SECRET_GUARD=1 "$BIN_DIR/agent-secret-guard" 2>&1)"
   chk "context nudge hook once" jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "MAIN.md hook once"      jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"

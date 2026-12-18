@@ -63,7 +63,8 @@ merge_settings "$s2" >/dev/null
 chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
-chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate and secret guard in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash"])'
+chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards and call cap in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*"])'
+chk "call cap hook once, every tool" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-call-cap"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
 jq '.env.AGENT_CPU_MAX = "80"' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
 chk "own AGENT_CPU_MAX kept" '.env.AGENT_CPU_MAX == "80"'
 jq '.hooks.PreToolUse = [{"matcher":"Agent","hooks":[{"type":"command","command":"\"$HOME/.local/bin/agent-cpu-gate\" hook","timeout":60}]}]' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null

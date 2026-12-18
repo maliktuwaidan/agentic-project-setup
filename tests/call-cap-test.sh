@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# agent-call-cap: PreToolUse hook that stops a subagent after AGENT_CALL_CAP tool calls (default 40); fails open.
+# Usage: bash tests/call-cap-test.sh <kit dir>
+set -uo pipefail
+KIT="$(cd "${1:-$(dirname "$0")/..}" && pwd)"
+T="$(mktemp -d)"
+pass=0; fail=0
+ok() { pass=$((pass + 1)); echo "  PASS $*"; }
+no() { fail=$((fail + 1)); echo "  FAIL $*"; }
+S="$T/state"; D="$S/agent-stack/agent-calls"
+run() { # run <agent_id|-> [env...]; sets out, rc
+  local a=""; [ "$1" != - ] && a=",\"agent_id\":\"$1\",\"agent_type\":\"lean-worker\""
+  out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{}%s}' "$a" \
+    | env XDG_STATE_HOME="$S" "${@:2}" python3 "$KIT/call-cap.py" 2>&1)"; rc=$?
+}
+denied() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"
+  and (.permissionDecisionReason | contains("done") and contains("left") and contains("AGENT_CALL_CAP"))' <<<"$out" >/dev/null; }
+silent() { [ "$rc" = 0 ] && [ -z "$out" ]; }
+calls() { # calls <n> <agent_id> [env...]: n calls; prints how many were denied
+  local i d=0; for ((i = 0; i < $1; i++)); do run "${@:2}"; denied && d=$((d + 1)); done; echo "$d"
+}
+
+run -; silent && ok "main session: silent" || no "main session: ($rc) $out"
+[ -e "$D" ] && no "main session: state written" || ok "main session: no state"
+[ "$(calls 40 a1)" = 0 ] && ok "subagent: 40 calls pass" || no "subagent: a call under the cap was denied"
+run a1; denied && ok "subagent: call 41 denied with done/left" || no "call 41: ($rc) $out"
+grep -qF '40 tool calls' <<<"$out" && ok "reason names the cap" || no "reason: $out"
+run a1; denied && ok "subagent: call 42 still denied" || no "call 42: ($rc) $out"
+run a2; silent && ok "other agent: own count" || no "other agent: ($rc) $out"
+[ "$(calls 6 a3 AGENT_CALL_CAP=5)" = 1 ] && ok "AGENT_CALL_CAP=5: call 6 denied" || no "cap 5"
+run a3 AGENT_CALL_CAP=5; grep -qF '5 tool calls' <<<"$out" && ok "reason names the set cap" || no "set cap reason: $out"
+[ "$(calls 3 a4 AGENT_CALL_CAP=0)" = 0 ] && [ ! -e "$D/a4" ] && ok "AGENT_CALL_CAP=0: off, nothing counted" || no "cap 0"
+[ "$(calls 41 a5 AGENT_CALL_CAP=abc)" = 1 ] && ok "bad cap value: default 40 kept" || no "bad cap value"
+# fails open
+rm -f "$D/a1"; run a1; silent && ok "state file gone: allowed, count starts again" || no "state gone: ($rc) $out"
+: > "$T/file"; run b1 XDG_STATE_HOME="$T/file"; silent && ok "state dir unusable: allowed" || no "unusable dir: ($rc) $out"
+run "../../escape"; silent && ok "unsafe agent_id: allowed" || no "unsafe id: ($rc) $out"
+[ -e "$S/escape" ] || [ -e "$T/escape" ] && no "unsafe agent_id: wrote outside the state dir" || ok "unsafe agent_id: nothing written outside"
+out="$(echo 'not json' | XDG_STATE_HOME="$S" python3 "$KIT/call-cap.py" 2>&1)"; rc=$?; silent && ok "garbage stdin: silent" || no "garbage: ($rc) $out"
+out="$(XDG_STATE_HOME="$S" python3 "$KIT/call-cap.py" </dev/null 2>&1)"; rc=$?; silent && ok "empty stdin: silent" || no "empty: ($rc) $out"
+# parallel calls in one message: each counts once, no lost update
+for i in $(seq 45); do run p1 & done >/dev/null; wait
+[ "$(stat -c %s "$D/p1")" = 45 ] && ok "45 parallel calls: counted 45" || no "parallel: counted $(stat -c %s "$D/p1" 2>/dev/null)"
+# old counters are pruned when a new agent starts
+: > "$D/old"; touch -d '8 days ago' "$D/old"; run n1
+[ -e "$D/old" ] && no "old counter kept" || ok "counter older than 7 days pruned"
+echo "call-cap-test: $pass passed, $fail failed"
+rm -rf "$T"
+[ "$fail" = 0 ]
