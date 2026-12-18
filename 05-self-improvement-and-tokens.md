@@ -75,7 +75,8 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Project `CLAUDE.md` | One pointer line per topic (~280 tok). It is loaded by every subagent too. Brand rules (~85 tok) load in brand repos only. | template, `.claude/rules/brands.md` |
 | Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
 | Parallel subagents | Independent steps go out in one message, one worktree per writer. A hook refuses new agents while total CPU use is over 50% (2 s per start, no model tokens unless it refuses). | `agent-cpu-gate`, `AGENT_CPU_MAX`, `token-cost` section 2 |
-| Long context | A UserPromptSubmit hook adds one line when the session context is over 150k tokens: offer a fresh session first (reads the last 256 KB of the transcript, no model tokens when under). | `agent-context-nudge`, `AGENT_CONTEXT_NUDGE` (0 = off), `token-cost` section 1 |
+| Long context | A UserPromptSubmit hook adds one line when the session context is over 150k tokens: offer a fresh session first (reads the last 256 KB of the transcript, no model tokens when under). | `agent-context-nudge`, `AGENT_CONTEXT_NUDGE` (`150k` or `150000`, 0 = off), `token-cost` section 1 |
+| Very long context | Over 300k the same hook stops one prompt per session, and one more after each compaction; send it again to go on. Works with the reminder off too. | `AGENT_CONTEXT_BLOCK` (0 = off) |
 | Auto-compact | Last backstop: Claude Code summarizes the chat at about 367k tokens. Set only when you have no own value. | `autoCompactWindow` 400000 in `~/.claude/settings.json` |
 | Git hooks | Silent on success, full output on failure. | `lefthook.yml` `output` |
 | Heavy scans | CI only (every 3 days), never in the agent's context. | `security.yml` |

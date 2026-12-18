@@ -57,5 +57,32 @@ grep -q '"decision"' <<<"$out" && no "290k: blocked" || ok "290k: no block (limi
 runs "$T/huge.jsonl" -
 grep -q '"decision"' <<<"$out" && no "no session_id: blocked" || ok "no session_id: no block"
 grep -qF 'Context is 330k' <<<"$out" && ok "no session_id: reminder" || no "no session_id: $out"
+# values: suffixes, thousands, and a bad value keeps the default instead of turning the hook off
+blocked() { grep -q '"decision"' <<<"$out"; }
+runs "$T/over.jsonl" v1 AGENT_CONTEXT_NUDGE=200k; [ -z "$out" ] && ok "nudge 200k: read as 200000" || no "nudge 200k: $out"
+runs "$T/over.jsonl" v2 AGENT_CONTEXT_NUDGE=100k; grep -qF 'over 100k)' <<<"$out" && ok "nudge 100k: read as 100000" || no "nudge 100k: $out"
+runs "$T/below.jsonl" v3 AGENT_CONTEXT_BLOCK=250K; blocked && ok "block 250K: read as 250000" || no "block 250K: $out"
+runs "$T/huge.jsonl" v4 AGENT_CONTEXT_BLOCK=0.5M; blocked && no "block 0.5M: blocked at 330k" || ok "block 0.5M: read as 500000"
+runs "$T/below.jsonl" v5 AGENT_CONTEXT_BLOCK=250; blocked && ok "block 250: means thousands" || no "block 250: $out"
+runs "$T/over.jsonl" v6 AGENT_CONTEXT_BLOCK=200_000; blocked && no "block 200_000: blocked at 160k" || ok "block 200_000: read as 200000"
+runs "$T/over.jsonl" v7 AGENT_CONTEXT_NUDGE=abc; grep -qF 'over 150k)' <<<"$out" && ok "bad nudge value: default kept" || no "bad nudge: $out"
+runs "$T/huge.jsonl" v8 AGENT_CONTEXT_BLOCK=abc; blocked && ok "bad block value: default kept" || no "bad block: $out"
+# each switch alone
+runs "$T/huge.jsonl" w1 AGENT_CONTEXT_NUDGE=0; blocked && ok "reminder off: block still works" || no "reminder off: $out"
+runs "$T/huge.jsonl" w1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "reminder off: silent after the block" || no "reminder off, second prompt: $out"
+runs "$T/over.jsonl" w2 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "reminder off: silent under the block" || no "reminder off, 160k: $out"
+runs "$T/huge.jsonl" w3 AGENT_CONTEXT_NUDGE=500k; blocked && ok "reminder above the block: block still works" || no "nudge over block: $out"
+runs "$T/huge.jsonl" w4 AGENT_CONTEXT_NUDGE=0 AGENT_CONTEXT_BLOCK=0; [ -z "$out" ] && ok "both off: silent" || no "both off: $out"
+# a compaction arms the block again, once
+cp "$T/huge.jsonl" "$T/c.jsonl"; runs "$T/c.jsonl" c1; blocked || no "compaction: no first block"
+echo '{"type":"user","message":{"content":"see \"subtype\":\"compact_boundary\" in the log"}}' >> "$T/c.jsonl"; asst 5 331000 0 >> "$T/c.jsonl"
+runs "$T/c.jsonl" c1; blocked && no "quoted compact_boundary text armed the block" || ok "quoted compact_boundary text: no new block"
+echo '{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":"auto"}}' >> "$T/c.jsonl"; asst 5 60000 0 >> "$T/c.jsonl"
+runs "$T/c.jsonl" c1; [ -z "$out" ] && ok "after a compaction, small context: silent" || no "after compaction: $out"
+asst 5 320000 0 >> "$T/c.jsonl"
+runs "$T/c.jsonl" c1; blocked && ok "after a compaction, over the limit: blocks again" || no "no second block: $out"
+runs "$T/c.jsonl" c1; blocked && no "blocked twice after one compaction" || ok "then only reminds"
+mkdir -p "$T/state/agent-context-nudge"; : > "$T/state/agent-context-nudge/old"
+runs "$T/huge.jsonl" old; blocked && no "old empty marker: blocked again" || ok "old empty marker: counts as blocked"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

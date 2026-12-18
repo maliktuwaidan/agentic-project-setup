@@ -3,9 +3,12 @@
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. Context = last assistant usage in the transcript tail (input + cache read + cache creation).
 Over AGENT_CONTEXT_BLOCK (default 300000, 0 = off) the first prompt of a session (session_id) is blocked once,
-with a reason to start fresh or resend; a marker file under $XDG_STATE_HOME/agent-context-nudge/ records it."""
+and once more after each compaction, with a reason to start fresh or resend; a marker file under
+$XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
+Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
 import os
+import re
 import sys
 
 TAIL = 256 * 1024
@@ -29,31 +32,62 @@ def context_tokens(path):
     return None
 
 
-def first_block(sid):
-    """True once per session: creates the marker file; False when it exists (or the state dir is unusable)."""
+def limit_of(name, default):
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)([km]?)", re.sub(r"[\s_,]", "", os.environ.get(name, "")).lower())
+    if not m:
+        return default
+    n = float(m[1]) * {"": 1, "k": 1000, "m": 1000000}[m[2]]
+    return int(n * 1000 if not m[2] and 1 <= n < 1000 else n)
+
+
+def compacted_since(path, offset):
+    """True when the transcript has a compaction record after this byte offset."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        for raw in f:
+            if b"compact_boundary" in raw:   # cheap test first; text that only quotes the word is not a record
+                try:
+                    rec = json.loads(raw)
+                    if rec.get("type") == "system" and rec.get("subtype") == "compact_boundary":
+                        return True
+                except (ValueError, AttributeError):
+                    continue
+    return False
+
+
+def block_now(sid, path):
+    """True for the first block of a session and the first after a compaction; False when the state dir is unusable."""
     d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "agent-context-nudge")
+    marker = os.path.join(d, os.path.basename(sid))
     try:
         os.makedirs(d, exist_ok=True)
-        os.close(os.open(os.path.join(d, os.path.basename(sid)), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        if os.path.exists(marker):
+            with open(marker) as f:
+                seen = f.read().strip()   # empty: a marker from before this version
+            if not compacted_since(path, int(seen) if seen.isdigit() else 0):
+                return False
+        with open(marker, "w") as f:
+            f.write(str(os.path.getsize(path)))
         return True
     except OSError:
         return False
 
 
 def main():
-    limit = int(os.environ.get("AGENT_CONTEXT_NUDGE") or 150000)
-    if limit <= 0:
+    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 150000), limit_of("AGENT_CONTEXT_BLOCK", 300000)
+    if limit <= 0 and block <= 0:
         return
     hook = json.load(sys.stdin)
     ctx = context_tokens(hook["transcript_path"])
-    if ctx is None or ctx <= limit:
+    if ctx is None:
         return
-    block = int(os.environ.get("AGENT_CONTEXT_BLOCK") or 300000)
     sid = hook.get("session_id")
-    if block > 0 and ctx > block and sid and first_block(str(sid)):
+    if block > 0 and ctx > block and sid and block_now(str(sid), hook["transcript_path"]):
         print(json.dumps({"decision": "block", "reason": (
             f"Context is {ctx // 1000}k tokens (over {block // 1000}k). Start a fresh session (/clear, or a new "
             "session that reads only the state or plan file), or send the prompt again to continue here.")}))
+        return
+    if limit <= 0 or ctx <= limit:
         return
     msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). If the previous request is wrapped up, "
            "offer a fresh session (/clear or a new session reading only the state or plan file) "
