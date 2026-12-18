@@ -373,6 +373,7 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
 - 2026-12-17 | correction | main session, turns that end while a background job or child session runs
   What: In one long goal the user typed "continue until production is deployed" 4 times and "do all recommended" 3 times; each nudge got a text-only reply, and the real wake came from the background-task notice minutes later, so the turn-end was a legitimate wait the user could not see.
   Rule: When ending a turn to wait, make the last line `Waiting on: <task id or session> -> wakes me, nothing for you to do`, and keep that step `in_progress` in the task list; do not add a Stop hook that forces polling (it fights the no-wait-loop hook).
+  Promoted 2026-12-18: `MAIN.md` 6.8 (LESSONS-LOG).
 - 2026-12-17 | false-positive | agent-hiccups E1 (two agents edited one file)
   What: In one audit E1 fired on subagents that ran one after another; the rule compares whole-thread spans (first to last message of each agent), not the edit calls, so threads that touch in time count as "ran at once" even when their edits never interleaved.
   Cost: part of 9 false alarms in a 10-session audit (source: hiccups audit 2026-12-16); each costs a transcript read to dismiss.
@@ -392,6 +393,7 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: A session finished its change while a sibling session held the same checkout on another branch, so it ran two foreground loops (`for i in $(seq 1 28); do <checkout back on default branch and clean?> && break; sleep 20; done`), the first lasting 560 s and timing out with the sibling's branch still checked out.
   Cost: 560 s+ (agent-hiccups A8), tokens not counted by the trigger, 1 session (agent-hiccups)
   Rule: Parallel sessions on one repo each work in their own git worktree, so none waits for a sibling to release the checkout; when a wait is unavoidable, end the turn on the sibling's completion notice instead of polling.
+  Promoted 2026-12-18: `token-cost` `gotchas.md` 6 (LESSONS-LOG).
 - 2026-12-18 | hiccup | A8 wait guard misses foreground sleep waits
   What: The no-wait-loop hook denied `until grep -q ... log; do sleep 10; done` but let through a `for ... seq ...; do <check>; sleep 20; done` loop (560 s) and a plain `sleep 150; <check>` (hit the 120 s tool timeout and moved to the background), both waiting on state another process would change.
   Cost: about 680 s, tokens not counted by the trigger, 2 sessions (agent-hiccups A8)
@@ -406,11 +408,14 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: Queries used column names that were guessed, not copied: one used `translation_group` right after a column list showing `group_uuid`; another joined on `event_uuid` (real: a differently named varchar column), then failed again on a varchar = uuid comparison.
   Cost: 3 failed queries, time and tokens not split out (A1 totals cover all tool errors of those sessions), 2 sessions (agent-hiccups A1)
   Rule: Before a join or filter on an unfamiliar table, read its column names and types from information_schema and copy them exactly, casting when a key's types differ.
+  Promoted 2026-12-18: `token-cost` `gotchas.md` 6 (LESSONS-LOG).
 - 2026-12-18 | tool-surprise | ship / kit-update steps, bind_pr on a kit repo PR
   What: Twice (2026-12-16) the PR was opened on the kit repo from a session whose working directory is the user's home, not that repo; `bind_pr` failed with "not a repository this session works in" and the session fell back to `gh pr checks` by hand after the failed call.
   Cost: 2 failed calls plus the fallback, 2 sessions (retro of 2026-12-16 transcripts)
   Rule: The ship and kit-update steps say: for a kit PR opened from a session whose cwd is not the kit repo, skip `bind_pr` and use `gh pr checks <n> --repo <owner/repo>` (add `--watch` to wait); never retry `bind_pr` there.
+  Promoted 2026-12-18: `token-cost` `gotchas.md` 6, with the entry of 2026-12-15 (LESSONS-LOG).
 - 2026-12-18 | hiccup | C11 config option handed to the owner unchecked
   What: A session handed the owner a sudo command setting a collector option from memory (`-S DISK,PSI`); the installed version rejects that keyword, the service failed to start, and the owner had to type a second sudo command to fix it.
   Cost: 1 extra owner sudo round, about 115k tokens on the retraction turn, 1 session (agent-hiccups C11, D8)
   Rule: Before handing the owner a command that sets a config option or flag, check it against the installed version (`<tool> --help`, its man page, or a dry run as the service user) and say which check passed.
+  Promoted 2026-12-18: `token-cost` `gotchas.md` 7 (LESSONS-LOG).
