@@ -8,7 +8,7 @@
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
 #   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 1800 s), then merge N;
-#                            one land per PR at a time, warns on a PR with no review (github.com), then reports the cleanup left
+#                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
 #   agent-forge ci           CI runs
 set -euo pipefail
 
@@ -66,9 +66,9 @@ reviews() { # reviews plus comments on PR $1; empty when unknown
   [ "$TOOL" = gh ] && tool pr view "$1" --json reviews,comments --jq '(.reviews | length) + (.comments | length)' 2>/dev/null || true
 }
 
-head_branch() { # the PR's branch: gh says; else the current branch of a linked worktree; else empty
-  if [ "$TOOL" = gh ]; then tool pr view "$1" --json headRefName --jq .headRefName 2>/dev/null || true
-  elif [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]; then git branch --show-current; fi
+head_branch() { # the PR's branch as the forge says it; empty when unknown (no cleanup report then)
+  # shortcut: gh only; the current worktree's branch may belong to another PR, so it is never guessed
+  [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName --jq .headRefName 2>/dev/null || true
 }
 
 cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact commands, so nobody removes twice
