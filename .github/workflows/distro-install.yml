@@ -71,6 +71,7 @@ jobs:
           bash tests/report-test.sh "$PWD"
           bash tests/init-settings-test.sh "$PWD"
           bash tests/token-audit-test.sh "$PWD"
+          bash tests/fetch-src-test.sh "$PWD"
           bash tests/init-forge-test.sh "$PWD"
           bash tests/lesson-route-test.sh "$PWD"
           bash tests/retro-keep-test.sh "$PWD"
