@@ -88,6 +88,7 @@ verify() {
   chk "agent-lessons"          test -x "$BIN_DIR/agent-lessons"
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
   chk "agent-token-usage"      test -x "$BIN_DIR/agent-token-usage"
+  chk "agent-headless-check"   test -x "$BIN_DIR/agent-headless-check"
   chk "agent lean-worker"      test -f "$CLAUDE_DIR/agents/lean-worker.md"
   chk "agent-hiccups"          "$BIN_DIR/agent-hiccups" triggers
   chk "agent-clean"            "$BIN_DIR/agent-clean" --help

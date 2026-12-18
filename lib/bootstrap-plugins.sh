@@ -81,7 +81,10 @@ install_plugins() {
 # ---------- hand-picked skills (copied, not plugins) ----------
 fetch_src() { # fetch_src <owner/repo> <ref> <dir>
   rm -rf "${SRC_DIR:?}/${3:?}"
-  git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/$1" "$SRC_DIR/$3"
+  # git 2.52 warns "refs/tags/X is not a commit!" for annotated tags (harmless): drop it, keep git's status
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/$1" "$SRC_DIR/$3" 2>&1 |
+    { grep -Ev '^warning: refs/tags/[^ ]+ [0-9a-f]+ is not a commit!$' >&2 || :; }
+  return "${PIPESTATUS[0]}"
 }
 
 fetch_src_sha() { # fetch_src_sha <owner/repo> <commit-sha> <dir>: for repos with no tags

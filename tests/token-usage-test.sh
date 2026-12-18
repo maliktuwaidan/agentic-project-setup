@@ -75,6 +75,20 @@ out="$("${U[@]}" --lessons)"
 has "$out" "| cost | token-usage agents-over-40" "draft lesson entry"
 has "$out" "token-usage hand-run [project]" "hand run marked project"
 
+echo "session"
+python3 - "$T" <<'PY'
+import json, os, sys
+f = os.path.join(sys.argv[1], "home/.claude/projects/-c/sx.jsonl"); os.makedirs(os.path.dirname(f))
+u = {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 90}
+with open(f, "w") as fh:  # 3 records, one message id
+    for i in range(3):
+        fh.write(json.dumps({"type": "assistant", "sessionId": "sx", "cwd": "/nowhere", "message": {"id": "mx", "content": [{"type": "text", "text": "x"}], "usage": u}}) + "\n")
+PY
+j="$("${U[@]}" --session sx --days 0 --project "$T/repo-b" --json)"
+if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["main_calls"]==1' "$j"; then ok "--session: shared message id counted once, other sessions left out"; else no "--session main_calls: $j"; fi
+"${U[@]}" --session nosuch >/dev/null 2>"$T/err"; rc=$?
+[ "$rc" = 1 ] && has "$(cat "$T/err")" "nosuch" "--session unknown id: exit 1 and message" || no "--session unknown id (rc $rc)"
+
 echo "weekly"
 "${U[@]}" --weekly >/dev/null
 inbox="$(cat "$HOME/.claude/agent-stack/lessons-inbox.md")"
