@@ -176,7 +176,7 @@ def rules(th, label, out):
         if run + 2 == limit("A4"):
             hit(out, "A4", [E(c) for c in cs[i - run - 1:i + 1]])
     for tid in ("A5", "A6", "A10", "A11", "A12"):
-        hit(out, tid, [E(c, c["res"]) for c in errs if R[tid].search(c["res"])])
+        hit(out, tid, [E(c, c["res"]) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
     hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"])])
     bash = {}
@@ -194,16 +194,16 @@ def rules(th, label, out):
     cid = {id(c) for c in checks}
     hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]])
     loops = {}
-    last_fail = False
+    last_fail = coded = False   # coded: code edited since the last green check; without it a test edit is the TDD red step
     for c in cs:
         if c["name"] in EDIT and c["file"]:
             if last_fail:
                 loops.setdefault(c["file"], []).append(c)
-                if TESTF.search(c["file"]):
+                if coded and TESTF.search(c["file"]):
                     hit(out, "C3", [E(c)])
-            last_fail = False
+            last_fail, coded = False, coded or not TESTF.search(c["file"])
         elif id(c) in cid:
-            last_fail = c["err"]
+            last_fail, coded = c["err"], coded and c["err"]
     for v in loops.values():
         hit(out, "C1", [E(c) for c in v])
     first = next((i for i, c in enumerate(cs) if c["name"] in EDIT), None)
@@ -231,17 +231,9 @@ def analyse(main, live=()):
     P = lambda p: (p["ts"], p["line"], "main", p["text"])
     hit(out, "D1", [P(p) for p in m["prompts"] if "[Request interrupted by user" in p["text"]])
     hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(p["text"]) and "[Request interrupted" not in p["text"]
-                    and not hm.SYSMSG.search(p["text"])])
+                    and not hm.SYSMSG.search(p["text"]) and not hm.bug_report(p, m["calls"], EDIT)])
     hit(out, "D3", [(c["ts"], c["line"], "main", c["cmd"]) for c in m["calls"] if R["D3"].search(c["cmd"])])
-    owners, span = {}, {}
-    for th in threads[1:]:
-        a, t = os.path.basename(th["path"]), [x["ts"] for x in th["msgs"] if x["ts"]]
-        span[a] = (min(t), max(t)) if t else (0, 0)
-        for c in th["calls"]:
-            if c["name"] in EDIT and c["file"]:
-                owners.setdefault(c["file"], set()).add(a)
-    both = lambda v: any(span[x][0] <= span[y][1] and span[y][0] <= span[x][1] for x in v for y in v if x < y)   # ran at once
-    hit(out, "E1", [(None, 0, ",".join(sorted(v)), f) for f, v in owners.items() if both(v)])
+    hit(out, "E1", [(None, 0, ",".join(v), f) for f, v in hm.overlaps(threads, EDIT)])
     hm.rules(threads, hit, out)
     waits = []
     stamps = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])

@@ -64,8 +64,10 @@ agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && ok "ssh-new" || no "ss
 [ -s "$T/.ssh/agent-stack/global/SSH_KIT.pub" ] && ok "pub file written" || no "pub file"
 grep -rl 'OPENSSH PRIVATE KEY' "$T" --exclude=agent-stack-ed25519 >/dev/null 2>&1 && no "plain private key on disk" || ok "no plain private key on disk"
 agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && no "ssh-new over an existing key" || ok "existing key needs --replace"
+exec 7>"$T/install.lock"; flock -n 7   # as bootstrap does: the agent started below must not keep the lock
 agent-secrets ssh-load SSH_KIT >/dev/null 2>&1 && SSH_AUTH_SOCK="$SOCK" ssh-add -L | grep -qF "$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")" \
   && ok "ssh-load puts the key in the agent" || no "ssh-load"
+exec 7>&-; flock -n "$T/install.lock" true && ok "ssh-agent does not keep the install lock" || no "ssh-agent keeps the install lock"
 agent-secrets ssh SSH_KIT -G example.com 2>/dev/null | grep -q "^identityagent $SOCK" && ok "ssh uses the kit agent socket" || no "ssh -G"
 old="$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")"
 agent-secrets ssh-new SSH_KIT --global --replace >/dev/null 2>&1

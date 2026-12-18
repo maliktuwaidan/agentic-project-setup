@@ -16,34 +16,11 @@ hasnt() { if grep -qF -- "$2" <<<"$1"; then no "$3 (found: $2)"; else ok "$3"; f
 fired() { grep -qE "^$2 " <<<"$1"; }   # a finding line starts with its trigger id
 H=(python3 "$KIT/hiccups.py")
 
-python3 - "$T" <<'EOF'
-import datetime, json, os, sys, time
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T" <<'EOF'
+import json, os, sys, time
+from hiccup_fixtures import S, alarms
 T = sys.argv[1]; P = os.path.join(T, "home/.claude/projects")
 A, B = os.path.join(T, "repo-a"), os.path.join(T, "repo-b")
-class S:
-    def __init__(s, sid, cwd, t0):
-        s.sid, s.cwd, s.t, s.lines, s.n = sid, cwd, t0, [], 0
-    def iso(s, t):
-        return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
-    def rec(s, d, dt=10):
-        s.t += dt; d.update(sessionId=s.sid, cwd=s.cwd, timestamp=s.iso(s.t), uuid=f"u{s.sid}-{len(s.lines)}"); s.lines.append(d)
-    def prompt(s, text):
-        s.rec({"type": "user", "message": {"role": "user", "content": text}})
-    def say(s, text="x", ctx=20_000, **kw):
-        s.n += 1
-        s.rec(dict({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "text", "text": text}],
-               "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}}, **kw))
-    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000):
-        s.n += 1; tid = f"t{s.sid}{s.n}"
-        s.rec({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}],
-               "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}})
-        s.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": res, "is_error": err}]}}, wait)
-    def sys(s, **kw):
-        s.rec(dict({"type": "system"}, **kw))
-    def save(s, path, age=3600):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, "w").write("".join(json.dumps(x) + "\n" for x in s.lines))
-        os.utime(path, (time.time() - age, time.time() - age))
 B0 = time.time() - 7200
 s = S("s1", A, B0)
 s.prompt("fix the login bug")
@@ -99,6 +76,7 @@ q.save(f"{P}/-a/s5.jsonl")
 for k, t0 in (("1", B0 + 4000), ("2", B0 + 6000)):                                              # E1: one agent after the other
     g = S("s5", A, t0); g.call("Edit", {"file_path": f"{A}/notes.md", "old_string": "a", "new_string": "b"})
     g.save(f"{P}/-a/s5/subagents/agent-{k}.jsonl")
+alarms(P, A, B0)
 n = S("s7", A, B0 + 5000)                                                                       # triggers added from the 2026-12-16 audit
 n.prompt("ship the fix")
 n.say("starting", ctx=70_000)                                                                   # B3: startup context over 60k
@@ -122,7 +100,8 @@ for k in ("1", "2"):                                                            
     g.save(f"{P}/-a/s7/subagents/agent-{k}.jsonl")
 for k, agent_calls in (("1", 41), ("2", 2)):                                                    # C8, E1
     g = S("s1", A, B0)
-    for _ in range(agent_calls - 1):
+    g.call("Edit", {"file_path": f"{A}/shared.py", "old_string": "0", "new_string": "a"})
+    for _ in range(agent_calls - 2):
         g.call("Read", {"file_path": f"{A}/r{_}.py"})
     g.call("Edit", {"file_path": f"{A}/shared.py", "old_string": "a", "new_string": "b"})
     g.save(f"{P}/-a/s1/subagents/agent-{k}.jsonl")
@@ -177,6 +156,14 @@ s5="$("${H[@]}" show s5 2>&1)"
 for id in A1 A8 A9 B2 C7 D2 E1; do
   if fired "$s5" "$id"; then no "false alarm $id stays quiet"; else ok "false alarm $id stays quiet"; fi
 done
+s8="$("${H[@]}" show s8 2>&1)"; s9="$("${H[@]}" show s9 2>&1)"
+for id in A11 D2 C3 E1; do
+  if fired "$s8" "$id"; then no "false alarm $id stays quiet (2026-12-18)"; else ok "false alarm $id stays quiet (2026-12-18)"; fi
+done
+for id in A11 D2; do
+  if fired "$s9" "$id"; then ok "real $id still fires"; else no "real $id still fires"; fi
+done
+hasnt "$("${H[@]}" pending 2>&1)" "probe1" "a scratchpad probe session is not scanned"
 g1="$("${H[@]}" show g1 2>&1)"; g2="$("${H[@]}" show g2 2>&1)"; g3="$("${H[@]}" show g3 2>&1)"
 if fired "$g1" A1 || fired "$g1" C2; then no "grep exit 1 is no A1 or C2"; else ok "grep exit 1 is no A1 or C2"; fi
 if fired "$g2" A1; then ok "grep exit 2 still A1"; else no "grep exit 2 still A1"; fi

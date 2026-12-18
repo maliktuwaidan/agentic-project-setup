@@ -49,6 +49,34 @@ def first_error(th):
     return (c, lines[0][:80]) if lines and re.search("[A-Za-z]", lines[0]) else (None, "")
 
 
+GUARD = re.compile(r"\b(self-?test|probe|(secret|wait|cpu)-(guard|gate)|context-nudge)\b", re.I)
+BUG = re.compile(r"\b(does ?n[o']t work|not working)\b", re.I)
+
+
+def guard_test(c, prompts):
+    """A denial the agent asked for: the command, or the request before it, is about testing a guard."""
+    ask = next((p["text"] for p in reversed(prompts) if p["line"] < c["line"]), "")
+    return bool(GUARD.search(c["cmd"]) or re.search(r"\bguard\b", ask, re.I) and re.search(r"\b(test|probe|deny|denied|selftest)\b", ask, re.I))
+
+
+def bug_report(p, calls, edit):
+    """"X does not work" with nothing edited before it is the task, not a correction."""
+    return bool(BUG.search(p["text"])) and not any(c["name"] in edit and c["line"] < p["line"] for c in calls)
+
+
+def overlaps(threads, edit):
+    """(file, agents) where two agents' first-to-last edits of one file overlap in time."""
+    own = {}
+    for th in threads[1:]:
+        for c in th["calls"]:
+            if c["name"] in edit and c["file"] and c["ts"]:
+                own.setdefault(c["file"], {}).setdefault(os.path.basename(th["path"]), []).append(c["ts"])
+    for f, by in own.items():
+        v = sorted((min(t), max(t), a) for a, t in by.items())
+        if any(y[0] <= x[1] for x, y in zip(v, v[1:])):
+            yield f, sorted(by)
+
+
 def rules(threads, hit, out):
     m = threads[0]
     for i, th in enumerate(threads):

@@ -20,6 +20,9 @@ ALWAYS_REC = {"rg", "ag", "ack", "tar", "zip", "rsync"}
 FLAG_REC = {"grep", "egrep", "fgrep", "cp", "scp"}  # recursive only with -r, -R, -a or --recursive
 SEARCH = {"rg", "ag", "ack", "grep", "egrep", "fgrep"}  # with only a pattern, they search the working folder
 EXEC = {"-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batch"}  # find and fd run a command
+# options that bring the pattern themselves (or mean there is none): the first plain argument is then a file
+PATTERN = {**dict.fromkeys(("grep", "egrep", "fgrep", "rg"), r"-[A-Za-z0-9]*[ef]|--(regexp|file|files|type-list)\b"),
+           "jq": r"-[A-Za-z]*f|--from-file\b"}
 GLOB = re.compile(r"[*?\[]")
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
@@ -131,6 +134,15 @@ def braces(word):
     return out[:64]
 
 
+def pattern_arg(v, args):
+    """Index of the one argument that is search text or a jq program, never a file; None when not sure (it is then
+    checked like any word). A `$(...)` inside it still runs, so such an argument counts as not sure."""
+    if v not in PATTERN or any(re.match(PATTERN[v], a) for a in args):
+        return None
+    i = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+    return None if i is None or " ( " in args[i] else i
+
+
 def pieces(words, git):
     """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`)."""
     skip = False
@@ -142,7 +154,10 @@ def pieces(words, git):
             skip = True
             continue
         for b in braces(w):
+            quoted = re.search(r"\s", b)  # the shell expands no glob in there: `.*` is a regex, not `~/.*`
             for p in WORD.split(b):
+                if quoted and re.fullmatch(r"[.*?+^$/\\]+", p):
+                    continue
                 if re.fullmatch(r"-[A-Za-z].+", p):
                     p = p[2:]
                 if p and not p.startswith("-"):
@@ -195,7 +210,9 @@ def check(cmd, cwd, rs):
                 i += 2 if args[i] in SSH_VAL else 1
             segs.append(args[i + 1:])
         plain = [a for a in args if not a.startswith("-")]
-        paths = [expand(p, cwd) for p in pieces(words, v == "git")]
+        skip = pattern_arg(v, args)
+        named = words if skip is None else words[:len(words) - len(args)] + args[:skip] + args[skip + 1:]
+        paths = [expand(p, cwd) for p in pieces(named, v == "git")]
         if v not in META:
             for p in paths:
                 for f in found(p):
