@@ -121,9 +121,10 @@ def peek_cwd(path):
 def scan(days, project):
     cutoff, done = time.time() - days * 86400 if days else 0, {}
     files = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
-    old = {}   # sid -> (index, row): keeps the audit when a session moves to another index (a linked worktree outside the repo)
+    old, spots = {}, {}   # sid -> (index, row), sid -> every index that has it: keeps the audit when a session moves to another index (a linked worktree outside the repo)
     for s, idx in indexes():
         for sid, r in idx.items():
+            spots.setdefault(sid, set()).add(s)
             if sid not in old or r.get("audited") and not old[sid][1].get("audited"):
                 old[sid] = (s, r)
     for f in files:
@@ -131,7 +132,7 @@ def scan(days, project):
         if mt < cutoff:
             continue
         sid, cwd = os.path.basename(f)[:-6], peek_cwd(f)
-        was, row = old.get(sid, ("", {}))
+        row = old.get(sid, ("", {}))[1]
         root = repo_root(cwd) if cwd else ""
         if cwd and not os.path.isdir(cwd) and os.path.isdir(row.get("repo") or ""):
             root = row["repo"]   # its worktree is gone: stay with the repo it was in
@@ -155,7 +156,7 @@ def scan(days, project):
             if row.get("audited") and (end or 0) <= seen:   # else it went on after its audit: audit it again
                 idx[sid].update(audited=True, audited_on=row.get("audited_on", ""), audited_end=seen)
         idx[sid].update(about)
-        for t in {t for t, i in indexes() if t != s and sid in i} if was and was != s else ():   # one row per session
+        for t in spots.get(sid, set()) - {s}:   # one row per session
             done.setdefault(t, jload(os.path.join(STATE, t, "index.json"), {})).pop(sid, None)
             stale = os.path.join(STATE, t, sid + ".json")
             os.path.exists(stale) and os.remove(stale)
