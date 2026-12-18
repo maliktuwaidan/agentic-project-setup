@@ -1,71 +1,129 @@
 #!/bin/sh
-# agent-cpu-gate: no new subagent while the server uses more than half of its total CPU (decision 44).
-#   agent-cpu-gate hook      PreToolUse hook for the Agent tool: waits for a free CPU, then allows (no output)
-#                            or denies with a reason. Agents that already run are never touched.
-#   agent-cpu-gate status    one line; exit 0 at or under the limit, 1 over it (use it before a heavy run)
+# agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU or 70% of its memory (decision 49).
+#   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command.
+#                            UserPromptSubmit: the first message of a conversation. Waits in the queue, then allows
+#                            (no output); still over a limit after AGENT_CPU_WAIT: refuses, with the numbers
+#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 under both limits, 1 over one
 #   agent-cpu-gate run -- <cmd> [args...]
-#                            one machine-wide queue for heavy runs (full tests, preflight, release): flock on
-#                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), waits up to AGENT_HEAVY_WAIT s (3600),
-#                            then exit 75; otherwise the command's own exit code
-#
-# CPU use = busy share of all cores over 2 s, from /proc/stat (the whole server, every user; not the load average).
-# Env (settings.json "env", kept on updates): AGENT_CPU_MAX=50 (percent; 100 turns the gate off),
-# AGENT_CPU_WAIT=20 (seconds the hook waits for a free CPU before it denies; at most 50, the hook timeout is 60).
-# Fails open: when CPU use cannot be read, the agent starts.
+#                            heavy runs (full tests, preflight, release), one at a time on the machine: flock on
+#                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), then the queue; waits up to
+#                            AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the command's own exit code
+# The queue: one machine-wide flock (AGENT_GATE_LOCK, /tmp/agent-gate.lock) for every user and session. Only its holder
+# measures, and leaves when the server is free, so starts go one by one, about in order of arrival. The kernel frees the
+# lock of a process that dies. What already runs is never touched.
+# CPU = busy share of all cores (/proc/stat, not the load average). Memory = MemTotal - MemAvailable (/proc/meminfo).
+# Env (settings.json "env", kept on updates): AGENT_CPU_MAX=60 and AGENT_MEM_MAX=70 (percent; 100 turns one off),
+# AGENT_CPU_WAIT=600 (seconds in the queue; at most 3500, the hook timeout is 3600).
+# Fails open: a value that cannot be read never holds anything back.
 set -u
 WINDOW=2
-STAT="${AGENT_CPU_STAT:-/proc/stat}"   # another file only in tests
+STAT="${AGENT_CPU_STAT:-/proc/stat}"; MEMINFO="${AGENT_MEMINFO:-/proc/meminfo}"   # other files only in tests
+LOCK="${AGENT_GATE_LOCK:-/tmp/agent-gate.lock}"
+LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/agent-stack/cpu-last"   # "<epoch> <busy> <total> <percent>"
 
-num() { case "$1" in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
-MAX="$(num "${AGENT_CPU_MAX:-}" 50)"
-WAIT="$(num "${AGENT_CPU_WAIT:-}" 20)"; [ "$WAIT" -le 50 ] || WAIT=50
+num() { case "$1" in ''|*[!0-9]*|0?*) echo "$2" ;; *) echo "$1" ;; esac; }
+MAX="$(num "${AGENT_CPU_MAX:-}" 60)"; MMAX="$(num "${AGENT_MEM_MAX:-}" 70)"
+WAIT="$(num "${AGENT_CPU_WAIT:-}" 600)"; [ "$WAIT" -le 3500 ] || WAIT=3500
+now() { date +%s; }
 
 # "<busy> <total>" ticks: user nice system idle iowait irq softirq steal (guest time is already inside user).
 # printf %.0f: print would round counters over 2^31 on some awks.
 ticks() { awk '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; printf "%.0f %.0f\n", t - $5 - $6, t; f = 1; exit } END { exit !f }' "$STAT" 2>/dev/null; }
-
-cpu_pct() { # busy percent over one window, rounded up; fails when it cannot be read
-  a="$(ticks)" || return 1
-  sleep "$WINDOW"
-  b="$(ticks)" || return 1
-  # shellcheck disable=SC2086
-  set -- $a $b
-  awk -v b0="$1" -v t0="$2" -v b1="$3" -v t1="$4" 'BEGIN {
+share() { awk -v b0="$1" -v t0="$2" -v b1="$3" -v t1="$4" 'BEGIN {   # busy percent between two samples, rounded up
     d = t1 - t0; if (d <= 0) exit 1
     p = 100 * (b1 - b0) / d; if (p < 0) p = 0
     r = int(p); if (p > r) r++
-    print r }'
+    print r }'; }
+mem_pct() { awk '$1 == "MemTotal:" { t = $2 } $1 == "MemAvailable:" { a = $2; f = 1 }
+    END { if (!f || t <= 0) exit 1; p = 100 * (t - a) / t; r = int(p); if (p > r) r++; print r }' "$MEMINFO" 2>/dev/null; }
+
+cpu_pct() { # cpu_pct [quick]   quick: no 2 s sample when this user's last one is at most 15 s old
+  b="$(ticks)" || return 1
+  if [ "${1:-}" = quick ] && read -r at b0 t0 p0 2>/dev/null <"$LAST"; then
+    age=$(($(now) - $(num "$at" 0)))
+    if [ "$age" -ge 0 ] && [ "$age" -lt "$WINDOW" ]; then num "$p0" 0; return 0; fi
+    # shellcheck disable=SC2086
+    if [ "$age" -ge 0 ] && [ "$age" -le 15 ] && p="$(share "$(num "$b0" 0)" "$(num "$t0" 0)" $b)"; then keep "$b" "$p"; return 0; fi
+  fi
+  a="$b"; sleep "$WINDOW" 9<&-
+  b="$(ticks)" || return 1
+  # shellcheck disable=SC2086
+  p="$(share $a $b)" || return 1
+  keep "$b" "$p"
+}
+keep() { { mkdir -p "${LAST%/*}" && echo "$(now) $1 $2" >"$LAST.$$" && mv -f "$LAST.$$" "$LAST"; } 2>/dev/null; echo "$2"; }
+
+over() { # over [quick]   true while a limit is passed; sets C and M ("?" = cannot be read)
+  M="$(mem_pct)" || M='?'; C='?'
+  [ "$MAX" -ge 100 ] || C="$(cpu_pct "${1:-}")" || C='?'
+  { [ "$C" != '?' ] && [ "$C" -gt "$MAX" ]; } || { [ "$MMAX" -lt 100 ] && [ "$M" != '?' ] && [ "$M" -gt "$MMAX" ]; }
+}
+
+lockfile() { { [ -e "$1" ] || { : >>"$1"; chmod 0666 "$1"; }; } 2>/dev/null; }   # world-writable: every user's session shares it
+
+admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit after the wait; sets C and M
+  end=$(($(now) + $1)); C='?'; M='?'
+  [ "$MAX" -lt 100 ] || [ "$MMAX" -lt 100 ] || return 0
+  lockfile "$LOCK"
+  [ -r "$LOCK" ] && command -v flock >/dev/null 2>&1 || { ! over "${2:-}"; return; }   # no queue possible: one look
+  exec 9<"$LOCK"   # read-only: an O_CREAT open of another user's file in /tmp fails (fs.protected_regular)
+  how="${2:-}"; r=0
+  if ! flock -n 9; then
+    from=$(now)
+    flock -w "$1" 9 || { over quick || :; exec 9<&-; return 1; }
+    [ $(($(now) - from)) -le 5 ] || how=   # a real wait: a fresh sample, so a full queue does not start all at once
+  fi
+  while over "$how"; do
+    how=
+    [ "$(now)" -lt "$end" ] || { r=1; break; }
+    [ "$C" != '?' ] || sleep "$WINDOW" 9<&-   # no CPU sample that takes time: do not spin
+  done
+  exec 9<&-
+  return "$r"
+}
+
+waiting() { # processes in the queue, its head included
+  i="$(stat -c %i "$LOCK" 2>/dev/null)" && awk -v i=":$i\$" '/FLOCK/ { for (k = 1; k <= NF; k++) if ($k ~ i) n++ } END { print n + 0 }' /proc/locks 2>/dev/null || echo 0
 }
 
 case "${1:-}" in
   hook)
-    cat >/dev/null 2>&1   # the event JSON is not needed: settings.json matches the Agent tool only
-    [ "$MAX" -lt 100 ] || exit 0
-    waited=0
-    while :; do
-      p="$(cpu_pct)" || exit 0
-      [ "$p" -gt "$MAX" ] || exit 0
-      waited=$((waited + WINDOW))
-      [ "$waited" -lt "$WAIT" ] || break
-    done
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: %s%% of total CPU in use after %s s (limit %s%%). No new agent now; running agents go on. Dispatch this one again after the next agent reports. No agent running: do the step yourself in this session. Never retry in a loop."}}\n' \
-      "$p" "$waited" "$MAX" ;;
+    in="$(cat 2>/dev/null)"
+    f="$(printf '%s' "$in" | jq -r '[.hook_event_name // "", .tool_name // "", .transcript_path // ""] | join("\n")' 2>/dev/null)" || exit 0
+    event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
+    quick=quick
+    case "$event" in
+      UserPromptSubmit)   # only a conversation with no answer yet; no path: cannot tell, let it pass
+        [ -n "$log" ] || exit 0
+        ! grep -qm1 '"type" *: *"assistant"' "$log" 2>/dev/null || exit 0 ;;
+      *) case "$tool" in Agent|Workflow) quick= ;; esac ;;   # agents sent together: a fresh sample each, so one start counts for the next
+    esac
+    admit "$WAIT" "$quick" && exit 0
+    n="CPU gate: waited $WAIT s in the queue, the server is still over a limit. CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)."
+    if [ "$event" = UserPromptSubmit ]; then
+      printf '{"decision":"block","reason":"%s Not sent. Send it again to go back in the queue. Limits: AGENT_CPU_MAX and AGENT_MEM_MAX in ~/.claude/settings.json env (100 = off)."}\n' "$n"
+    else
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s Not started. A background run or agent of yours still works: end the turn, its notice wakes you. Else send the same call again, it goes back in the queue. After 3 refusals stop and tell the owner these numbers (a subagent: report them to the main session). Stop only what you started (TaskStop)."}}\n' "$n"
+    fi ;;
   status)
-    p="$(cpu_pct)" || { echo "cpu: cannot read $STAT (the gate lets agents start)"; exit 0; }
-    if [ "$MAX" -ge 100 ]; then echo "cpu: $p% of total in use, gate off (AGENT_CPU_MAX=$MAX)"
-    elif [ "$p" -gt "$MAX" ]; then echo "cpu: $p% of total in use, limit $MAX%: start no new agent"; exit 1
-    else echo "cpu: $p% of total in use, limit $MAX%: free"; fi ;;
+    r=0; over || r=1   # r=0: over a limit
+    [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
+    [ "$r" = 0 ] && s="busy, new work waits" || s=free
+    echo "cpu: $C% of total in use ($c), memory: $M% ($m), in the queue: $(waiting): $s"
+    [ "$r" = 1 ] ;;
   run)
     shift; [ "${1:-}" != -- ] || shift
     [ $# -gt 0 ] || { echo "usage: agent-cpu-gate run -- <cmd> [args...]" >&2; exit 2; }
-    L="${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"
-    { [ -e "$L" ] || { : >>"$L"; chmod 0666 "$L"; }; } 2>/dev/null   # world-writable: every user's session shares it
-    exec 9<"$L" || exit 1   # read-only: an O_CREAT open of another user's file in /tmp fails (fs.protected_regular)
-    if ! flock -n 9; then
+    L="${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"; stop=$(($(now) + $(num "${AGENT_HEAVY_WAIT:-}" 3600)))
+    lockfile "$L"
+    exec 8<"$L" || exit 1
+    if ! flock -n 8; then
       echo "heavy-run queue: waiting for $(cat "$L.holder" 2>/dev/null || echo "another heavy run")" >&2
-      flock -w "$(num "${AGENT_HEAVY_WAIT:-}" 3600)" 9 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
+      flock -w $((stop - $(now))) 8 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
     fi
+    left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
+    admit "$left" || { echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75; }
     { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
-    "$@" 9<&-; exit $? ;;   # 9<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
+  *) sed -n '2,20s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

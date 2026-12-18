@@ -101,7 +101,7 @@ verify() {
   chk "ICM.md installed"       test -s "$CLAUDE_DIR/agent-stack/ICM.md"
   [ "$WITH_HICCUP_HOOKS" = "1" ] && chk "hiccup hooks (3, async)" jq -e '[.hooks[]?[]?.hooks[]? | select((.command // "") | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3' "$CLAUDE_DIR/settings.json"
   chk "agent-cpu-gate"         grep -q '^cpu: ' <<<"$("$BIN_DIR/agent-cpu-gate" status 2>&1 || true)"
-  chk "CPU gate hook (Agent)"  jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Agent") | .hooks[]?.command | select(contains("bin/agent-cpu-gate"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "CPU gate hooks (agents, commands, first message)" jq -e '[.hooks.PreToolUse[]?, .hooks.UserPromptSubmit[]? | select(.hooks[]?.command // "" | contains("bin/agent-cpu-gate")) | .matcher // "prompt"] == ["Agent|Workflow|Bash", "prompt"]' "$CLAUDE_DIR/settings.json"
   chk "secret guard hook (Bash)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command | select(contains("bin/agent-secret-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "wait guard hook (Bash)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command | select(contains("bin/agent-wait-guard"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "wait guard denies a polling loop" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' | AGENT_WAIT_GUARD=1 "$BIN_DIR/agent-wait-guard" 2>&1)"
