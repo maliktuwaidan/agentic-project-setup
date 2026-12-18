@@ -83,3 +83,14 @@ def descriptions_of(d):
         total += len(description(fm)) + len(Path(p).parent.name) + 4
         n += 1
     return total, n
+
+
+def copied_skills(skills, plugins):
+    """Own skills in folder `skills` with the name of an enabled plugin's skill: (name, plugin, characters listed twice).
+    Skipped: skills the kit copied (.agent-stack marker) and ones Claude does not list (disable-model-invocation)."""
+    def listed(p):
+        fm = frontmatter(read(p))
+        return None if not fm or re.search(r"^disable-model-invocation:\s*true", fm, re.M) else len(description(fm)) + len(p.parent.name) + 4
+    theirs = {p.parent.name: key for key, d in plugins.items() if d for p in d.glob("skills/*/SKILL.md") if listed(p)}
+    return [(p.parent.name, theirs[p.parent.name], listed(p)) for p in sorted(Path(skills).glob("*/SKILL.md"))
+            if p.parent.name in theirs and listed(p) and not (p.parent / ".agent-stack").exists()]

@@ -67,6 +67,7 @@
 | 30 | `lean-worker` vs general-purpose vs Explore | Explore: read-only search. `lean-worker`: one bounded edit with no MCP tool, skill or subagent. General-purpose: everything else. Reviews stay with the reviewer the plan names. |
 | 31 | `agent-hiccups` vs `agent-token-usage` vs upstream `retro` | `agent-token-usage`: token hot spots across sessions (weekly). `agent-hiccups`: hiccups and time lost per session, for the audit. `retro` keeps its 7 environment categories; the kit's `hiccups.md` (lesson skill) runs first in `/retro` and feeds the same inboxes and ladder. |
 | 32 | `agent-clean` vs Claude Code `cleanupPeriodDays`, `claude purge` and `claude rm` | `cleanupPeriodDays` (30 days) stays the age limit for what `/retro` did not delete. `claude purge` removes a whole project with its auto memory: never used. `claude rm` drops only a background session's row and worktree: `agent-clean` calls it first, and keeps the session when it refuses. |
+| 33 | An own skill vs the same skill in a plugin (seen with a linked `graphify` copy) | The plugin owns it. `agent-token-audit` warns about the second one; it does not remove it. |
 
 ## C. Deadlock and interference checks
 

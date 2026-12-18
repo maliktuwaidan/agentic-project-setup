@@ -78,4 +78,17 @@ w200() { (cd "$T" && env "$@" python3 "$KIT/token-audit.py" --global 2>&1) | gre
 [ "$(w200 ANTHROPIC_MODEL=claude-opus-4-6)" = 1 ] && ok "opus 4.6: listing warning" || no "no listing warning on opus 4.6"
 [ "$(w200 'ANTHROPIC_MODEL=claude-opus-4-6[1m]')" = 0 ] && ok "opus 4.6 [1m]: no listing warning" || no "listing warning on [1m]"
 [ "$(w200 CLAUDE_CODE_DISABLE_1M_CONTEXT=1 SLASH_COMMAND_TOOL_CHAR_BUDGET=20000)" = 0 ] && ok "raised listing budget: no warning" || no "warning with a raised budget"
+# an own skill with the name of an enabled plugin's skill is listed twice: warn, never fail
+twice() { (cd "$R" && python3 "$KIT/token-audit.py" "$@" 2>&1) | grep -E '^[A-Z]+ +skill .* twice'; }
+has() { local w; w="$(twice "${@:2}")"; grep -q -- "$1" <<<"$w"; }   # no grep -q on the pipe: it closes early and pipefail reads that as a miss
+[ -z "$(twice --global)" ] && ok "no copied skill: no warning" || no "copied skill warning: $(twice --global)"
+mkdir -p "$T/src"; skill "$T/src" vet-skill "Checks things for the vetted marketplace test"; ln -s "$T/src/skills/vet-skill" "$T/.claude/skills/vet-skill"
+w="$(twice --global)"
+[ "$(grep -c . <<<"$w")" = 1 ] && grep -q '^WARN .*skill vet-skill twice.*plugin vet@vetted-market.*about 1[0-9] tok' <<<"$w" && ok "linked copy of a plugin skill warns, with plugin and cost" || no "copy: $w"
+skill "$T/.claude" std-skill "An older copy with other words"; has std-skill --global && ok "same name, other text: warns (an old copy)" || no "old copy not seen"
+echo owner/repo@v1 > "$T/.claude/skills/std-skill/.agent-stack"; has std-skill --global && no "kit-managed skill warns" || ok "skill the kit manages: no warning"
+rm "$T/.claude/skills/std-skill/.agent-stack"; sed -i '2i disable-model-invocation: true' "$T/.claude/skills/std-skill/SKILL.md"; has std-skill --global && no "unlisted skill warns" || ok "unlisted skill: no warning"
+skill "$R/.claude" legacy-skill "Copy inside a repo"; has "repo/.claude/skills/legacy-skill" --repo . && ! has legacy-skill --global && ok "copy in the repo: warns with --repo only" || no "repo copy: $(twice --repo .)"
+jq '.enabledPlugins["vet@vetted-market"] = false' "$T/.claude/settings.json" > "$T/s.json" && cp "$T/s.json" "$T/.claude/settings.json"
+has vet-skill --global && no "disabled plugin warns" || ok "plugin turned off: no warning"
 echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]
