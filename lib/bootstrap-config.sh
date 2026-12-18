@@ -103,6 +103,8 @@ NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
 # agent-wait-guard: PreToolUse on Bash, denies a polling wait loop in the main session; subagents may wait (AGENT_WAIT_GUARD=0 off).
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
+# agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
+CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
 
 # ---------- settings merge (keeps the user's own entries) ----------
 merge_settings() { # merge_settings <settings.json>
@@ -113,7 +115,7 @@ merge_settings() { # merge_settings <settings.json>
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
-     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" '
+     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" '
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def prune: if type == "object" then (map_values(prune) | with_entries(select(.value != [] and .value != {}))) else . end;
@@ -129,9 +131,10 @@ merge_settings() { # merge_settings <settings.json>
         .hooks[$e[0]] = (nohook(.hooks[$e[0]]; "bin/agent-hiccups")
           + (if $hon == "1" then [{"matcher": $e[1], "hooks": [{"type": "command", "command": $hk, "async": true, "timeout": 10}]}] else [] end))
         | if .hooks[$e[0]] == [] then del(.hooks[$e[0]]) else . end)
-    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard")
+    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard"); "bin/agent-call-cap")
         + [{"matcher":"Agent|Workflow|Bash","hooks":[$gate]},
-           {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]}])
+           {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
+           {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]}])
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[$gate]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
@@ -244,6 +247,8 @@ install_config() {
   chmod 755 "$BIN_DIR/agent-secret-guard"
   sed "1s|.*|#!$py|" "$HERE/wait-guard.py" > "$BIN_DIR/agent-wait-guard"
   chmod 755 "$BIN_DIR/agent-wait-guard"
+  sed "1s|.*|#!$py|" "$HERE/call-cap.py" > "$BIN_DIR/agent-call-cap"
+  chmod 755 "$BIN_DIR/agent-call-cap"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
   ln -sfn "$HERE/report.sh" "$BIN_DIR/agent-stack-report"   # link: it reads install.sh from the kit
