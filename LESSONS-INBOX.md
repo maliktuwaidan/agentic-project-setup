@@ -377,14 +377,17 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: In one audit E1 fired on subagents that ran one after another; the rule compares whole-thread spans (first to last message of each agent), not the edit calls, so threads that touch in time count as "ran at once" even when their edits never interleaved.
   Cost: part of 9 false alarms in a 10-session audit (source: hiccups audit 2026-12-16); each costs a transcript read to dismiss.
   Rule: E1 fires only when two agents' Edit/Write calls on the same file interleave in time (agent A edits, B edits, A edits again, or the intervals first-edit..last-edit of that file overlap), not their whole threads; one agent resumed under a new id counts once.
+  Promoted 2026-12-18: E1 compares edit times per file (`overlaps` in `hiccup_more.py`, LESSONS-LOG).
 - 2026-12-17 | false-positive | agent-hiccups A11 (hook blocked or broke)
   What: A11 fired on deliberate guard probes: an agent ran a command that the guard hook is meant to deny, to prove the deny, and the denial is the expected result, not a hiccup. D2 fired on a user's bug report ("does not work") and C3 on an edit that was a TDD red step; both are the same class (intended work read as trouble).
   Cost: the other false alarms of the same 10-session audit (9 of 10 sessions were false alarms in total, across E1, A11, D2, C3); source: hiccups audit 2026-12-16.
   Rule: A11 skips a hook denial when the same turn is a guard test (the command or the preceding prompt names a selftest, probe, deny/allow table or the guard itself) or the agent then reports the denial as the expected result; count only unexpected denials and hook crashes or timeouts. Same pattern for D2 (a bug report as the first prompt of a fix task is the task, not a correction) and C3 (an edit to a test file before its code is the TDD red step).
+  Promoted 2026-12-18: `guard_test`, `bug_report` and the C3 red step (`hiccup_more.py`, `hiccup_rules.py`, LESSONS-LOG).
 - 2026-12-17 | detector-gap | agent-hiccups scan input
   What: scan globs every transcript folder, including about 105 probe sessions (127 now) whose folder name ends in -scratchpad-<name> (sessions started from a scratchpad cwd to try a hook or a tool). They have no real work, so every trigger on them is noise, and each new probe adds one more session to audit.
   Cost: 105 of the sessions scanned in one audit were probes; hiccups pending lists them next to real work (source: agent-hiccups pending).
   Rule: Skip transcript folders whose name matches *-scratchpad-* (and any session whose cwd is inside a scratchpad dir) in scan and pending, or mark them audited on first sight.
+  Promoted 2026-12-18: `PROBE` in `hiccups.py` (LESSONS-LOG).
 - 2026-12-18 | hiccup | A8 parallel sessions sharing one repo checkout
   What: A session finished its change while a sibling session held the same checkout on another branch, so it ran two foreground loops (`for i in $(seq 1 28); do <checkout back on default branch and clean?> && break; sleep 20; done`), the first lasting 560 s and timing out with the sibling's branch still checked out.
   Cost: 560 s+ (agent-hiccups A8), tokens not counted by the trigger, 1 session (agent-hiccups)
@@ -393,10 +396,12 @@ Format: the `lesson` skill. After triage, apply the fix in the kit and move the 
   What: The no-wait-loop hook denied `until grep -q ... log; do sleep 10; done` but let through a `for ... seq ...; do <check>; sleep 20; done` loop (560 s) and a plain `sleep 150; <check>` (hit the 120 s tool timeout and moved to the background), both waiting on state another process would change.
   Cost: about 680 s, tokens not counted by the trigger, 2 sessions (agent-hiccups A8)
   Rule: The wait guard also denies a foreground `sleep N` with N >= 60 and any for/while/until loop whose body sleeps, with the same message (run it in the background, end the turn, the notice wakes you); add both shapes to its test fixture.
+  Promoted 2026-12-18: `wait-guard.py` (a loop only from a 10 s sleep up, so short retries pass; LESSONS-LOG).
 - 2026-12-18 | hiccup | A11 agent-secret-guard false positive
   What: The secret guard denied, as a read of the protected SSH directory, a `cat <task output>; grep ...; curl ... | tr | grep -oE '<li[^>]*>' | sed 's/<li[^>]*>//; s/^ *//; s/ *$//'` pipeline that names no protected path (twice, then rerun as a shorter command), and in another session a jq/grep over a transcript whose regex text contained the directory name. (seen again 2026-12-18: three subagents ran `cd <home>; grep -iE 'msgid ".*(verif|magic)' <file>`; the quoted `.*` was read as the home glob `~/.*`, which covers the SSH directory: 6 denials, each rerun shorter.)
   Cost: 3 denied calls, time and tokens not split out, 2 sessions (agent-hiccups A1/A11)
   Rule: The secret guard matches only resolved path operands of read commands, never regex, sed-script or quoted pattern text; add the denied pipeline as an allow fixture in its test.
+  Promoted 2026-12-18: `pattern_arg` in `secret-guard.py` (LESSONS-LOG).
 - 2026-12-18 | hiccup | A1 SQL written from guessed column names
   What: Queries used column names that were guessed, not copied: one used `translation_group` right after a column list showing `group_uuid`; another joined on `event_uuid` (real: a differently named varchar column), then failed again on a varchar = uuid comparison.
   Cost: 3 failed queries, time and tokens not split out (A1 totals cover all tool errors of those sessions), 2 sessions (agent-hiccups A1)

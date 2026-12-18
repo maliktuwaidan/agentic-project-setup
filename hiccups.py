@@ -14,7 +14,7 @@ server in ~/.local/state/agent-stack/hiccups ($XDG_STATE_HOME wins). Thresholds:
 Scope of /retro: every session the owner still sees in Claude Code, in every repo (hiccup_list.py). Smaller: AGENT_RETRO_SESSIONS=<n> (per run, flagged first) and AGENT_RETRO_DAYS=<n> in the env block of ~/.claude/settings.json; --limit and --days win for one call.
 Procedure: ~/.claude/skills/lesson/hiccups.md (read by /retro).
 """
-import argparse, datetime, glob, hashlib, json, os, sys, time
+import argparse, datetime, glob, hashlib, json, os, re, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import hiccup_list as hl  # noqa: E402
@@ -23,6 +23,7 @@ import hiccup_rules as hr  # noqa: E402
 HOME = os.path.expanduser("~")
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "agent-stack/hiccups")
+PROBE = re.compile(r"claude-\d+-.*-scratchpad(-|$)")   # folders of sessions started in a scratchpad to try a hook or tool: no real work
 KEEP_AUDITED, KEEP_ROWS, OPEN_S, LIVE_DAYS = 8, 200, 600, 30
 LIVE_KEYS = ("hook_event_name", "notification_type", "error", "error_details", "tool_name", "reason", "trigger")
 
@@ -120,7 +121,7 @@ def peek_cwd(path):
 
 def scan(days, project):
     cutoff, done = time.time() - days * 86400 if days else 0, {}
-    files = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+    files = [f for f in glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")) if not PROBE.search(os.path.basename(os.path.dirname(f)))]
     old, spots = {}, {}   # sid -> (index, row), sid -> every index that has it: keeps the audit when a session moves to another index (a linked worktree outside the repo)
     for s, idx in indexes():
         for sid, r in idx.items():

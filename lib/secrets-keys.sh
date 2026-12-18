@@ -83,7 +83,8 @@ agent_up() { # one ssh-agent per user at SSH_SOCK; ssh-add -l: 0 or 1 = alive, 2
   [ "$rc" -ne 2 ] && return 0
   have ssh-agent || die "ssh-agent not found (openssh client)"
   (umask 077; mkdir -p "$(dirname "$SSH_SOCK")"); rm -f "$SSH_SOCK"
-  ssh-agent -a "$SSH_SOCK" >/dev/null || die "could not start ssh-agent at $SSH_SOCK"
+  # it outlives this run: without the closes it keeps the install (7) and update (9) locks, and no later update can start
+  ssh-agent -a "$SSH_SOCK" >/dev/null 7>&- 9>&- || die "could not start ssh-agent at $SSH_SOCK"
 }
 ssh_unload() { [ -s "$1" ] && SSH_AUTH_SOCK="$SSH_SOCK" ssh-add -d "$1" >/dev/null 2>&1; }
 cmd_ssh_load() { # load NAME into the agent unless it is there already

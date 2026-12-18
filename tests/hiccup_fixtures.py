@@ -1,0 +1,52 @@
+"""Synthetic transcripts for tests/hiccups-test.sh: the session writer S, and the false alarms of the 2026-12-18 lessons."""
+import datetime, json, os, time
+
+
+class S:
+    def __init__(s, sid, cwd, t0):
+        s.sid, s.cwd, s.t, s.lines, s.n = sid, cwd, t0, [], 0
+    def iso(s, t):
+        return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    def rec(s, d, dt=10):
+        s.t += dt; d.update(sessionId=s.sid, cwd=s.cwd, timestamp=s.iso(s.t), uuid=f"u{s.sid}-{len(s.lines)}"); s.lines.append(d)
+    def prompt(s, text):
+        s.rec({"type": "user", "message": {"role": "user", "content": text}})
+    def say(s, text="x", ctx=20_000, **kw):
+        s.n += 1
+        s.rec(dict({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "text", "text": text}],
+               "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}}, **kw))
+    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000):
+        s.n += 1; tid = f"t{s.sid}{s.n}"
+        s.rec({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}],
+               "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}})
+        s.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": res, "is_error": err}]}}, wait)
+    def sys(s, **kw):
+        s.rec(dict({"type": "system"}, **kw))
+    def save(s, path, age=3600):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write("".join(json.dumps(x) + "\n" for x in s.lines))
+        os.utime(path, (time.time() - age, time.time() - age))
+
+
+def alarms(P, A, B0):
+    w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
+    w.prompt("test the wait guard: probe that it denies a loop")
+    w.call("Bash", {"command": "echo loop"}, "PreToolUse:Bash hook denied: do not wait", True)        # A11: a denial the request asked for
+    w.prompt("next: the export button does not work")                                                # D2: a bug report, nothing edited yet
+    w.call("Bash", {"command": "npm test -- export"}, "FAIL no test", True)
+    w.call("Edit", {"file_path": f"{A}/tests/test_export.py", "old_string": "", "new_string": "t"})  # C3: the TDD red step
+    w.call("Bash", {"command": "npm test -- export.1"}, "FAIL export", True)
+    w.call("Edit", {"file_path": f"{A}/export.py", "old_string": "a", "new_string": "b"}); w.call("Bash", {"command": "npm test"}, "ok")
+    w.save(f"{P}/-a/s8.jsonl")
+    for k, t0 in (("1", B0 + 4000), ("2", B0 + 4100)):                                              # E1: both run at once, their edits do not overlap
+        g = S("s8", A, t0); g.call("Edit", {"file_path": f"{A}/log.md", "old_string": "a", "new_string": "b"})
+        for i in range(12):
+            g.call("Read", {"file_path": f"{A}/w{k}{i}.md"}, f"{k}{i}", wait=20)
+        g.save(f"{P}/-a/s8/subagents/agent-{k}.jsonl")
+    x = S("s9", A, B0 + 4000)                                                                       # the same signs, real this time
+    x.prompt("fix the export"); x.call("Bash", {"command": "git push"}, "PreToolUse:Bash hook denied: no push", True)
+    x.call("Edit", {"file_path": f"{A}/export.py", "old_string": "a", "new_string": "b"}); x.say("done")
+    x.prompt("the export does not work"); x.call("Bash", {"command": "pytest -q"}, "ok")
+    x.save(f"{P}/-a/s9.jsonl")
+    z = S("probe1", A, B0 + 4000); z.prompt("try the hook"); z.call("Bash", {"command": "cat /root/y"}, "Permission denied", True)
+    z.save(f"{P}/-tmp-claude-1000--home-u-0a1b-scratchpad-probe/probe1.jsonl")

@@ -24,6 +24,10 @@ DENY=(
   'until [ -f out.done ]; do sleep 2; done; cat out'
   'while ! test -s out.log; do sleep 3; done'
   'while ! rg -q ready out.log; do sleep 3; done'
+  'for i in $(seq 1 28); do git diff --quiet && break; sleep 20; done'
+  'until curl -sf localhost:4001/health; do sleep 15; done'
+  'sleep 150; gh run view 1'
+  'make start && sleep 2m && cat out.log'
 )
 echo "main session: polling loops"
 for c in "${DENY[@]}"; do deny "$c"; done
@@ -35,6 +39,13 @@ allow 'sleep 5'
 allow 'grep -n until file'
 allow 'for i in 1 2 3; do sleep 1; done'
 allow "$(printf '%s' 'until grep -q DONE out.log; do sleep 10; done')" '"agent_id":""' AGENT_WAIT_GUARD=0
+allow 'sleep 45; curl -s localhost:4001/health'
+allow 'sleep 300 &'
+allow 'echo "then sleep 90"; grep -n "sleep 120" run.sh'
+allow "$(printf 'cat > w.sh <<EOF\nfor i in 1 2; do\n  sleep 30\ndone\nsleep 90\nEOF')"
+allow 'npm test -- --sleep 100'
+bg() { jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true}}' | python3 "$KIT/wait-guard.py"; }
+[ -z "$(bg 'for i in $(seq 1 28); do gh pr checks 1 && break; sleep 20; done')" ] && [ -z "$(bg 'sleep 150; gh run view 1')" ] && ok "allow: a wait in the background" || no "background wait denied"
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?
