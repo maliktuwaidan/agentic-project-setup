@@ -16,7 +16,7 @@ has() { if grep -qE -- "$2" <<<"$1"; then ok "$3"; else no "$3 (missing: $2)"; e
 hasnt() { if grep -qE -- "$2" <<<"$1"; then no "$3 (found: $2)"; else ok "$3"; fi; }
 H() { python3 "$KIT/hiccups.py" "$@" 2>&1; }
 rp() { H pending --project "$T/a" "$@"; }
-B="$HOME/.claude/projects/p"
+B="$HOME/.claude/projects/p"; IDX="$XDG_STATE_HOME/agent-stack/hiccups"
 mkdir -p "$B" "$T/a/.git/worktrees/wt" "$T/b/.git" "$T/far/wt"
 echo "gitdir: $T/a/.git/worktrees/wt" > "$T/far/wt/.git"
 cat > "$T/mk.py" <<'PY'
@@ -46,6 +46,13 @@ out="$(H pending)"; has "$out" '^other ' "a session of another repo is listed"; 
 has "$out" '^old ' "also one changed 60 days ago"; hasnt "$out" '^fresh ' "changed a minute ago: waits"
 out="$(rp)"; hasnt "$out" '^other ' "--project: this repo only"; has "$out" '^wt ' "a linked worktree outside the repo belongs to the repo"
 rm -r "$T/far"; touch -d '2 hours ago' "$B/wt.jsonl"; H scan >/dev/null; has "$(rp)" '^wt ' "still so when that worktree is gone"
+
+python3 - "$IDX" <<'PY'
+import glob, json, os, sys
+src = glob.glob(sys.argv[1] + "/a-*/index.json")[0]; r = dict(json.load(open(src))["s0"]); r.pop("app"); os.makedirs(sys.argv[1] + "/stale-1")
+json.dump({"s0": r}, open(sys.argv[1] + "/stale-1/index.json", "w"))   # the same session, also in an index of an older kit
+PY
+H scan >/dev/null; [ "$(H pending | grep -c '^s0 ')" = 1 ] && grep -q '^{}$' "$IDX/stale-1/index.json" && ok "a second, outdated row goes away" || no "outdated row kept"
 
 echo "adjustable"
 all="$(rp --count)"; [ "$all" = 9 ] && ok "count: $all" || no "count: $all"
