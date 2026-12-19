@@ -117,6 +117,8 @@ agent-token-audit --json
 
 Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`). `bootstrap.sh --verify` runs it.
 
+It also warns (never fails) when an own skill in `~/.claude/skills` or the repo's `.claude/skills` has the name of an enabled plugin's skill: Claude Code lists both, so its description costs twice. A copy: move it out of the skills folder. Your own version: rename it. Skills the kit copies are not checked.
+
 Run it after: adding a plugin, editing any `CLAUDE.md` or `MAIN.md`, upgrading a plugin, or `agent-project-init`.
 
 ### Measure real use (weekly, 5 minutes)
