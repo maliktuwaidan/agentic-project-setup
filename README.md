@@ -117,11 +117,11 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 
 | Role | Tool | Scope |
 |---|---|---|
-| Prereqs | gh `2.106.1`, Node `24.23.0` LTS (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
-| Agent workflow | superpowers `v7.0.2` | server |
-| Code style | ponytail `v5.3.3` | server |
-| Shell output | RTK `v1.3.0` OSS | server |
-| Code search | graphify `0.9.127` CLI on Python `>=3.11.5,<3.15` (plugin MCP tools denied) | server |
+| Prereqs | gh `2.108.0`, Node `24.23.0` LTS (tarballs, sha256; musl: distro Node), uv, Claude Code; base packages from the distro | server |
+| Agent workflow | superpowers `v7.1.0` | server |
+| Code style | ponytail `v5.4.0` | server |
+| Shell output | RTK `v1.4.0` OSS | server |
+| Code search | graphify `0.9.130` CLI on Python `>=3.11.5,<3.15` (plugin MCP tools denied) | server |
 | Diagrams | diagram-design (commit `bba73a8`, no tags upstream) | server |
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
@@ -131,13 +131,13 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |
 | PRs and merges on other forges | `forge` `0.11.0` (git-pkgs/forge, sha256 pinned) via `agent-forge`; `gh` on github.com | server, only with `--private-repos` |
-| Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.1` | gitleaks: `security.yml` every 3 days (server copy on demand); lefthook: repo hooks |
+| Secrets, commits | gitleaks `8.30.1`, lefthook `2.3.3` | gitleaks: `security.yml` every 3 days (server copy on demand); lefthook: repo hooks |
 | SAST, advisories, workflow audit | opengrep `1.33.1`, osv-scanner `2.7.1`, zizmor `1.33.1` | `security.yml` every 3 days, `security-gate.sh` before deploy (server copy on demand) |
-| Release, updates | release-please action `v5.0.0`, Renovate app | repo |
-| Web | Playwright `1.65.2` + axe `4.14.1` + Playwright MCP `0.0.86` with `--browser chromium` (server Chromium; screenshots cropped to the changed element: `.claude/rules/browser.md`); e2e before push, CI e2e every 3 days | repo, only if `web`; Chromium on every glibc server |
-| API | Schemathesis `4.35.0` | repo, only if `api` |
+| Release, updates | release-please action `v5.0.3`, Renovate app | repo |
+| Web | Playwright `1.66.0` + axe `4.14.1` + Playwright MCP `0.0.87` with `--browser chromium` (server Chromium; screenshots cropped to the changed element: `.claude/rules/browser.md`); e2e before push, CI e2e every 3 days | repo, only if `web`; Chromium on every glibc server |
+| API | Schemathesis `4.36.2` | repo, only if `api` |
 | Mobile | Maestro; opt-in fastlane `2.242.0`, MobSF `v4.6.9` | repo, only if `mobile` |
-| Brands | Style Dictionary `5.8.0` | repo, only if `brands` |
+| Brands | Style Dictionary `5.8.1` | repo, only if `brands` |
 | Library docs | context7 MCP `4.9.6` | repo, opt-in |
 
 ## Flow of one task

@@ -34,17 +34,17 @@
 # without it. --no-chromium turns it off on a server with no web repos; --chromium back on; kept until changed.
 set -euo pipefail
 
-# ---------- pinned versions (reviewed 2026-12-07) ----------
-SUPERPOWERS_REF="v7.0.2"
-PONYTAIL_REF="v5.3.3"
-GRAPHIFY_REF="v0.9.127"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
-GRAPHIFY_PY="0.9.127"
+# ---------- pinned versions (reviewed 2026-12-19) ----------
+SUPERPOWERS_REF="v7.1.0"   # 2026-12-11; brainstorming headings that MAIN.md 2.5 names are unchanged
+PONYTAIL_REF="v5.4.0"      # 2026-12-12
+GRAPHIFY_REF="v0.9.130"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
+GRAPHIFY_PY="0.9.130"      # 2026-12-13 (0.9.131 of 2026-12-18 waits for the 3-day rule); the plugin hooks pin the same PyPI version
 ADHD_REF="v0.5.0"        # hook flag lookup only vs v0.4.1; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 DIAGRAM_REF="bba73a8115d619bf7b48256b1bf81d5351f26463"  # cathrynlavery/diagram-design: no tags upstream, pinned by commit SHA; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no tags upstream, pinned by commit SHA
 MATTPOCOCK_REF="v1.3.2"
 ECC_REF="v2.2.3"
-RTK_REF="v1.3.0"
+RTK_REF="v1.4.0"   # 2026-12-16
 ICM_REF="8bc2f5610d3843b3ffa31a142effe6b6337fef3c"  # RinDig/icm-architect: no tags upstream, pinned by commit SHA
 ZIZMOR_PY="1.33.1"
 GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to 3.14; uv fetches one if the distro has none
@@ -53,25 +53,25 @@ GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to
 GITLEAKS_V="8.30.1"
 GITLEAKS_SHA_x86_64="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 GITLEAKS_SHA_aarch64="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
-OSV_V="2.7.1"
+OSV_V="2.7.1"             # 2.8.0 is of 2026-12-17: waits for the 3-day rule
 OSV_SHA_x86_64="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
 OSV_SHA_aarch64="983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81"
-OPENGREP_V="1.33.1"       # v2.x tags exist upstream but have no release binaries yet
+OPENGREP_V="1.33.1"       # v2.x tags exist upstream but have no release binaries yet (v2.2.0 checked 2026-12-19)
 OPENGREP_SHA_x86_64="46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808"
 OPENGREP_SHA_aarch64="d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf"
-LEFTHOOK_V="2.3.1"
-LEFTHOOK_SHA_x86_64="985c0bfedb3f9b255dae7fa89fdccadd1983c7bf90a9f0f878bf43e235e3ea31"
-LEFTHOOK_SHA_aarch64="7a2d75e0f4a610f4ded7059cd7cfbd1009844906477798eee935f98ee6bc7bdb"
+LEFTHOOK_V="2.3.3"        # 2026-12-14; lefthook_checksums.txt
+LEFTHOOK_SHA_x86_64="bea48e8c288466c8cd8a4dfbda120ccbab011c69d1b567f799f9f439f1df62f8"
+LEFTHOOK_SHA_aarch64="d36fc356dc23507eff3f414906fa14a6a2c4a5a869ca2db971fcdf6d40150a20"
 OPENGREP_MUSL_SHA_x86_64="aa03c3bfff105dc122cbbe6e239dc39a5cae486f1837bba3af7a16bca173f8d6"   # musllinux build (Alpine)
 OPENGREP_MUSL_SHA_aarch64="17c6917b53d8f8af794d8effb13c1a068018c602435d33fefc105aaa23d96f4b"
 
 # prereqs as user-space binaries in ~/.local (same on every distro, no root): --install-prereqs
-GH_V="2.106.1"        # cli/cli gh_<v>_checksums.txt; released 2026-12-03, bumped 2026-12-07 (3-day rule)
-GH_SHA_x86_64="1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
-GH_SHA_aarch64="b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024"
+GH_V="2.108.0"        # cli/cli gh_<v>_checksums.txt; released 2026-12-16, bumped 2026-12-19 (3-day rule)
+GH_SHA_x86_64="09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+GH_SHA_aarch64="46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02"
 NODE_V="24.23.0"      # LTS until 2028-04-30; nodejs.org SHASUMS256.txt; glibc only (musl: distro nodejs package)
-PLAYWRIGHT_V="1.65.2"   # server Chromium for web e2e (decision 40); keep equal to project-init.sh PLAYWRIGHT_V
-PW_MCP_V="0.0.86"       # Playwright MCP: its Chromium is installed too (decision 41); keep equal to project-init.sh PW_MCP_V
+PLAYWRIGHT_V="1.66.0"   # server Chromium for web e2e (decision 40); keep equal to project-init.sh PLAYWRIGHT_V
+PW_MCP_V="0.0.87"       # Playwright MCP: its Chromium is installed too (decision 41); keep equal to project-init.sh PW_MCP_V
                       # Node 25+ tarballs link libatomic.so.1, missing on minimal servers: bump with that package
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
 NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
@@ -79,7 +79,7 @@ FORGE_V="0.11.0"          # git-pkgs/forge (MIT): checksums.txt is cosign-signed
                           # installed only when private repos are on (--private-repos). Tag 2026-11-06.
 FORGE_SHA_x86_64="0c1f9e8753d2f6439bec86abb3f41ab0e58ea943fb0cda467cdce2d74475905d"
 FORGE_SHA_aarch64="9387570335066003a142d9e77f9a7e811c4e587e140f414edad04db4dbe57f9d"
-FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05
+FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05; 1.53.0 waits for a `gh attestation verify`
 FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc9"
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
 FNOX_MUSL_SHA_x86_64="8035a2284187a7bdeb357128edabf455bbb685145ed3dca6b4f3264f3a4d88fa"   # musl build (Alpine)
