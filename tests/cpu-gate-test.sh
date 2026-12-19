@@ -42,7 +42,14 @@ setup 90; hook; denied && [ "$(sleeps)" = 30 ] && ok "busy: refused only after 6
 grep -q 'waited 600 s in the queue.*CPU 90% (limit 60%), memory 10% (limit 70%).*goes back in the queue' <<<"$out" && ok "reason: numbers and the way out" || no "reason: $out"
 grep -q 'This is a wait, not an error: do not drop the task' <<<"$out" && ! grep -qi 'refusals\|tell the owner' <<<"$out" && ok "reason: wait and send again, never stop (decision 51)" || no "reason says stop: $out"
 setup 90 80 30; hook; allowed && [ "$(sleeps)" = 3 ] && ok "CPU gets free while waiting: allowed" || no "wait: $(sleeps) windows, $out"
-setup 10; mem 90 90 40; hook Bash; allowed && ok "memory gets free while waiting: allowed" || no "mem wait: $(sleeps) $out"
+setup 10; mem 90 90 40; hook Agent; allowed && [ "$(sleeps)" -ge 2 ] && ok "memory gets free while waiting: agent allowed" || no "mem wait: $(sleeps) $out"
+# decision 54: low memory holds agents, workflows and heavy runs, never a plain shell command; low = over the percent and under the floor
+setup 10; mem 90; hook Bash; allowed && ok "memory 90%, shell command: not held" || no "mem bash: $(sleeps) $out"
+setup 10; mem 90; AGENT_CPU_WAIT=0 hook Workflow; denied && grep -q 'memory 90% (limit 70%), 0 MB available (floor 1024 MB)' <<<"$out" && ok "memory 90%, workflow: held, numbers with the floor" || no "mem workflow: $out"
+setup 10; mem 80; AGENT_MEM_FREE_MIN=1 hook Agent; allowed && ok "over the percent but above the floor (1 MB of 1 MB): agent allowed" || no "floor above: $out"
+setup 10; mem 90; AGENT_MEM_FREE_MIN=1 AGENT_CPU_WAIT=0 hook Agent; denied && ok "over the percent and under the floor: agent held" || no "floor under: $out"
+setup 10; mem 60; AGENT_MEM_FREE_MIN=999999 hook Agent; allowed && ok "under the percent: allowed whatever the floor" || no "under percent: $out"
+setup 90; mem 90; AGENT_CPU_WAIT=0 hook Bash; denied && ok "CPU over: a shell command is still held" || no "cpu bash: $out"
 setup 90; AGENT_CPU_WAIT=0 hook; denied && [ "$(sleeps)" = 1 ] && ok "AGENT_CPU_WAIT=0: refused at once" || no "no wait: $(sleeps) $out"
 setup 90; echo 100 > "$T/step"; AGENT_CPU_WAIT=9999 hook; denied && [ "$(sleeps)" = 35 ] && ok "wait capped at 3500 s, under the hook timeout" || no "cap: $(sleeps)"
 setup 70; AGENT_CPU_MAX=80 hook; allowed && ok "AGENT_CPU_MAX=80: 70% allowed" || no "max 80: $out"
@@ -85,11 +92,11 @@ grep -Eq '^cpu: [0-9]+% .*memory: [0-9]+% ' <<<"$out" && ok "real /proc: $out" |
 
 # the queue, with real processes and a memory file that says busy until it is rewritten
 export AGENT_MEMINFO="$T/meminfo" AGENT_CPU_MAX=100; "$T/bin/mem" 90; : > "$T/out"
-for id in 1 2 3; do (printf '{"hook_event_name":"PreToolUse","tool_name":"Bash"}' | sh "$KIT/cpu-gate.sh" hook > "$T/q$id"; echo "$id" >> "$T/out") & sleep 0.3; done
+for id in 1 2 3; do (printf '{"hook_event_name":"PreToolUse","tool_name":"Agent"}' | sh "$KIT/cpu-gate.sh" hook > "$T/q$id"; echo "$id" >> "$T/out") & sleep 0.3; done
 sleep 1; out="$(sh "$KIT/cpu-gate.sh" status)"; grep -q 'in the queue: 3: busy' <<<"$out" && ok "three waiting: status counts them" || no "count: $out"
 [ ! -s "$T/out" ] && ok "nobody starts while busy" || no "started while busy"
 "$T/bin/mem" 20; wait; [ "$(wc -l < "$T/out" | tr -d ' ')" = 3 ] && [ -z "$(cat "$T/q1" "$T/q2" "$T/q3")" ] && ok "server free: all three start, none refused" || no "release: $(cat "$T/out" "$T"/q?)"
-"$T/bin/mem" 90; (printf '{"hook_event_name":"PreToolUse","tool_name":"Bash"}' | exec sh "$KIT/cpu-gate.sh" hook) & sleep 0.5; pkill -KILL -P $! 2>/dev/null; kill -KILL $! 2>/dev/null; { wait; } 2>/dev/null; sleep 2.5
+"$T/bin/mem" 90; (printf '{"hook_event_name":"PreToolUse","tool_name":"Agent"}' | exec sh "$KIT/cpu-gate.sh" hook) & sleep 0.5; pkill -KILL -P $! 2>/dev/null; kill -KILL $! 2>/dev/null; { wait; } 2>/dev/null; sleep 2.5
 out="$(sh "$KIT/cpu-gate.sh" status)"; grep -q 'in the queue: 0' <<<"$out" && ok "a killed waiter leaves the queue" || no "killed: $out"
 unset AGENT_CPU_MAX AGENT_MEMINFO
 
