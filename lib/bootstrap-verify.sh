@@ -122,7 +122,7 @@ verify() {
     warn "sandbox.enabled is true (yours): the kit runs with no sandbox (decision 31)"
   else ok "no Bash sandbox (decision 31)"; fi
   local aw; aw="$(jq -r '.autoCompactWindow // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
-  if [ "$aw" != none ]; then ok "auto-compact window $aw"; else warn "no auto-compact window: run ~/agent-stack/install.sh (kit default 400000)"; fi
+  if [ "$aw" != none ]; then ok "auto-compact window $aw"; else warn "no auto-compact window: run ~/agent-stack/install.sh (kit default 800000)"; fi
   local pm; pm="$(jq -r '.permissions.defaultMode // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
   if [ "$pm" = auto ]; then ok "permission mode auto"
   else warn "permission mode '$pm' (yours): the kit default is auto; set permissions.defaultMode to auto to stop routine prompts"; fi

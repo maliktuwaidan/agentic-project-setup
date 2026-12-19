@@ -98,7 +98,7 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
-# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 150000). Not async: its stdout must reach the model.
+# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 300000). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -109,14 +109,15 @@ CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
 
 # ---------- settings merge (keeps the user's own entries) ----------
 merge_settings() { # merge_settings <settings.json>
-  local s="$1"
+  local s="$1" moved="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/compact-800k" mig=1
   [ -f "$s" ] || echo '{}' > "$s"
   backup "$s"
+  [ ! -e "$moved" ] || mig=0   # decision 53: the old kit default 400000 moves to 800000 once; later a 400000 is yours
   jq --argjson deny "$PERM_DENY" --argjson allow "$PERM_ALLOW" \
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
-     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" '
+     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" '
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def prune: if type == "object" then (map_values(prune) | with_entries(select(.value != [] and .value != {}))) else . end;
@@ -159,10 +160,11 @@ merge_settings() { # merge_settings <settings.json>
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
     # auto mode for the other tools: no prompts for routine work. Only when you set none (yours wins).
     | .permissions.defaultMode = (.permissions.defaultMode // "auto")
-    # auto-compact at about 367k tokens, also on Claude Code before 2.1.334 (decision 48). Only when you set none.
-    | .autoCompactWindow = (.autoCompactWindow // 400000)
+    # auto-compact window 800000 (decision 53; 400000 before, decision 48). Only when you set none, or still have the old default.
+    | .autoCompactWindow = (if .autoCompactWindow == null or ($mig == "1" and .autoCompactWindow == 400000) then 800000 else .autoCompactWindow end)
   ' "$s" > "$s.tmp"
   mv "$s.tmp" "$s"
+  { mkdir -p "${moved%/*}" && : > "$moved"; } 2>/dev/null || true
 }
 
 # ---------- core rules: kit block in ~/.claude/CLAUDE.md, your own lines kept ----------
