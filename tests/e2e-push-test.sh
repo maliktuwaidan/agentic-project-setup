@@ -57,13 +57,13 @@ run() { (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true); }
 g add -A >/dev/null; g commit -qm "chore: init"; g push -q -u origin main 2>/dev/null
 g remote set-head origin main >/dev/null 2>&1
 change() { mkdir -p "$R/$(dirname "$1")"; echo "/*$RANDOM*/" >> "$R/$1"; g add -A; g commit -qm "feat: x"; }
-g switch -qc b1; change README.md;          run | grep -q 'skipped' && ok "new branch, docs only: skipped" || no "docs only"
-g switch -q main; g switch -qc b2; change src/a.ts; run | grep -q 'skipped' && ok "new branch, backend only: skipped" || no "backend only"
-g switch -q main; g switch -qc b3; change web/src/x/a.ts; run | grep -q E2E-RAN && ok "new branch, web file: runs" || no "web file"
-g push -q -u origin b3 2>/dev/null; change NOTES.md; run | grep -q skipped && ok "pushed branch, docs since last push: skipped" || no "pushed branch docs"
-change web/b.css; run | grep -q E2E-RAN && ok "pushed branch, web since last push: runs" || no "pushed branch web"
+g switch -qc b1; change README.md;          grep -q 'skipped' <<<"$(run)" && ok "new branch, docs only: skipped" || no "docs only"
+g switch -q main; g switch -qc b2; change src/a.ts; grep -q 'skipped' <<<"$(run)" && ok "new branch, backend only: skipped" || no "backend only"
+g switch -q main; g switch -qc b3; change web/src/x/a.ts; grep -q E2E-RAN <<<"$(run)" && ok "new branch, web file: runs" || no "web file"
+g push -q -u origin b3 2>/dev/null; change NOTES.md; grep -q skipped <<<"$(run)" && ok "pushed branch, docs since last push: skipped" || no "pushed branch docs"
+change web/b.css; grep -q E2E-RAN <<<"$(run)" && ok "pushed branch, web since last push: runs" || no "pushed branch web"
 (cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1) && no "failing e2e must block" || ok "failing e2e blocks the push"
-rm -rf "$R/web/node_modules"; (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true) | grep -q "npm ci" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
+rm -rf "$R/web/node_modules"; grep -q "npm ci" <<<"$(cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1)" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
 
 # older .mcp.json from the kit (Google Chrome default) gets the browser arg; an owner entry stays
 jq '.mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"

@@ -148,8 +148,10 @@ install_rtk() {
     log "rtk ${RTK_REF} already installed"
   else
     log "installing rtk ${RTK_REF} (oss edition)"
-    curl -fsSL "https://raw.githubusercontent.com/rtk-ai/rtk/refs/tags/${RTK_REF}/install.sh" \
-      | RTK_EDITION=oss RTK_VERSION="$RTK_REF" sh
+    # a tag can move: run the installer only when it is the script that was pinned
+    mkdir -p "$SRC_DIR"
+    fetch_verified "https://raw.githubusercontent.com/rtk-ai/rtk/refs/tags/${RTK_REF}/install.sh" "$RTK_INSTALL_SHA" "$SRC_DIR/rtk-install.sh"
+    RTK_EDITION=oss RTK_VERSION="$RTK_REF" sh "$SRC_DIR/rtk-install.sh"
   fi
   rtk gain >/dev/null 2>&1 || die "wrong 'rtk' on PATH (crates.io Rust Type Kit?). 'rtk gain' must work."
 }

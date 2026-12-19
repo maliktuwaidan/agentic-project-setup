@@ -176,7 +176,7 @@ EOF
   for b in "${BRANDS[@]}"; do
     base="brands/$b/tokens"
     if [ ! -d "$base/src" ] && [ -d "$TEMPLATE/brands/_template/tokens/src" ]; then
-      mkdir -p "$base/src"; cp -rn "$TEMPLATE/brands/_template/tokens/src/." "$base/src/"
+      mkdir -p "$base/src"; cp -Rn "$TEMPLATE/brands/_template/tokens/src/." "$base/src/"
       WROTE+=("$base/src/ (seed tokens)")
     fi
     # CSS gets every token (src/**, incl. src/web/). Mobile gets only shared tokens (src/*.json):

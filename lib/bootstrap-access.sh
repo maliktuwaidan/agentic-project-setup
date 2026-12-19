@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent-stack bootstrap part: private repos and other forges (decision 33). Server questions with saved
-# answers, the pinned forge CLI (only when private repos are on), agent-repo-access and agent-forge.
+# answers, the pinned forge CLI (only when private repos are on), agent-repo-access and agent-forge; GitHub access (gh login, kit deploy key).
 # Sourced by bootstrap.sh; not run on its own.
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
 
@@ -56,4 +56,26 @@ verify_access() {
   out="$("$BIN_DIR/agent-repo-access" check --all 2>&1)" || rc=$?
   while IFS= read -r l; do case "$l" in WARN*) warn "repo access: ${l#WARN }" ;; esac; done <<<"$out"
   [ "$rc" != 0 ] || ok "repo access: every set-up repo fetches and pushes"
+}
+
+# ---------- GitHub access: gh login + kit deploy key ----------
+setup_github() {
+  if have gh && ! gh auth status >/dev/null 2>&1; then
+    if [ -t 0 ] && [ -t 1 ]; then
+      log "gh login (device code: open the URL it prints on any machine)"
+      gh auth login --hostname github.com --git-protocol https --web || warn "gh login skipped"
+    else
+      warn "gh not logged in and no terminal: set GH_TOKEN or run 'gh auth login' later"
+    fi
+  fi
+  [ "$PUSH_KEY" = "1" ] || { log "kit deploy key skipped (--no-push-key)"; return 0; }
+  git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || { warn "kit is not a git clone: no deploy key"; return 0; }
+  log "kit deploy key"
+  local rc=0
+  "$BIN_DIR/agent-lessons" push-key --repo "$HERE" || rc=$?
+  case "$rc" in
+    0) ;;
+    3) warn "add the deploy key shown above, then run: agent-lessons check-push" ;;
+    *) warn "deploy key step failed (rc=$rc): see output above" ;;
+  esac
 }
