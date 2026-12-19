@@ -57,7 +57,7 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 
 - Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on subagent use.
 - Independent steps: always parallel subagents, one worktree per writer. Over 60% CPU or 70% memory, new agents and commands wait in a queue: let them wait; held after 10 min: send the call again, never drop the task.
-- Request wrapped up, context over 150k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file.
+- Request wrapped up, context over 300k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file.
 - Subagent prompts: task, files with line ranges, acceptance check; the plan path, not the plan.
 - `graphify update .` after each finished plan task only.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.

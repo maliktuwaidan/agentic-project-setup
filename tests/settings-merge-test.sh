@@ -2,7 +2,7 @@
 # Usage: tests/settings-merge-test.sh <kit dir>
 # settings merge test: temp HOME, v4 settings with the sandbox (decision 31 migration) and user rules
 set -euo pipefail
-KIT="$1"; T="$(mktemp -d)"; export HOME="$T"; unset CLAUDE_CONFIG_DIR
+KIT="$1"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config"; unset CLAUDE_CONFIG_DIR   # CI runners set XDG_CONFIG_HOME: keep the marker file in the temp home
 mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'
 {"env":{"MY":"1","PONYTAIL_QUIET_STARTUP":"0"},
@@ -51,11 +51,17 @@ chk "own ask kept after migration"  '.permissions.ask | index(["Bash(gh release 
 chk "own deny kept after migration" '.permissions.deny | index(["Bash(*--no-verify*)"]) != null'
 chk "deny no dup"             '(.permissions.deny | length) == (.permissions.deny | unique | length)'
 chk "auto mode when unset"    '.permissions.defaultMode == "auto"'
-chk "auto-compact window when unset" '.autoCompactWindow == 400000'
+chk "auto-compact window when unset" '.autoCompactWindow == 800000'
 jq '.permissions.defaultMode = "default" | .autoCompactWindow = 200000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 merge_settings "$s" >/dev/null
 chk "own permission mode kept" '.permissions.defaultMode == "default"'
 chk "own auto-compact window kept" '.autoCompactWindow == 200000'
+# decision 53: the old kit default 400000 moves to 800000 once (no marker yet); a 400000 set later is the owner's
+rm -f "$HOME/.config/agent-stack/compact-800k"; jq '.autoCompactWindow = 400000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"; merge_settings "$s" >/dev/null
+chk "old kit default 400000 moves to 800000 once" '.autoCompactWindow == 800000'
+jq '.autoCompactWindow = 400000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"; merge_settings "$s" >/dev/null
+chk "a 400000 set after the move is kept" '.autoCompactWindow == 400000'
+jq '.autoCompactWindow = 200000' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 # a kit-only sandbox block goes away completely; a fresh file gets no sandbox
 s2="$T/2.json"; s="$s2"
 echo '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"excludedCommands":["gh *"],"network":{"allowedDomains":["github.com"]}},"permissions":{"ask":["Bash(gh release *)"]}}' > "$s2"

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 150000, 0 = off) of
+"""agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 300000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. Context = last assistant usage in the transcript tail (input + cache read + cache creation).
-Over AGENT_CONTEXT_BLOCK (default 300000, 0 = off) the first prompt of a session (session_id) is blocked once,
+Over AGENT_CONTEXT_BLOCK (default 600000, 0 = off; decision 53) the first prompt of a session (session_id) is blocked once,
 and once more after each compaction, with a reason to start fresh or resend; a marker file under
 $XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
 Only a prompt the owner typed counts: Claude Code also runs this hook for a background subagent's report, a scheduled
@@ -77,7 +77,7 @@ def block_now(sid, path):
 
 
 def main():
-    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 150000), limit_of("AGENT_CONTEXT_BLOCK", 300000)
+    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 300000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     if limit <= 0 and block <= 0:
         return
     hook = json.load(sys.stdin)
