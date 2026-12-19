@@ -159,13 +159,13 @@ def hit(out, tid, ev, note=""):
 
 def rules(th, label, out):
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
-    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])]   # intended refusals and host notices (A3 still sees a retry loop)
+    errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])]   # intended waits and host notices
     hit(out, "A1", [E(c, c["res"]) for c in errs])
     for k in {c["key"] for c in errs}:
         hit(out, "A2", [E(c, c["res"]) for c in errs if c["key"] == k])
     pairs = {}
     for c in cs:
-        if c.get("rhash"):
+        if c.get("rhash") and "CPU gate: " not in c["res"]:   # sent again by design (decision 51)
             pairs.setdefault(c["key"] + c["rhash"], []).append(c)
     for v in pairs.values():
         if v[0]["name"] not in EDIT and not v[0]["name"].startswith("mcp__ccd_turn__"):   # task-list advances repeat by design

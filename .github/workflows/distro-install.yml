@@ -8,7 +8,7 @@ on:
   pull_request:   # every PR runs: the gate job below must always report
   push:
     branches: [main]
-    paths: [install.sh, bootstrap.sh, lib/**, cpu-gate.sh, lessons.sh, secrets.sh, repo-access.sh, forge.sh, headless-check.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, context-nudge.py, secret-guard.py, wait-guard.py, call-cap.py, hiccups.py, hiccup_rules.py, hiccup_more.py, hiccup_list.py, clean.py, clean_git.py, skills/lesson/**, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
+    paths: [install.sh, bootstrap.sh, lib/**, cpu-gate.sh, lessons.sh, secrets.sh, repo-access.sh, forge.sh, headless-check.sh, update.sh, report.sh, project-init.sh, token-audit.py, token_audit_find.py, token-usage.py, context-nudge.py, secret-guard.py, wait-guard.py, call-cap.py, hiccups.py, hiccup_rules.py, hiccup_more.py, hiccup_list.py, clean.py, clean_git.py, 03-CLAUDE.md, 03b-MAIN.md, 03c-ICM.md, skills/**, agents/**, project-template/**, tests/**, .github/workflows/distro-install.yml]
   schedule:
     - cron: "17 2 * * 1"   # Monday 02:17 UTC
   workflow_dispatch:
@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   changes:
-    # Same file list as the push filter above. Markdown-only PRs skip lint and the distro jobs.
+    # Same file list as the push filter above. Markdown-only PRs skip lint and the distro jobs; the rule files
+    # (03*.md, skills/) are code here: lint holds their token budget tests.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -40,7 +41,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|cpu-gate\.sh|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|headless-check\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|context-nudge\.py|secret-guard\.py|wait-guard\.py|call-cap\.py|hiccups\.py|hiccup_rules\.py|hiccup_more\.py|hiccup_list\.py|clean\.py|clean_git\.py|skills/lesson/|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
+          if git diff --name-only "$BASE" HEAD | grep -Eq '^(install\.sh|bootstrap\.sh|lib/|cpu-gate\.sh|lessons\.sh|secrets\.sh|repo-access\.sh|forge\.sh|headless-check\.sh|update\.sh|report\.sh|project-init\.sh|token-audit\.py|token_audit_find\.py|token-usage\.py|context-nudge\.py|secret-guard\.py|wait-guard\.py|call-cap\.py|hiccups\.py|hiccup_rules\.py|hiccup_more\.py|hiccup_list\.py|clean\.py|clean_git\.py|03-CLAUDE\.md|03b-MAIN\.md|03c-ICM\.md|skills/|agents/|project-template/|tests/|\.github/workflows/distro-install\.yml)'; then
             echo code=true >> "$GITHUB_OUTPUT"
           else
             echo code=false >> "$GITHUB_OUTPUT"
@@ -55,8 +56,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: sh -n, bash -n, shellcheck
+      - name: sh -n, bash -n, shellcheck (pinned, sha256 checked; released 2026-12-02)
+        env:
+          SC_V: "0.12.0"
+          SC_SHA: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
         run: |
+          curl -fsSL -o "$RUNNER_TEMP/sc.tar.xz" "https://github.com/koalaman/shellcheck/releases/download/v$SC_V/shellcheck-v$SC_V.linux.x86_64.tar.xz"
+          echo "$SC_SHA  $RUNNER_TEMP/sc.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/sc.tar.xz" -C "$RUNNER_TEMP"
+          shellcheck() { "$RUNNER_TEMP/shellcheck-v$SC_V/shellcheck" "$@"; }
           sh -n install.sh cpu-gate.sh tests/distro.sh project-template/scripts/*.sh
           bash -n bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh headless-check.sh update.sh report.sh tests/*-test.sh
           shellcheck -S warning -x install.sh cpu-gate.sh bootstrap.sh lib/*.sh lessons.sh project-init.sh secrets.sh repo-access.sh forge.sh headless-check.sh update.sh report.sh tests/distro.sh tests/*-test.sh tests/doc-numbers.sh project-template/scripts/*.sh

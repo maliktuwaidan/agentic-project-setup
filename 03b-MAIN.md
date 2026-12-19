@@ -33,7 +33,7 @@ Gate trigger "auth or security boundary", or the change touches secrets, crypto,
 
 ## 4. Hooks, ignores, secrets
 
-`--no-verify` and `LEFTHOOK=0` are denied. Owner only: `agent-secrets set|allow`, `git config`, `.claude/settings*.json`, `.mcp.json`. `agent-secrets run` refused: give the owner the exact `agent-secrets allow NAME '<cmd>'` line. With user approval only: gitleaks fingerprint in `.gitleaksignore`; `# nosemgrep: <rule-id> <reason>`; osv `[[IgnoredVulns]]` with `reason` and `ignoreUntil` at most 30 days. List each in `SECURITY.md`. Never edit `lefthook.yml`, workflows, `.agent-stack.json` or `.file-size-baseline` to pass a check.
+Owner only: `agent-secrets set|allow`, `git config`, `.claude/settings*.json`, `.mcp.json`. `agent-secrets run` refused: give the owner the exact `agent-secrets allow NAME '<cmd>'` line. With user approval only: gitleaks fingerprint in `.gitleaksignore`; `# nosemgrep: <rule-id> <reason>`; osv `[[IgnoredVulns]]` with `reason` and `ignoreUntil` at most 30 days. List each in `SECURITY.md`. Never edit `lefthook.yml`, workflows, `.agent-stack.json` or `.file-size-baseline` to pass a check.
 
 ## 5. Diagrams
 
@@ -50,13 +50,13 @@ No Mermaid, ASCII or PlantUML unless asked. Style from the `.diagram-design` mar
 7. Concrete time estimates. Show what now works. Errors: cause and fix; cause unproven: say so and the next check.
 8. Footer, one line each, if not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X"). Turn ends on a running job: last line `Waiting on: <job>, it wakes me, nothing for you to do`.
 9. Finish the main task before replying. Next step known: do it, repeat until done. Never stop only to ask "continue?". A second issue goes in `TODO`.
-10. Ask only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions. A rule that would delete the answer loses: the task wins, the shape stays. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
+10. Ask only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions (not the `/retro` clean up). A rule that would delete the answer loses: the task wins, the shape stays. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
 11. "stop adhd mode": drop items 5 to 8 for the session. `/i-have-adhd`: full original rules.
 
 ## 7. Tokens
 
 - Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on subagent use.
-- Independent steps: always parallel subagents, one worktree per writer. Over 60% CPU or 70% memory, new agents, commands and chats wait in a queue: let them wait.
+- Independent steps: always parallel subagents, one worktree per writer. Over 60% CPU or 70% memory, new agents and commands wait in a queue: let them wait; held after 10 min: send the call again, never drop the task.
 - Request wrapped up, context over 150k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file.
 - Subagent prompts: task, files with line ranges, acceptance check; the plan path, not the plan.
 - `graphify update .` after each finished plan task only.

@@ -45,6 +45,7 @@ TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no
 MATTPOCOCK_REF="v1.3.2"
 ECC_REF="v2.2.3"
 RTK_REF="v1.4.0"   # 2026-12-16
+RTK_INSTALL_SHA="421809b558208d823054754db0dafcbf2b47cdf1fee8b78dc7232066048dd844"   # sha256 of install.sh at the tag (same script at v1.3.0 and v1.4.0, hashed 2026-12-19); the script checks the binary against the release checksums.txt
 ICM_REF="8bc2f5610d3843b3ffa31a142effe6b6337fef3c"  # RinDig/icm-architect: no tags upstream, pinned by commit SHA
 ZIZMOR_PY="1.33.1"
 GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to 3.14; uv fetches one if the distro has none

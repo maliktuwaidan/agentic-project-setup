@@ -161,7 +161,7 @@ push_key() {
   git -C "$repo" config core.sshCommand "$SECRETS ssh $KEY_NAME"
 
   pub="$("$SECRETS" ssh-pub "$KEY_NAME" | cut -d' ' -f1,2)"
-  if gh_ok && gh api "repos/$slug/keys" --jq '.[].key' 2>/dev/null | grep -qxF "$pub"; then
+  if gh_ok && grep -qxF "$pub" <<<"$(gh api "repos/$slug/keys" --jq '.[].key' 2>/dev/null)"; then
     echo "deploy key already on GitHub ($slug)"
   elif gh_ok && gh api -X POST "repos/$slug/keys" -f title="agent-stack $host" -f key="$pub" -F read_only=false >/dev/null 2>&1; then
     echo "deploy key added on GitHub ($slug, write access, title 'agent-stack $host')"

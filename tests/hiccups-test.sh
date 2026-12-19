@@ -109,8 +109,8 @@ c = S("s2", A, B0 + 3000)
 c.prompt("add a note"); c.call("Read", {"file_path": f"{A}/app.py", "offset": 1, "limit": 20})
 c.call("Read", {"file_path": f"{A}/b.py"}); c.call("Read", {"file_path": f"{A}/c.py"})
 c.call("Edit", {"file_path": f"{A}/app.py", "old_string": "d", "new_string": "e"}); c.call("Bash", {"command": "pytest -q"}, "3 passed")
-for i in range(3):   # agent-cpu-gate refusals are intended: s2 stays clean
-    c.call("Agent", {"prompt": f"p{i}"}, "CPU gate: 90% of total CPU in use after 20 s (limit 50%). No new agent now.", True)
+for _ in range(4):   # agent-cpu-gate holds are intended and sent again by design: no A1, A2 or A3, s2 stays clean
+    c.call("Agent", {"prompt": "p"}, "CPU gate: waited 600 s in the queue, the server is still over a limit. CPU 90% (limit 60%), memory 10% (limit 70%).", True)
 for _ in range(4):   # identical task-list advances are by design: no A3
     c.call("mcp__ccd_turn__update_plan", {"advance": True}, "Plan updated.")
 # host notices, not agent errors: no A1, A2 or A11
@@ -213,7 +213,7 @@ touch "$T/home/.claude/projects/-a/s1.jsonl"
 AGENT_HICCUP_A1=0 "${H[@]}" scan >/dev/null
 if fired "$("${H[@]}" show s1)" A1; then no "AGENT_HICCUP_A1=0 turns A1 off"; else ok "AGENT_HICCUP_A1=0 turns A1 off"; fi
 fired "$("${H[@]}" show s1)" A10 && ok "A10 still fires" || no "A10 still fires"
-"${H[@]}" pending --project "$T/repo-a" | grep -q s1 && no "rescan keeps audited flag" || ok "rescan keeps audited flag"
+grep -q s1 <<<"$("${H[@]}" pending --project "$T/repo-a")" && no "rescan keeps audited flag" || ok "rescan keeps audited flag"
 
 echo "retention"
 for i in 0 1 2 3 4 5 6 7 8 9; do "${H[@]}" "done" "r$i" >/dev/null; done

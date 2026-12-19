@@ -36,7 +36,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |
 | Weekly token report on or off | Kept. Changes only with `--token-report` or `--no-token-report` (or `agent-token-usage --enable` / `--disable`). |
 | Hiccup audit state (`~/.local/state/agent-stack/hiccups/`) | Kept: audited marks, false alarms and details survive updates. The 3 hiccup hooks are added on update; `WITH_HICCUP_HOOKS=0 ~/agent-stack/install.sh` removes them (your own hooks stay). |
-| CPU gate and queue (decision 49) | Changed on update: limits 60% of total CPU and 70% of memory, for new agents, commands and conversations; they wait in a queue, at most 10 minutes. Before the update, check that the server normally uses less (`free -m`). Change it in `~/.claude/settings.json` `env`: `"AGENT_CPU_MAX": "80"`, `"AGENT_MEM_MAX": "85"`, `"AGENT_CPU_WAIT": "300"` (seconds); `"100"` turns a limit off. Your values are kept. New sessions only. |
+| CPU gate and queue (decision 49) | Changed on update: limits 60% of total CPU and 70% of memory, for new agents and commands; they wait in a queue, and one still held after 10 minutes is sent again by the agent (decision 51: never dropped; the first message of a conversation is let in with a busy note). Before the update, check that the server normally uses less (`free -m`). Change it in `~/.claude/settings.json` `env`: `"AGENT_CPU_MAX": "80"`, `"AGENT_MEM_MAX": "85"`, `"AGENT_CPU_WAIT": "300"` (seconds); `"100"` turns a limit off. Your values are kept. New sessions only. |
 | `/retro` scope (decision 47) | Not set by the kit: every session you still see in Claude Code is audited, in every repo; archived ones are left out. `"AGENT_RETRO_SESSIONS"` and `"AGENT_RETRO_DAYS"` in `~/.claude/settings.json` `env` are yours and are kept. The first scan after the update reads every transcript once. |
 | Agent `lean-worker`, skill `token-cost` | Kit files, replaced on each update. Your own agent named `lean-worker.md` is moved to the backup folder once. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
@@ -98,7 +98,7 @@ A repo: revert the commit that `agent-project-init` made.
 3. Check the release really has the files: binaries for every CPU and libc, a checksum file (fnox has none: hash the assets, check with `gh attestation verify`), Python wheels for every distro in CI.
 4. Read the changes of plugins and skills (hooks run on every session). Look for new hooks, network calls or changed flag files.
 5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
-6. Test: `bash -n` and `shellcheck -S warning` on scripts, `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
+6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
 7. Open a PR. Wait for the `distro-install` `gate` job (it covers all jobs; Markdown-only PRs skip the rest). Squash-merge.
 8. Servers with auto-update take it the next night. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
 

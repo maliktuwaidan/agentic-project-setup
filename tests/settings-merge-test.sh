@@ -31,7 +31,7 @@ chk "user ask kept"           '.permissions.ask | index(["Bash(docker *)"]) != n
 chk "agent-guard hook gone"   '[.hooks.PreToolUse[].hooks[].command | select(contains("agent-guard"))] | length == 0'
 chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rtk hook claude") != null'
 chk "CPU gate once on agents and commands" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash" and .[0].hooks[0].timeout == 3600'
-chk "CPU gate once on prompts" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].hooks[0].timeout == 3600'
+chk "CPU gate once on prompts" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].hooks[0].timeout == 30'
 chk "secret guard hook once, Bash only" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-secret-guard"))] | length == 1 and .[0].matcher == "Bash" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
 chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'

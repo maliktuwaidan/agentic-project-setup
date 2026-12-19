@@ -47,10 +47,10 @@ b="$(git -C "$T/kit" branch --list 'lessons/*' --sort=-committerdate --format='%
 [ "$(git -C "$T/kit" show "$b:LESSONS-INBOX.md" | grep -c '^# Stack lessons inbox')" = 1 ] && ok "only entries reach the kit inbox" || no "header copied into the kit inbox"
 # a hostname can carry a project or customer name: the public branch, commit and comment use a neutral label
 h="$(uname -n)"; h="${h%%.*}"
-[[ $b =~ ^lessons/server-[0-9a-f]{6}- ]] && ! git -C "$T/kit" log -1 --format=%B "$b" | grep -qF "$h" \
-  && ! git -C "$T/kit" show "$b:LESSONS-INBOX.md" | grep -qF "$h" && ok "neutral server label ($b)" || no "hostname in branch, commit or file ($b)"
+[[ $b =~ ^lessons/server-[0-9a-f]{6}- ]] && ! grep -qF "$h" <<<"$(git -C "$T/kit" log -1 --format=%B "$b")" \
+  && ! grep -qF "$h" <<<"$(git -C "$T/kit" show "$b:LESSONS-INBOX.md")" && ok "neutral server label ($b)" || no "hostname in branch, commit or file ($b)"
 git -C "$T/kit" switch -q main; entry "bootstrap.sh" "label check" "x"
-AGENT_STACK_SERVER=lab-1 sync "$P"; git -C "$T/kit" branch --list 'lessons/lab-1-*' | grep -q . && ok "AGENT_STACK_SERVER sets the label" || { cat "$T/out.log"; no "AGENT_STACK_SERVER label"; }
+AGENT_STACK_SERVER=lab-1 sync "$P"; grep -q . <<<"$(git -C "$T/kit" branch --list 'lessons/lab-1-*')" && ok "AGENT_STACK_SERVER sets the label" || { cat "$T/out.log"; no "AGENT_STACK_SERVER label"; }
 git -C "$T/kit" switch -q main
 git -C "$T/kit" branch --list 'lessons/lab-1-*' --format='%(refname:short)' | xargs -r git -C "$T/kit" branch -q -D
 
@@ -70,7 +70,7 @@ git -C "$T/kit" switch -q main
 
 # 8 options
 bash "$L" stack-sync --nope >/dev/null 2>&1; [ $? = 2 ] && ok "unknown option: exit 2" || no "unknown option"
-bash "$L" --help | grep -q -- '--force' && ok "--help lists --force" || no "--help"
+grep -q -- '--force' <<<"$(bash "$L" --help)" && ok "--help lists --force" || no "--help"
 
 # 9 the rule is in the skill and MAIN.md
 grep -q 'public kit repo' "$KIT/skills/lesson/SKILL.md" && grep -q 'Never remove first' "$KIT/skills/lesson/SKILL.md" \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-stack bootstrap part: permissions, token env, settings merge, config, GitHub access. Sourced by bootstrap.sh; not run on its own.
+# agent-stack bootstrap part: permissions, token env, settings merge, config. Sourced by bootstrap.sh; not run on its own.
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
 
 # ---------- permissions (no sandbox: every Bash command runs with no prompt) ----------
@@ -94,8 +94,9 @@ ENV_ADD='{
 MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # agent-hiccups: only signals the transcript lacks (owner waits, API error type, denial reason). async: no model tokens, no wait.
 HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
-# agent-cpu-gate: new subagents, workflows, shell commands and the first message of a conversation wait in one machine-wide
-# queue while the server is over 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env).
+# agent-cpu-gate: new subagents, workflows and shell commands wait in one machine-wide queue while the server is over
+# 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
+# conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 150000). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
@@ -136,7 +137,7 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]}])
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
-        + [{"hooks":[$gate]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
+        + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
     | if $migrate then
         .permissions.deny  = ((.permissions.deny  // []) - $rdeny)
@@ -181,7 +182,8 @@ install_core_rules() { # install_core_rules <CLAUDE.md> <kit 03-CLAUDE.md>
   fi
   tmp="$(mktemp)"
   { [ -z "$before" ] || printf '%s\n' "$before"; cat "$kit"; [ -z "$after" ] || printf '%s\n' "$after"; } > "$tmp"
-  if [ -f "$f" ] && cmp -s "$tmp" "$f"; then rm -f "$tmp"; return 0; fi
+  # no cmp: diffutils is missing on some minimal images (Tumbleweed, Amazon Linux 2023)
+  if [ -f "$f" ] && [ "$(<"$tmp")" = "$(<"$f")" ]; then rm -f "$tmp"; return 0; fi
   backup "$f"
   chmod 644 "$tmp"; mv "$tmp" "$f"
   [ -z "$before$after" ] || log "kept your own lines in $f (outside the agent-stack block)"
@@ -288,27 +290,5 @@ setup_token_report() { # setup_token_report <on|off|"">
     on)  "$BIN_DIR/agent-token-usage" --enable || warn "token report not turned on: see message above" ;;
     off) "$BIN_DIR/agent-token-usage" --disable ;;
     *)   "$BIN_DIR/agent-token-usage" --refresh ;;
-  esac
-}
-
-# ---------- GitHub access: gh login + kit deploy key ----------
-setup_github() {
-  if have gh && ! gh auth status >/dev/null 2>&1; then
-    if [ -t 0 ] && [ -t 1 ]; then
-      log "gh login (device code: open the URL it prints on any machine)"
-      gh auth login --hostname github.com --git-protocol https --web || warn "gh login skipped"
-    else
-      warn "gh not logged in and no terminal: set GH_TOKEN or run 'gh auth login' later"
-    fi
-  fi
-  [ "$PUSH_KEY" = "1" ] || { log "kit deploy key skipped (--no-push-key)"; return 0; }
-  git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || { warn "kit is not a git clone: no deploy key"; return 0; }
-  log "kit deploy key"
-  local rc=0
-  "$BIN_DIR/agent-lessons" push-key --repo "$HERE" || rc=$?
-  case "$rc" in
-    0) ;;
-    3) warn "add the deploy key shown above, then run: agent-lessons check-push" ;;
-    *) warn "deploy key step failed (rc=$rc): see output above" ;;
   esac
 }
