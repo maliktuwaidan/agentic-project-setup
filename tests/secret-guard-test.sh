@@ -177,6 +177,8 @@ deny 'curl --cert certs/server.pem https://example.test'
 deny 'openssl rsa -in certs/server.pem -text'
 deny 'git diff --no-index /dev/null .env'
 deny 'git check-ignore -q .env && cat .env'
+deny 'git -c core.pager="cat .env" -p ls-files'
+deny 'git -C .env.d -c include.path=.env ls-files'
 echo "off switch and fail-open"
 allow 'cat ~/.ssh/id_ed25519' "$PR" AGENT_SECRET_GUARD=0
 out="$(echo 'not json' | env HOME="$H" "${G[@]}" 2>&1)"; rc=$?

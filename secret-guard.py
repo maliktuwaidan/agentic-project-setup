@@ -145,15 +145,16 @@ def pattern_arg(v, args):
 
 
 def unprinted(v, args):
-    """Indexes of the arguments that name a file the command uses without printing it (decision 52): every argument of
-    `git check-ignore|ls-files` (names only) and of `openssl x509` (a certificate), the file after `curl --cacert`, and
+    """Indexes of the arguments that name a file the command uses without printing it (decision 52): the arguments after
+    `git check-ignore|ls-files` (names only), every argument of `openssl x509` (a certificate), the file after `curl --cacert`, and
     the `--env-file` of `docker compose` (not `config`, which prints the values) and of `node` (not with -e or -p)."""
     plain = [a for a in args if not a.startswith("-")]
     if v == "git":
         i = 0
         while i < len(args) and args[i].startswith("-"):
             i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
-        return set(range(len(args))) if args[i:i + 1] and args[i] in ("check-ignore", "ls-files") else set()
+        # only what follows the subcommand: an option before it (`-c core.pager=...`) can run a command
+        return set(range(i + 1, len(args))) if args[i:i + 1] and args[i] in ("check-ignore", "ls-files") else set()
     if v == "openssl":
         return set(range(len(args))) if plain[:1] == ["x509"] else set()
     if v == "curl":
