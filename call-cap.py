@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """agent-call-cap: PreToolUse hook on every tool. A subagent (agent_id set) may make AGENT_CALL_CAP tool calls
 (default 40, 0 = off); each later call is denied with a reason that tells it to stop and report done and left.
+The harness's report call (SubagentHandback) is never counted or denied: where a harness has that tool, only that
+call reaches the caller and a text-only ending is dropped, so a cap that refused it lost the report.
 Why a hook: the agent file's maxTurns counts model turns, and parallel tool calls in one reply are one turn, so
 an agent with maxTurns 60 ran 89 tool calls in 51 turns. The main session is never counted.
 State: one file per agent_id under $XDG_STATE_HOME/agent-stack/agent-calls/, one byte appended per call (an
@@ -14,9 +16,11 @@ import sys
 import time
 
 DEFAULT = 40
-REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop now and make no more tool calls: "
-          "reply with your report, what is done and what is left, with files and lines, and the last check's result. "
-          "A fresh agent continues from that report.")
+HANDBACK = "SubagentHandback"
+REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop the work now: your next step is your "
+          "report, what is done, what is left and what is uncommitted, with files and lines, and the last check's "
+          "result. Send it with the SubagentHandback call when you have that tool (it is never refused); "
+          "otherwise write it as your reply. A fresh agent continues from that report.")
 
 
 def cap():
@@ -46,9 +50,12 @@ def main():
     limit = cap()
     if limit <= 0:
         return
-    agent = json.load(sys.stdin).get("agent_id")
+    hook = json.load(sys.stdin)
+    agent = hook.get("agent_id")
     if not isinstance(agent, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", agent):
         return   # main session, or an id that is not a safe file name
+    if hook.get("tool_name") == HANDBACK:
+        return   # the report call
     if count(agent) > limit:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": REASON.format(cap=limit)}}))

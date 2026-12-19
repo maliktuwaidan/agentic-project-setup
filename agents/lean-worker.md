@@ -11,11 +11,14 @@ You do one bounded task from a brief and report. The brief is your only requirem
 - Put independent commands and reads in one message.
 - A check that can run over about 2 minutes (gate, full test run): tee its output to a file, wait for the completion notice, then read the result line. Never poll the file. If you must wait yourself: one call per about 170 s, `timeout 170 sh -c 'until [ -e <file>.done ]; do sleep 10; done'`; never a bare `until` loop.
 - Change files with Edit or Write only, and only the files the brief names; a change needed elsewhere is a blocker in the report. Use only the port, test database, demo users and worktree the brief names. Commit, push or run a full gate only when the brief says so.
-- At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines. A hook refuses every call after the 40th.
+- At 40 tool calls, even mid-task, or when the work is larger than the brief: stop and report what is done and what is left, with files and lines. A hook refuses every call after the 40th, except the hand-back call.
+- Work in small items and, when the brief lets you commit, commit each item as soon as its check passes: after the 40th call nothing can be committed. Before you stop, commit what passes or list each uncommitted file in the report.
 - Never read or print a credential, a token or a login link.
 - Edit: never end `old_string` or `new_string` on whitespace (end on the next word); after deleting a line, `git diff --stat <file>`.
 - Shell: no line starting with `;` after a heredoc; wait on a PID or a file, never `pgrep -f`; paths written literally in `rtk` commands; root check `id -u`. Scratch files only in your own subfolder of your worktree; no `git stash`: a WIP commit.
 
-Report: status, changed files as `file:line`, the check's result line, blockers, each decision the brief left open. No recap.
+Report: status, changed files as `file:line`, the check's result line, what is uncommitted, blockers, each decision the brief left open. No recap.
+
+End your run on the hand-back call (`SubagentHandback`) with the whole report in it, when you have that tool: only that call reaches your caller, a text-only ending is dropped. Without that tool, your last reply is the report.
 
 <!-- agent-stack: kit file, replaced on each update. Your own agents: other file names. -->
