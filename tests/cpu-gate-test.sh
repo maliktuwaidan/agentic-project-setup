@@ -38,6 +38,11 @@ setup 60; hook; allowed && ok "CPU 60%: allowed (the limit itself is fine)" || n
 setup 61; hook; denied && ok "CPU 61%: held back" || no "61%: $rc $out"
 setup 10; mem 70; hook; allowed && ok "memory 70%: allowed" || no "mem 70: $out"
 setup 10; mem 71; hook; denied && grep -q 'memory 71% (limit 70%)' <<<"$out" && ok "memory 71%: held back" || no "mem 71: $out"
+# Many small processes of one name outweigh one big one: the holders are summed by name, with a count.
+printf '#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8; do echo "70000 mcp-x"; done\necho "300000 big-a"\necho "100000 node"\necho "2048 sh"\n' > "$T/bin/ps"; chmod +x "$T/bin/ps"
+setup 10; mem 71; hook; grep -q 'Top memory by name: mcp-x 546 MB in 8, big-a 292 MB in 1, node 97 MB in 1\.' <<<"$out" && ok "refusal names the holders by name, summed" || no "holders: $out"
+setup 10; mem 71; stat_; grep -q 'Top memory by name: mcp-x 546 MB in 8' <<<"$out" && ok "status names the holders when memory is low" || no "status holders: $out"
+rm -f "$T/bin/ps"
 setup 90; hook; denied && [ "$(sleeps)" = 30 ] && ok "busy: refused only after 600 s in the queue" || no "90%: $(sleeps) windows, $out"
 grep -q 'waited 600 s in the queue.*CPU 90% (limit 60%), memory 10% (limit 70%).*goes back in the queue' <<<"$out" && ok "reason: numbers and the way out" || no "reason: $out"
 grep -q 'This is a wait, not an error: do not drop the task' <<<"$out" && ! grep -qi 'refusals\|tell the owner' <<<"$out" && ok "reason: wait and send again, never stop (decision 51)" || no "reason says stop: $out"
