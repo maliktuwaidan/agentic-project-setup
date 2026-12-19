@@ -36,6 +36,7 @@ agent-token-audit                  # check token budgets
 agent-token-usage --project .      # where the tokens went in this repo's sessions (last 7 days)
 agent-hiccups pending --project .  # sessions of this repo not audited yet (flagged first); /retro audits every repo's
 agent-lessons status               # lessons and sessions waiting for /retro
+agent-headless-check               # before a test that runs headless claude -p: exit 77 (skip) when not logged in
 ```
 
 Secrets (owner, in your own terminal; agents can only use them):

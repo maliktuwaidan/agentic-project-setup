@@ -67,6 +67,11 @@ big kitbig agent-stack; big upbig owner/repo@v1
 out="$(cd "$T" && python3 "$KIT/token-audit.py" --global 2>&1)"
 grep -q 'FAIL *kit skill kitbig size' <<<"$out" && ok "kit skill over the limit fails" || no "kitbig not reported"
 grep -q 'upbig size' <<<"$out" && no "upstream skill reported" || ok "upstream skill not judged"
+# an over-budget kit skill reports the overage and the tokens of each section
+mkdir -p "$T/.claude/skills/secs"; echo agent-stack > "$T/.claude/skills/secs/.agent-stack"
+{ printf -- '---\nname: secs\ndescription: d\n---\n## Alpha\n'; head -c 400 /dev/zero | tr '\0' a; printf '\n## Beta\n'; head -c 200 /dev/zero | tr '\0' b; } > "$T/.claude/skills/secs/SKILL.md"
+line="$(cd "$T" && AGENT_TOKEN_BUDGET_SKILL_BODY=50 python3 "$KIT/token-audit.py" --global 2>&1 | grep 'kit skill secs size')"
+grep -q 'over by' <<<"$line" && grep -q '## Alpha [0-9]' <<<"$line" && grep -q '## Beta [0-9]' <<<"$line" && ok "kit skill overage lists sections" || no "no section counts: $line"
 # parts that each pass must pass together: core + project + ponytail's subagent text (794 tok, CI 2026-12-18)
 b() { sed -n "s/^ *\"$1\": \([0-9]*\).*/\1/p" "$KIT/token-audit.py"; }
 [ $(($(b CORE) + $(b PROJECT) + 794)) -le "$(b SUBAGENT)" ] && ok "subagent budget covers its parts" || no "subagent budget below CORE + PROJECT + ponytail"

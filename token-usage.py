@@ -2,6 +2,7 @@
 """agent-token-usage: where the tokens went in Claude Code sessions, read from local transcripts.
 
   agent-token-usage [--days 7] [--project PATH] [--json] [--lessons]   report hot spots
+  agent-token-usage --session ID [--json]   one session (and its subagents); ignores --days and --project
   agent-token-usage --weekly        what the timer runs: save a report, add generic cost lessons to the stack inbox
   agent-token-usage --last [--project PATH]   print the newest saved report (for /retro)
   agent-token-usage --enable | --disable | --status   weekly timer (systemd user timer, else cron)
@@ -85,9 +86,12 @@ def read_thread(path):
             "cwd": cwd or "", "session": session or os.path.basename(path), "agent": agent}
 
 
-def collect(days, project):
+def collect(days, project, session=None):
     cutoff = time.time() - days * 86400
     files = glob.glob(os.path.join(CLAUDE, "projects", "**", "*.jsonl"), recursive=True)
+    if session:  # one session: its file and its subagent files, no age or project filter
+        files = [f for f in files if os.path.basename(f) == session + ".jsonl" or f"/{session}/subagents/" in f]
+        project, cutoff = None, 0
     threads = [read_thread(f) for f in files if os.path.getmtime(f) >= cutoff]
     if project:
         threads = [t for t in threads if t["cwd"] and inside(t["cwd"], project)]
@@ -279,6 +283,7 @@ def main():
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--project")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--session")
     ap.add_argument("--lessons", action="store_true")
     g = ap.add_mutually_exclusive_group()
     for f in ("weekly", "last", "enable", "disable", "status", "refresh"):
@@ -300,7 +305,11 @@ def main():
         a["projects"] = [r for r in a["projects"] if r["project"] != "?" and inside(r["project"], o.project)]
         print(f"{last[-1]} (hand runs and table: only {o.project})\n" + report(a, a.get("days", 7), True))
         return 0
-    a = analyse(collect(o.days, None if o.weekly else o.project))
+    threads = collect(o.days, None if o.weekly else o.project, o.session)
+    if o.session and not threads:
+        print(f"agent-token-usage: no session {o.session} with API calls under {CLAUDE}/projects", file=sys.stderr)
+        return 1
+    a = analyse(threads)
     if o.weekly:
         print(weekly(a, o.days))
     elif o.json:

@@ -7,7 +7,8 @@
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
-#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 1800 s), then merge N
+#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 1800 s), then merge N;
+#                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
 #   agent-forge ci           CI runs
 set -euo pipefail
 
@@ -15,10 +16,10 @@ die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,11p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,12p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
-STATE="$STATE_DIR/$("$SECRETS" slug).json"
+SLUG="$("$SECRETS" slug)"; STATE="$STATE_DIR/$SLUG.json"
 [ -f "$STATE" ] || die "this repo is not set up: the owner runs 'agent-repo-access setup' here"
 FORGE="$(jq -r .forge "$STATE")"; HOST="$(jq -r .host "$STATE")"; REMOTE="$(jq -r .remote "$STATE")"; TOKEN="$(jq -r .token "$STATE")"
 fact() { jq -r "$1 // empty" .agent-stack.json 2>/dev/null || true; }
@@ -56,14 +57,59 @@ merge() {
     *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
   esac
   if [ -n "$CUSTOM" ]; then sh -c "$CUSTOM" agent-forge "$n"; return; fi
-  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch
+  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch || refused "$n"
   else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
 }
 
-land() { # wait while checks are pending, stop at the first failure, then merge (merge checks again)
-  local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-1800}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc
+refused() { # gh refused the merge of PR $1: name unresolved review threads, else keep gh's message and exit code
+  local rc=$? k q='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}'
+  k="$(tool api graphql -F o='{owner}' -F r='{repo}' -F n="$1" -f query="$q" 2>/dev/null \
+    | jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length' 2>/dev/null)" || k=0
+  [ "${k:-0}" = 0 ] || die "PR $1 has $k unresolved review thread(s); the base branch requires resolved conversations: reply with the fix and resolve them, then land again"
+  exit "$rc"
+}
+
+reviews() { # reviews plus comments on PR $1; empty when unknown
+  # shortcut: github.com (gh) only, the pinned forge CLI has no review count; add it there when it gets one
+  [ "$TOOL" = gh ] && tool pr view "$1" --json reviews,comments --jq '(.reviews | length) + (.comments | length)' 2>/dev/null || true
+}
+
+head_branch() { # the PR's branch as the forge says it; empty when unknown (no cleanup report then)
+  # shortcut: gh only; the current worktree's branch may belong to another PR, so it is never guessed
+  [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName --jq .headRefName 2>/dev/null || true
+}
+
+cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact commands, so nobody removes twice
+  local n="$1" br="$2" main wt rc=0 gone=() left=() note=""
+  [ -n "$br" ] || return 0
+  main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+  wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$br" '/^worktree /{w=substr($0,10)} $0==b{print w}')"
+  if [ -z "$wt" ]; then gone+=(worktree); elif [ "$wt" != "$main" ]; then left+=("git -C $main worktree remove $wt"); fi
+  if git show-ref --verify -q "refs/heads/$br"; then left+=("git -C $main branch -D $br"); else gone+=("local branch"); fi
+  git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) left+=("git -C $main push $REMOTE --delete $br") ;;
+    2) gone+=("remote branch") ;;
+    *) note="remote branch $br on $REMOTE: not checked (git ls-remote failed)" ;;
+  esac
+  if [ "${#left[@]}" = 0 ]; then
+    local g="${gone[*]}"; g="${g// local/, local}"; g="${g// remote/, remote}"; g="${g#, }"
+    printf 'agent-forge: cleanup after PR %s: %s gone\n' "$n" "$(sed 's/\(.*\), /\1 and /' <<<"$g")"
+  else
+    printf 'agent-forge: cleanup left after PR %s, run from outside the worktree, in this order:\n' "$n"; printf '  %s\n' "${left[@]}"
+  fi
+  [ -z "$note" ] || printf '  %s\n' "$note"
+}
+
+land() { # one land per PR; wait while checks are pending, stop at the first failure, then merge (merge checks again)
+  local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-1800}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc br lock
   [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr land N"
   case "$POLICY" in none|ask) merge "$n" ;; esac
+  lock="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/land"; mkdir -p "$lock"
+  exec 9>"$lock/$SLUG-$n.lock"
+  flock -n 9 || die "a land for PR $n is already running (another session or call): wait for its result, do not start a second"
+  [ "$(reviews "$n")" != 0 ] || printf 'agent-forge: warning: no review on PR %s; a hook, guard or settings change needs one before land\n' "$n" >&2
+  br="$(head_branch "$n")"
   while :; do
     rc=0; tool pr checks "$n" >/dev/null 2>&1 || rc=$?
     case "$rc" in
@@ -74,6 +120,7 @@ land() { # wait while checks are pending, stop at the first failure, then merge 
     esac
   done
   merge "$n"
+  cleanup "$n" "$br"
 }
 
 case "$1" in

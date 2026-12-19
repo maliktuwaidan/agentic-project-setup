@@ -12,10 +12,11 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"; ln -s "$KIT/repo-access.sh" "$T/bin/agent-repo-access"; ln -s "$KIT/forge.sh" "$T/bin/agent-forge"
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null >/dev/null 2>&1; }   # owner at a terminal
-# stubs: log their arguments; 'pr checks' exits with the code in $T/checks
+# stubs: log their arguments; 'pr checks' exits with the code in $T/checks; 'pr view' prints $T/reviews or $T/head;
+# 'pr merge' fails when $T/mergefail exists; 'api graphql' prints $T/threads
 for s in gh forge; do
-  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
-    "$s" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) cat %s/head 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
+    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
 done
 agent-secrets init >/dev/null 2>&1
 echo "git.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$T/.ssh/known_hosts"
@@ -76,6 +77,28 @@ agent-repo-access setup --access ssh --yes >"$T/out" 2>&1
 jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github.com__acme__gh.json" >/dev/null && ok "github.com: gh login, no token" || no "github state"
 [ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
 : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
+echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
+grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
+echo 2 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"; ! grep -q 'no review' <<<"$out" && ok "land: reviewed PR, no warning" || no "reviewed: $out"
+: > "$T/mergefail"; th() { printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[%s]}}}}}\n' "$1" > "$T/threads"; }
+th '{"isResolved":false},{"isResolved":true}'; out="$(agent-forge pr land 3 2>&1)"; rc=$?
+[ "$rc" != 0 ] && grep -q 'PR 3 has 1 unresolved review thread(s); the base branch requires resolved conversations' <<<"$out" \
+  && ok "land: merge refused, unresolved threads named" || no "unresolved rc=$rc: $out"
+th '{"isResolved":true}'; out="$(agent-forge pr land 3 2>&1)"; rc=$?
+[ "$rc" != 0 ] && grep -q 'prohibits the merge' <<<"$out" && ! grep -q 'unresolved' <<<"$out" \
+  && ok "land: merge refused, all resolved: gh's message kept" || no "resolved rc=$rc: $out"
+rm -f "$T/mergefail" "$T/threads"
+L="$T/.local/state/agent-stack/land"; mkdir -p "$L"; : > "$T/calls"
+out="$(flock -n -o "$L/github.com__acme__gh-3.lock" agent-forge pr land 3 2>&1)"; rc=$?   # -o: the lock stays with flock, as in another session
+[ "$rc" != 0 ] && grep -q 'land for PR 3 is already running' <<<"$out" && ! grep -q 'pr merge' "$T/calls" \
+  && ok "second land of one PR refused, no merge" || no "land lock rc=$rc: $out"
+git commit -q --allow-empty -m init && git worktree add -q -b feat/x "$T/work/gh-x" && echo feat/x > "$T/head"
+out="$(cd "$T/work/gh-x" && GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"
+grep -q "git -C $R3 worktree remove $T/work/gh-x" <<<"$out" && grep -q "git -C $R3 branch -D feat/x" <<<"$out" \
+  && grep -q 'feat/x on origin: not checked' <<<"$out" && ok "land in the PR worktree: exact cleanup left" || no "cleanup left: $out"
+git worktree remove "$T/work/gh-x" && git branch -q -D feat/x
+out="$(GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"; grep -q 'cleanup after PR 3: worktree and local branch gone' <<<"$out" \
+  && ok "land: cleaned reported" || no "cleaned: $out"
 
 # ---------- private dependencies ----------
 cd "$R" || exit 1

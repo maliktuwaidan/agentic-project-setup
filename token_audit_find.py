@@ -85,12 +85,14 @@ def descriptions_of(d):
     return total, n
 
 
-def copied_skills(skills, plugins):
-    """Own skills in folder `skills` with the name of an enabled plugin's skill: (name, plugin, characters listed twice).
+def copied_skills(folders, plugins, tok):
+    """Own skills in `folders` with the name of an enabled plugin's skill: (name, warning text with the tokens listed twice).
     Skipped: skills the kit copied (.agent-stack marker) and ones Claude does not list (disable-model-invocation)."""
     def listed(p):
         fm = frontmatter(read(p))
         return None if not fm or re.search(r"^disable-model-invocation:\s*true", fm, re.M) else len(description(fm)) + len(p.parent.name) + 4
     theirs = {p.parent.name: key for key, d in plugins.items() if d for p in d.glob("skills/*/SKILL.md") if listed(p)}
-    return [(p.parent.name, theirs[p.parent.name], listed(p)) for p in sorted(Path(skills).glob("*/SKILL.md"))
+    return [(p.parent.name, f"{p.parent} has the same name as a skill of plugin {theirs[p.parent.name]}: both are listed (about "
+             f"{tok(listed(p))} tok more). A copy: move it out of the skills folder; your own version: rename it")
+            for where in folders for p in sorted(Path(where).glob("*/SKILL.md"))
             if p.parent.name in theirs and listed(p) and not (p.parent / ".agent-stack").exists()]
