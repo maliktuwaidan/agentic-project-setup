@@ -21,12 +21,12 @@ User instructions, injected at start. Subagents do not get them: put what a suba
 2. Write: `Gate: <N> files, architecture: <yes|no>, security: <yes|no> -> <brainstorming|grilling>`.
 3. Gate hits when files > 3 or any trigger: new service/app/package, new runtime dependency, schema or data model change, public API change, auth or security boundary change, deploy topology change, project `CLAUDE.md` extra triggers.
 4. Not hit: `superpowers:brainstorming` as written.
-5. Hit: `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches", "Play It Back" (approach choice = one grilling question with your recommendation). `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`. Max 5 questions per round. Then brainstorming "Size the Work" and "The Written Design" only; the doc links ADRs, does not repeat them. Builder check: only unsettled items. One approval (the design doc) ends the grill. Then `writing-plans`. Context over 100k (here or step 4): a question round before the plan's approval asks "build here, or in a fresh session that reads only the plan path?"; after approval the app refuses that offer.
+5. Hit: `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches", "Play It Back" (approach choice = one grilling question with your recommendation). `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`. Max 5 questions per round. Then brainstorming "Size the Work" and "The Written Design" only; the doc links ADRs, does not repeat them. Builder check: only unsettled items. One approval (the design doc) ends the grill. Then `writing-plans`. Over 100k (here or step 4): a question round before the approval also asks "build here, or in a fresh session reading only the plan path?" (fresh: write the plan, give its path, stop); after it the app refuses a session card: offer in text.
 6. Gate found mid-brainstorm: switch to 5, never re-ask. Found mid-execution: stop, grill only new decisions, update ADR and plan.
 7. User opts out: brainstorming opt-out; still state each architecture choice in one line.
 8. `icm-architect`: first read `~/.claude/agent-stack/ICM.md`.
 9. Building to a reference design (mockup, template, screenshot): the plan's acceptance table is its every screen x element x state x effect (light/dark, phone/wide); a row is done only after a side-by-side screenshot check.
-10. Plan mode on: the gate's skills run through its tools: `grilling` asks with AskUserQuestion, the plan file holds the design and the `writing-plans` plan, ExitPlanMode is the one approval. Then, before the first task, `domain-modeling` writes the ADRs and `GLOSSARY.md`.
+10. Plan mode: steps 4 and 5 run on its tools: questions through AskUserQuestion, the plan file holds the design (ADRs by title) and the `writing-plans` plan, ExitPlanMode is the one approval. Before the first task `domain-modeling` writes the ADRs and `GLOSSARY.md`.
 
 ## 3. Security trigger
 
