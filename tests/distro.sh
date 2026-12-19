@@ -54,7 +54,7 @@ rm -f "$r"
 agent-stack-report status | grep -qx 'failure reports: off' || { echo "[distro-test] agent-stack-report status"; exit 1; }
 
 # graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
-v="$(sed -n 's/^GRAPHIFY_PY="\(.*\)"/\1/p' "$HOME/agent-stack/bootstrap.sh")"
+v="$(sed -n 's/^GRAPHIFY_PY="\([^"]*\)".*/\1/p' "$HOME/agent-stack/bootstrap.sh")"
 uvx -q --from "graphifyy[sql,mcp]==$v" graphify --help >/dev/null
 # decision 40: Chromium for web e2e is on every glibc server, finds its libraries and starts
 if ! ls /lib/ld-musl-* >/dev/null 2>&1; then
