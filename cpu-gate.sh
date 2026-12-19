@@ -69,10 +69,12 @@ mem_free() { awk '$1 == "MemAvailable:" { printf "%d\n", $2 / 1024; f = 1 } END 
 mem_low() { # low: over the percent and under the floor of available MB; NOMEM=1 (a shell command): never
   [ -z "$NOMEM" ] && [ "$MMAX" -lt 100 ] && [ "$M" != '?' ] && [ "$M" -gt "$MMAX" ] && { [ "$F" = '?' ] || [ "$F" -lt "$FREE" ]; }
 }
-mem_top() { # ", top memory: name N MB, ..." when memory is the cause and ps can sort; else nothing
+mem_top() { # " Top memory by name: name N MB in K, ..." when memory is the cause; else nothing
+  # summed by process name: eight left-over servers of 70 MB each outweigh one big process, and a top-3 by process hid them
   mem_low || return 0
-  t="$(ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 3 | awk '{ printf "%s %d MB, ", $2, $1 / 1024 }' | tr -cd 'A-Za-z0-9._ ,-')"
-  [ -z "$t" ] || printf ' Top memory: %s.' "${t%, }"
+  t="$(ps -eo rss=,comm= 2>/dev/null | awk '{ s[$2] += $1; n[$2]++ } END { for (c in s) printf "%d %s %d\n", s[c], c, n[c] }' \
+    | sort -rn | head -n 3 | awk '{ printf "%s %d MB in %d, ", $2, $1 / 1024, $3 }' | tr -cd 'A-Za-z0-9._ ,-')"
+  [ -z "$t" ] || printf ' Top memory by name: %s.' "${t%, }"
 }
 
 lockfile() { { [ -e "$1" ] || { : >>"$1"; chmod 0666 "$1"; }; } 2>/dev/null; }   # world-writable: every user's session shares it
@@ -131,7 +133,7 @@ case "${1:-}" in
     r=0; over || r=1   # r=0: over a limit
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
     [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: new agents and heavy runs wait, shell commands do not
-    echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s"
+    echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s$(mem_top)"
     [ "$r" = 1 ] ;;
   run)
     shift; [ "${1:-}" != -- ] || shift
