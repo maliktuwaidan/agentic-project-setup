@@ -2,7 +2,8 @@
 """agent-secret-guard: PreToolUse hook on Bash (decision 45). Denies a command that names a path the Read() deny
 rules protect (user settings.json, plus the project's .claude/settings.json and settings.local.json), and a
 recursive search, archive or copy rooted at or above such a path. ls, stat, test, mkdir, chmod, chown, rm, rmdir,
-touch and the ssh tools (which use a key without printing it) stay allowed. A speed bump, not a boundary: every
+touch and the ssh tools (which use a key without printing it) stay allowed, and so does a file a command uses
+without printing it (decision 52, unprinted() below). A speed bump, not a boundary: every
 Bash command is allowed (decision 31), so a variable, a script file or an odd glob still reaches the file.
 AGENT_SECRET_GUARD=0 turns it off. Fails open: on any error the command runs (a guard bug must never stop all Bash)."""
 import fnmatch
@@ -143,6 +144,30 @@ def pattern_arg(v, args):
     return None if i is None or " ( " in args[i] else i
 
 
+def unprinted(v, args):
+    """Indexes of the arguments that name a file the command uses without printing it (decision 52): every argument of
+    `git check-ignore|ls-files` (names only) and of `openssl x509` (a certificate), the file after `curl --cacert`, and
+    the `--env-file` of `docker compose` (not `config`, which prints the values) and of `node` (not with -e or -p)."""
+    plain = [a for a in args if not a.startswith("-")]
+    if v == "git":
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+        return set(range(len(args))) if args[i:i + 1] and args[i] in ("check-ignore", "ls-files") else set()
+    if v == "openssl":
+        return set(range(len(args))) if plain[:1] == ["x509"] else set()
+    if v == "curl":
+        opts = ("--cacert", "--capath")
+    elif (v == "docker" and plain[:1] == ["compose"] or v == "docker-compose") and not {"config", "convert"} & set(plain):
+        opts = ("--env-file",)
+    elif v in ("node", "nodejs") and not any(re.match(r"-[ep]$|--(eval|print)\b", a) for a in args):
+        opts = ("--env-file", "--env-file-if-exists")
+    else:
+        return set()
+    return ({i + 1 for i, a in enumerate(args) if a in opts}
+            | {i for i, a in enumerate(args) if a.split("=", 1)[0] in opts and "=" in a and v != "curl"})
+
+
 def pieces(words, git):
     """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`)."""
     skip = False
@@ -211,7 +236,8 @@ def check(cmd, cwd, rs):
             segs.append(args[i + 1:])
         plain = [a for a in args if not a.startswith("-")]
         skip = pattern_arg(v, args)
-        named = words if skip is None else words[:len(words) - len(args)] + args[:skip] + args[skip + 1:]
+        drop = unprinted(v, args) | ({skip} if skip is not None else set())
+        named = words[:len(words) - len(args)] + [a for i, a in enumerate(args) if i not in drop]
         paths = [expand(p, cwd) for p in pieces(named, v == "git")]
         if v not in META:
             for p in paths:

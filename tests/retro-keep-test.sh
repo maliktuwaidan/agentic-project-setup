@@ -64,7 +64,7 @@ runinstall && ok "update ran" || no "update failed"
 [ "$(git -C "$KITDIR" log -1 --format=%s)" = update ] && ok "kit fast-forwarded" || no "kit not updated"
 [ "$(sum "$INBOX")" = "$INBOX_SUM" ] && ok "stack inbox byte-identical after update" || no "stack inbox CHANGED"
 [ "$(git -C "$KITDIR" rev-parse "$BR" 2>/dev/null)" = "$BR_SHA" ] && ok "unpushed lessons branch intact" || no "lessons branch LOST or moved"
-git -C "$KITDIR" show "$BR:LESSONS-INBOX.md" | grep -q 'old rule A' && ok "synced entries readable on branch" || no "synced entries not readable"
+grep -q 'old rule A' <<<"$(git -C "$KITDIR" show "$BR:LESSONS-INBOX.md")" && ok "synced entries readable on branch" || no "synced entries not readable"
 (cd "$PJ" && "$HOME/.local/bin/agent-project-init" --yes >"$W/pi2.log" 2>&1)
 [ "$(sum "$PJ/docs/lessons/inbox.md")" = "$PI_SUM" ] && [ "$(sum "$PJ/docs/lessons/LOG.md")" = "$PL_SUM" ] \
   && ok "project inbox + LOG.md untouched by update and re-init" || no "project lessons CHANGED"
@@ -72,7 +72,7 @@ grep -q 'changed header' "$C/templates/product-brand-project/docs/lessons/inbox.
 
 echo "== 4. still usable in the next session"
 (cd "$PJ" && "$A" status >"$W/st.log" 2>&1); grep -q 'project *1 ' "$W/st.log" && grep -q 'stack *2 ' "$W/st.log" && ok "agent-lessons status counts both inboxes" || { cat "$W/st.log"; no "status counts"; }
-sleep 1; (cd "$KITDIR" && "$A" stack-sync >"$W/sync2.log" 2>&1) && git -C "$KITDIR" branch --list 'lessons/*' | grep -c . | grep -q 2 && ok "stack-sync works again after update (2 branches)" || { cat "$W/sync2.log"; no "stack-sync after update"; }
+sleep 1; (cd "$KITDIR" && "$A" stack-sync >"$W/sync2.log" 2>&1) && [ "$(git -C "$KITDIR" branch --list 'lessons/*' | grep -c .)" = 2 ] && ok "stack-sync works again after update (2 branches)" || { cat "$W/sync2.log"; no "stack-sync after update"; }
 [ "$(awk '/^- [0-9]{4}-/{n++} END{print n+0}' "$INBOX")" = 0 ] && ok "inbox emptied only by stack-sync" || no "inbox not emptied"
 grep -q retro "$C/agent-stack/MAIN.md" && ok "MAIN.md still points to /retro" || no "MAIN.md lost /retro pointer"
 

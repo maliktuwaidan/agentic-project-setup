@@ -37,7 +37,7 @@ EOF
 git -C "$T/seed" add -A && git -C "$T/seed" commit -qm init && git -C "$T/seed" push -q "$T/origin.git" main
 git clone -q "$T/origin.git" "$HOME/agent-stack"
 newcommit() { git -C "$T/seed" commit -q --allow-empty -m "c$1" && git -C "$T/seed" push -q "$T/origin.git" main; }
-status() { local o; o="$("$U" --status)"; printf '%s\n' "$o" | grep -qx "auto-update: $1"; }   # no early-exit pipe under pipefail
+status() { local o; o="$("$U" --status)"; grep -qx "auto-update: $1" <<<"$o"; }   # no early-exit pipe under pipefail
 
 export AGENT_STACK_UPDATE_SCHEDULER=cron
 status off && ok "status off at start" || no "status off"

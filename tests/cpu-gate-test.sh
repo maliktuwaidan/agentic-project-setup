@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: tests/cpu-gate-test.sh <kit dir>
-# agent-cpu-gate: allow, queue, refuse, opt-out and fail-open on a fake /proc/stat and /proc/meminfo. A stub `sleep`
+# agent-cpu-gate: allow, queue, wait-and-retry, look and stop commands, the first-message note, opt-out and fail-open on a fake /proc/stat and /proc/meminfo. A stub `sleep`
 # moves the counters and the stub clock (`date`) forward: each call adds $T/step seconds and takes the next busy percent from $T/plan (the last one
 # repeats) and the next memory percent from $T/mplan. The queue itself is tested with real processes at the end.
 set -uo pipefail
@@ -29,7 +29,8 @@ prompt() { out="$(printf '{"hook_event_name":"UserPromptSubmit","transcript_path
 stat_() { out="$(gate status)"; rc=$?; }
 allowed() { [ "$rc" = 0 ] && [ -z "$out" ]; }
 denied() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"' <<<"$out" >/dev/null; }
-blocked() { [ "$rc" = 0 ] && jq -e '.decision == "block" and (.reason | length > 0)' <<<"$out" >/dev/null; }
+noted() { [ "$rc" = 0 ] && jq -e '(has("decision") | not) and (.hookSpecificOutput | .hookEventName == "UserPromptSubmit" and (.additionalContext | test("server is over a limit.*Do not drop the task")))' <<<"$out" >/dev/null; }
+cmd() { out="$(jq -nc --arg c "$1" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}' | gate hook)"; rc=$?; }
 sleeps() { wc -l < "$T/sleeps" | tr -d ' '; }
 
 setup 20; hook; allowed && [ "$(sleeps)" = 1 ] && ok "CPU 20%: allowed after one window" || no "20%: $rc $out"
@@ -39,6 +40,7 @@ setup 10; mem 70; hook; allowed && ok "memory 70%: allowed" || no "mem 70: $out"
 setup 10; mem 71; hook; denied && grep -q 'memory 71% (limit 70%)' <<<"$out" && ok "memory 71%: held back" || no "mem 71: $out"
 setup 90; hook; denied && [ "$(sleeps)" = 30 ] && ok "busy: refused only after 600 s in the queue" || no "90%: $(sleeps) windows, $out"
 grep -q 'waited 600 s in the queue.*CPU 90% (limit 60%), memory 10% (limit 70%).*goes back in the queue' <<<"$out" && ok "reason: numbers and the way out" || no "reason: $out"
+grep -q 'This is a wait, not an error: do not drop the task' <<<"$out" && ! grep -qi 'refusals\|tell the owner' <<<"$out" && ok "reason: wait and send again, never stop (decision 51)" || no "reason says stop: $out"
 setup 90 80 30; hook; allowed && [ "$(sleeps)" = 3 ] && ok "CPU gets free while waiting: allowed" || no "wait: $(sleeps) windows, $out"
 setup 10; mem 90 90 40; hook Bash; allowed && ok "memory gets free while waiting: allowed" || no "mem wait: $(sleeps) $out"
 setup 90; AGENT_CPU_WAIT=0 hook; denied && [ "$(sleeps)" = 1 ] && ok "AGENT_CPU_WAIT=0: refused at once" || no "no wait: $(sleeps) $out"
@@ -57,12 +59,20 @@ setup 20 90; echo 2 > "$T/step"; hook Bash; hook Bash; allowed && [ "$(sleeps)" 
 echo 1008 > "$T/clock"; echo "cpu  5300 0 0 10600 100 0 0 0 0 0" > "$T/stat"; hook Bash; allowed && [ "$(sleeps)" = 1 ] && ok "command 6 s later: average since the last one, no sample" || no "delta: $(sleeps) $out"
 hook Agent; [ "$(sleeps)" -gt 1 ] && ok "agent: always a fresh sample" || no "agent fresh: $(sleeps)"
 setup 90; hook Bash; denied && ok "shell command: held back too" || no "bash: $out"
+# look and stop commands are never held (decision 51); anything else in the command line is
+for c in 'agent-cpu-gate status' 'ps aux --sort=-%mem | head -20' 'rtk ps -ef | grep node | wc -l' 'free -m && uptime' 'top -bn1 | head' 'kill 4242' 'pkill -f vitest'; do
+  setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "look/stop held: $c: $(sleeps) $out"
+done
+for c in 'npm test' 'ps aux; npm test' 'kill $(pgrep node)' 'ps aux > /tmp/x' 'head -c 1G /dev/zero | wc -c' 'top'; do
+  setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: $c" || no "not held: $c: $out"
+done
 
 # conversations
 echo '{"type":"user","message":{}}' > "$T/new.jsonl"; { cat "$T/new.jsonl"; echo '{"parentUuid":null,"type":"assistant","message":{}}'; } > "$T/old.jsonl"
-setup 90; prompt "$T/none.jsonl"; blocked && grep -q 'CPU 90%' <<<"$out" && ok "new conversation, busy: first message held back" || no "new conv: $out"
-setup 90; prompt "$T/new.jsonl"; blocked && ok "blocked before, sent again, still busy: held back" || no "again: $out"
-setup 90 20; prompt "$T/none.jsonl"; allowed && ok "new conversation: waits, then goes on" || no "conv wait: $out"
+setup 90; prompt "$T/none.jsonl"; noted && grep -q 'CPU 90% (limit 60%)' <<<"$out" && [ "$(sleeps)" = 1 ] && ok "new conversation, busy: first message let in at once with a busy note" || no "new conv: $(sleeps) $out"
+setup 90; prompt "$T/new.jsonl"; noted && ok "first message again, still busy: let in with the note, never blocked" || no "again: $out"
+setup 10; mem 90; prompt "$T/none.jsonl"; noted && grep -q 'memory 90% (limit 70%)' <<<"$out" && ok "new conversation, memory over: note with the numbers" || no "conv mem: $out"
+setup 20; prompt "$T/none.jsonl"; allowed && ok "new conversation, server free: silent" || no "conv free: $out"
 setup 90; prompt "$T/old.jsonl"; allowed && [ "$(sleeps)" = 0 ] && ok "running conversation: never held back" || no "old conv: $out"
 setup 90; prompt ""; allowed && ok "no transcript path: passes" || no "no path: $out"
 

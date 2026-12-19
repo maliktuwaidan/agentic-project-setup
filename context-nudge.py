@@ -5,13 +5,16 @@ any problem. Context = last assistant usage in the transcript tail (input + cach
 Over AGENT_CONTEXT_BLOCK (default 300000, 0 = off) the first prompt of a session (session_id) is blocked once,
 and once more after each compaction, with a reason to start fresh or resend; a marker file under
 $XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
-Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+Only a prompt the owner typed counts: Claude Code also runs this hook for a background subagent's report, a scheduled
+or /loop turn and a message from another session, whose prompt starts with a tag (<task-notification ...); those
+pass in silence, since a block would drop the report. Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
 import os
 import re
 import sys
 
 TAIL = 256 * 1024
+NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
 
 
 def context_tokens(path):
@@ -78,6 +81,9 @@ def main():
     if limit <= 0 and block <= 0:
         return
     hook = json.load(sys.stdin)
+    prompt = hook.get("prompt")
+    if isinstance(prompt, str) and NOT_TYPED.match(prompt):
+        return
     ctx = context_tokens(hook["transcript_path"])
     if ctx is None:
         return

@@ -90,7 +90,10 @@ pkg_install() { # pkg_install <package>...: install with the distro package mana
             as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
     dnf)    as_root dnf install -y "$@" ;;
     yum)    as_root yum install -y "$@" ;;
-    zypper) as_root zypper --non-interactive install --no-recommends "$@" ;;
+    zypper) _z=0; as_root zypper --non-interactive install --no-recommends "$@" || _z=$?
+            # 106: some repos could not refresh (mirror outage) and were skipped; the install itself was done
+            case "$_z" in 0) ;; 106) log "zypper exit 106: some repos could not refresh, packages installed from the others" ;;
+              *) die "zypper failed (exit $_z)" ;; esac ;;
     pacman) as_root pacman -S --needed --noconfirm "$@" \
               || die "pacman failed: run 'sudo pacman -Syu' first (no partial upgrades), then rerun" ;;
     apk)    as_root apk add --no-cache "$@" ;;

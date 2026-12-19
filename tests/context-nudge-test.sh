@@ -84,5 +84,16 @@ runs "$T/c.jsonl" c1; blocked && ok "after a compaction, over the limit: blocks 
 runs "$T/c.jsonl" c1; blocked && no "blocked twice after one compaction" || ok "then only reminds"
 mkdir -p "$T/state/agent-context-nudge"; : > "$T/state/agent-context-nudge/old"
 runs "$T/huge.jsonl" old; blocked && no "old empty marker: blocked again" || ok "old empty marker: counts as blocked"
+# only typed prompts count: a subagent report, a scheduled turn or a message from another session passes in silence
+runp() { # runp <transcript> <session_id> <prompt>
+  out="$(jq -nc --arg t "$1" --arg s "$2" --arg p "$3" '{hook_event_name:"UserPromptSubmit",transcript_path:$t,session_id:$s,prompt:$p}' | env XDG_STATE_HOME="$T/state" "${N[@]}" 2>&1)"; rc=$?
+}
+for p in '<task-notification><task-id>a1</task-id><status>completed</status></task-notification>' '  <cross-session-message from="x">done</cross-session-message>' '<scheduled-task name="loop">check CI</scheduled-task>'; do
+  runp "$T/huge.jsonl" n1 "$p"; [ "$rc" = 0 ] && [ -z "$out" ] && ok "not typed, 330k: silent (${p:0:24})" || no "not typed blocked or nudged: $out"
+done
+[ ! -e "$T/state/agent-context-nudge/n1" ] && ok "not typed: no block marker written" || no "not typed: marker written"
+runp "$T/huge.jsonl" n1 'next task please'; blocked && ok "the owner's next typed prompt is the one that is blocked" || no "typed after notice: $out"
+runp "$T/huge.jsonl" n2 'is 3 < 5 and a<b ?'; blocked && ok "typed prompt with a < inside: still blocked" || no "typed with <: $out"
+runp "$T/over.jsonl" n3 '<task-notification>x</task-notification>'; [ -z "$out" ] && ok "not typed, 160k: no reminder line" || no "not typed nudged: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

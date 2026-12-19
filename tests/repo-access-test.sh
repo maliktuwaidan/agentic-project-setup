@@ -35,7 +35,7 @@ R="$T/work/app"; mkdir -p "$R"; cd "$R" || exit 1; git init -q; git remote add o
 tty "agent-secrets set FORGE_TOKEN" 'glpat-test-token-123\nglpat-test-token-123\n'
 agent-repo-access setup --forge gitlab --access https --yes >"$T/out" 2>&1; rc=$?
 [ "$rc" = 3 ] && grep -q 'WARN .*fetch' "$T/out" && ok "setup ends with a check (no network: WARN, exit 3)" || no "setup rc=$rc: $(tail -3 "$T/out")"
-[ "$(git config --local --get-all credential.helper | head -1)" = "" ] && git config --local --get-all credential.helper | grep -q 'git-credential FORGE_TOKEN --user oauth2' \
+[ "$(git config --local --get-all credential.helper | head -1)" = "" ] && grep -q 'git-credential FORGE_TOKEN --user oauth2' <<<"$(git config --local --get-all credential.helper)" \
   && ok "credential helper: reset, then the store (user oauth2)" || no "credential helper"
 pw="$(printf 'protocol=https\nhost=gitlab.example.com\n\n' | git credential fill 2>/dev/null | sed -n 's/^password=//p')"
 [ "$pw" = glpat-test-token-123 ] && ok "git credential fill gets the token" || no "credential fill: $pw"
@@ -65,7 +65,7 @@ out="$(agent-forge pr land 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "lan
 R2="$T/work/svc"; mkdir -p "$R2"; cd "$R2" || exit 1; git init -q; git remote add origin https://git.example.net/o/svc.git
 agent-repo-access setup --forge forgejo --access ssh --merge none --yes >"$T/out" 2>&1
 [ "$(git remote get-url origin)" = git@git.example.net:o/svc.git ] && ok "private: remote moved to SSH" || no "ssh url: $(git remote get-url origin)"
-git config --local core.sshCommand | grep -q 'agent-secrets ssh SSH_DEPLOY$' && ok "core.sshCommand uses the store key" || no "sshCommand"
+grep -q 'agent-secrets ssh SSH_DEPLOY$' <<<"$(git config --local core.sshCommand)" && ok "core.sshCommand uses the store key" || no "sshCommand"
 grep -q 'settings/keys' "$T/out" && grep -q 'ssh-ed25519 ' "$T/out" && ok "deploy key printed with its page" || no "deploy key text"
 [ -s "$T/.ssh/agent-stack/git.example.net__o__svc/SSH_DEPLOY.pub" ] && ok "repo-scoped key .pub" || no "pub"
 out="$(agent-forge pr merge 1 2>&1)"; grep -q "policy 'none'" <<<"$out" && ok "merge none: push only" || no "none: $out"

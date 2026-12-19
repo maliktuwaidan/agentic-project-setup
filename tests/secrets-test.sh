@@ -65,13 +65,13 @@ agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && ok "ssh-new" || no "ss
 grep -rl 'OPENSSH PRIVATE KEY' "$T" --exclude=agent-stack-ed25519 >/dev/null 2>&1 && no "plain private key on disk" || ok "no plain private key on disk"
 agent-secrets ssh-new SSH_KIT --global >/dev/null 2>&1 && no "ssh-new over an existing key" || ok "existing key needs --replace"
 exec 7>"$T/install.lock"; flock -n 7   # as bootstrap does: the agent started below must not keep the lock
-agent-secrets ssh-load SSH_KIT >/dev/null 2>&1 && SSH_AUTH_SOCK="$SOCK" ssh-add -L | grep -qF "$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")" \
+agent-secrets ssh-load SSH_KIT >/dev/null 2>&1 && grep -qF "$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")" <<<"$(SSH_AUTH_SOCK="$SOCK" ssh-add -L)" \
   && ok "ssh-load puts the key in the agent" || no "ssh-load"
 exec 7>&-; flock -n "$T/install.lock" true && ok "ssh-agent does not keep the install lock" || no "ssh-agent keeps the install lock"
-agent-secrets ssh SSH_KIT -G example.com 2>/dev/null | grep -q "^identityagent $SOCK" && ok "ssh uses the kit agent socket" || no "ssh -G"
+grep -q "^identityagent $SOCK" <<<"$(agent-secrets ssh SSH_KIT -G example.com 2>/dev/null)" && ok "ssh uses the kit agent socket" || no "ssh -G"
 old="$(cut -d' ' -f2 "$T/.ssh/agent-stack/global/SSH_KIT.pub")"
 agent-secrets ssh-new SSH_KIT --global --replace >/dev/null 2>&1
-SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null | grep -qF "$old" && no "rotated key still in agent" || ok "rotate: old key leaves the agent"
+grep -qF "$old" <<<"$(SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null)" && no "rotated key still in agent" || ok "rotate: old key leaves the agent"
 ssh-keygen -q -t ed25519 -N '' -f "$T/plainkey"
 agent-secrets ssh-import SSH_REPO "$T/plainkey" >/dev/null 2>&1 && [ ! -e "$T/plainkey" ] && [ -s "$T/.ssh/agent-stack/github.com__acme__app/SSH_REPO.pub" ] \
   && ok "ssh-import: repo scope, plain file removed" || no "ssh-import"

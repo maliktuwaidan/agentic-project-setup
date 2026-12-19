@@ -1,8 +1,11 @@
 #!/bin/sh
 # agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU or 70% of its memory (decision 49).
-#   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command.
-#                            UserPromptSubmit: the first message of a conversation. Waits in the queue, then allows
-#                            (no output); still over a limit after AGENT_CPU_WAIT: refuses, with the numbers
+#   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the
+#                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
+#                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
+#                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
+#                            passes at once. UserPromptSubmit: the first message of a conversation is never held; over a
+#                            limit it goes in with one line of context that says the server is busy
 #   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 under both limits, 1 over one
 #   agent-cpu-gate run -- <cmd> [args...]
 #                            heavy runs (full tests, preflight, release), one at a time on the machine: flock on
@@ -89,22 +92,27 @@ waiting() { # processes in the queue, its head included
 case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
-    f="$(printf '%s' "$in" | jq -r '[.hook_event_name // "", .tool_name // "", .transcript_path // ""] | join("\n")' 2>/dev/null)" || exit 0
+    # 4th line "1": a Bash command made only of look or stop commands, and filters after a pipe (try: a jq with no regex says no)
+    f="$(printf '%s' "$in" | jq -r '
+      def plain: "( [^;&|`$()<>]*)?$";
+      def look: test("^(rtk )?(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*)" + plain);
+      def filt: test("^(head|tail|sort|grep|wc|cut)" + plain);
+      (.tool_input.command // "" | if type == "string" then gsub("^\\s+|\\s+$"; "") else "" end) as $c
+      | (try (($c | length) > 0 and ($c | length) < 400 and ($c | test("[`$()<>\n]") | not)
+              and ([$c | splits(" *(\\|\\||&&|;|\\|) *")] | (.[0] | look) and all(.[1:][]; look or filt))) catch false) as $p
+      | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end)] | join("\n")' 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
-    quick=quick
-    case "$event" in
-      UserPromptSubmit)   # only a conversation with no answer yet; no path: cannot tell, let it pass
-        [ -n "$log" ] || exit 0
-        ! grep -qm1 '"type" *: *"assistant"' "$log" 2>/dev/null || exit 0 ;;
-      *) case "$tool" in Agent|Workflow) quick= ;; esac ;;   # agents sent together: a fresh sample each, so one start counts for the next
-    esac
+    if [ "$event" = UserPromptSubmit ]; then   # only a conversation with no answer yet; no path: cannot tell, say nothing
+      [ -n "$log" ] || exit 0
+      ! grep -qm1 '"type" *: *"assistant"' "$log" 2>/dev/null || exit 0
+      over quick || exit 0
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%). First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX"
+      exit 0
+    fi
+    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look and stop commands: never held
+    quick=quick; case "$tool" in Agent|Workflow) quick= ;; esac   # agents sent together: a fresh sample each, so one start counts for the next
     admit "$WAIT" "$quick" && exit 0
-    n="CPU gate: waited $WAIT s in the queue, the server is still over a limit. CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)."
-    if [ "$event" = UserPromptSubmit ]; then
-      printf '{"decision":"block","reason":"%s Not sent. Send it again to go back in the queue. Limits: AGENT_CPU_MAX and AGENT_MEM_MAX in ~/.claude/settings.json env (100 = off)."}\n' "$n"
-    else
-      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s Not started. A background run or agent of yours still works: end the turn, its notice wakes you. Else send the same call again, it goes back in the queue. After 3 refusals stop and tell the owner these numbers (a subagent: report them to the main session). Stop only what you started (TaskStop)."}}\n' "$n"
-    fi ;;
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: waited %s s in the queue, the server is still over a limit. CPU %s%% (limit %s%%), memory %s%% (limit %s%%). This is a wait, not an error: do not drop the task and do not report it as failed. Send the same call again, it goes back in the queue; repeat until it starts. A background run or agent of yours still works: you may end the turn instead, its notice wakes you. To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$WAIT" "$C" "$MAX" "$M" "$MMAX" ;;
   status)
     r=0; over || r=1   # r=0: over a limit
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
