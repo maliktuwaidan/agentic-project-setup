@@ -18,6 +18,7 @@ All lines must say `PASS`. `claude plugin details <name>` shows each plugin's al
 | sha256 mismatch | upstream asset changed | stop. Do not bypass. Check the release, then update the pin. |
 | deny rules, all Bash allowed | `settings.json` edited by hand | run `./bootstrap.sh` again (merge keeps your rules) |
 | token budgets | a large `CLAUDE.md`, a new plugin, or a token env removed | read the `agent-token-audit` table; move content to on-demand docs, restore env |
+| skill NAME twice (warning) | an own skill, often a link to a copy in a repo, has the name of an enabled plugin's skill | a copy: move it out of `~/.claude/skills` (for example to `~/.claude/skills-disabled/`); your own version: rename it |
 | claude version | older than 2.1.285 (warning) | `claude update` |
 | secret seen: NAME (...) seen in: FILE | a stored value is in a Claude transcript or shell history | rotate it: `agent-secrets set NAME` (and change it at the source), or `agent-secrets ssh-new NAME --replace` and swap the key on the forge. Then remove the file or line if you want. |
 | plain kit deploy key | an older kit's `~/.ssh/agent-stack-kit` is still there | `agent-lessons push-key` (moves it into the store) |

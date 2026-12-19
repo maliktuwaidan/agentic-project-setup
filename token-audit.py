@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True   # no __pycache__ next to the installed copy
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # its module sits beside it, also under python -I
-from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of
+from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills
 
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
@@ -206,7 +206,8 @@ def main():
     start_total = core_chars + main_chars + proj_chars
     sub_total = core_chars + proj_chars
     desc_total = 0
-    for key, d in plugin_dirs(CLAUDE, settings).items():
+    plugins = plugin_dirs(CLAUDE, settings)
+    for key, d in plugins.items():
         if d is None:
             add("WARN", f"plugin {key}", "enabled but install folder not found; not measured")
             continue
@@ -242,6 +243,8 @@ def main():
         f"{tok(start_total)} / {BUDGET['SESSION_START']} tok")
     add("PASS" if tok(desc_total) <= BUDGET["DESCRIPTIONS"] else "FAIL", "descriptions",
         f"{tok(desc_total)} / {BUDGET['DESCRIPTIONS']} tok")
+    for name, text in copied_skills([CLAUDE / "skills"] + ([repo / ".claude" / "skills"] if repo else []), plugins, tok):
+        add("WARN", f"skill {name} twice", text)
     cap = listing_cap(settings)
     if cap and desc_total > cap:
         add("WARN", "descriptions on a 200K window", f"about {desc_total} / {cap} chars: Claude Code drops the rest, so skills may "
