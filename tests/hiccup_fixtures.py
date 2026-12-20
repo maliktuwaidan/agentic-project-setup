@@ -50,11 +50,15 @@ def relays(P, A, B0):
             if tool:
                 v.call("Bash", {"command": f"git log -1 --oneline HEAD~{i}"}, "abc", ctx=ctx)
             v.say("Noted, the build session is still running.", ctx=ctx)
-        v.prompt("thanks"); v.say("done", ctx=ctx)   # a typed turn is no relay
+        if sid == "rl3":   # a note with typed text behind it is the owner's turn, not a 5th relay
+            v.prompt(note + "\nis it still running?"); v.say("Yes.", ctx=ctx)
+        v.prompt("thanks, now run the tests"); v.call("Bash", {"command": "pytest -q -x"}, "3 passed", ctx=ctx)   # a later turn's tool call ends no relay turn
         v.save(f"{P}/-a/{sid}.jsonl")
     w = S("w1", A, B0 + 4000); w.prompt("wait for the gate")   # A8: the prescribed wait call and owner waits are no slow command
     w.call("Bash", {"command": "timeout 170 sh -c 'until [ -e gate.log.done ]; do sleep 10; done'"}, "", wait=170)
     w.call("mcp__ccd_session__start_session", {"title": "x"}, "started", wait=377)
+    x = S("w2", A, B0 + 4000); x.prompt("build")   # A8: a slow command chained to a wait call still counts
+    x.call("Bash", {"command": "timeout 170 sh -c 'until [ -e a.done ]; do sleep 10; done'; make all"}, "built", wait=900); x.save(f"{P}/-a/w2.jsonl")
     w.call("AskUserQuestion", {"questions": []}, "a", wait=600); w.save(f"{P}/-a/w1.jsonl")
 
 

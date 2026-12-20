@@ -24,7 +24,7 @@ TRIGGERS = {
     "E5": (5, "G", "relay-only turns (3 over 200k)"),
 }
 START_CAP, RELAY_CTX, RELAY_BIG = 60_000, 200_000, 3
-WAIT = re.compile(r"\btimeout (\d{1,2}|1[0-7]\d) (ba)?sh -c ['\"]\s*until\b")   # A8: the prescribed wait call of a subagent, not a slow command
+WAIT = re.compile(r"\s*timeout (\d{1,2}|1[0-7]\d)s? (ba)?sh -c (['\"])\s*until\b.*\bdone\s*\3\s*$")   # A8: the prescribed wait call alone, not a slow command
 RELAY = re.compile(r"<(side-sessions-event|cross-session-message)\b")   # E5: a session note or a message from another session
 SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
 ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL(ED)?\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)

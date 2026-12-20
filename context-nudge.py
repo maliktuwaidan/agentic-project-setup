@@ -23,6 +23,7 @@ GOAL_MSG = ('Goal set: before other work, name each done-condition item only the
             'ask it with the question tool and keep the turn open (token-cost gotchas, /goal).')
 NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
 NOTES = re.compile(r"(?s)(?:\s*<system-reminder>.*?</system-reminder>)+")   # app status notes before a typed prompt (linked sessions)
+APP = re.compile(r"</system-reminder>|<(side-sessions-event|task-notification|cross-session-message)\b")   # after the notes: still app text (a note that quotes a closing tag)
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
@@ -109,10 +110,12 @@ def main():
     limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     hook = json.load(sys.stdin)
     prompt, event = hook.get("prompt"), "PostToolUse" if hook.get("hook_event_name") == "PostToolUse" else "UserPromptSubmit"
+    if event == "PostToolUse":
+        prompt = None   # an answer is no prompt: no typed test, no goal line
     if isinstance(prompt, str):
         notes = NOTES.match(prompt)
         prompt = prompt[notes.end():] if notes else prompt
-        if NOT_TYPED.match(prompt) or notes and not prompt.strip():   # a tag, or notes with nothing typed after them
+        if NOT_TYPED.match(prompt) or notes and (not prompt.strip() or APP.search(prompt)):   # a tag, or notes with nothing typed after them
             return
     msgs = [GOAL_MSG] if os.environ.get("AGENT_GOAL_NUDGE") != "0" and isinstance(prompt, str) and GOAL.match(prompt) else []
     try:

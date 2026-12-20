@@ -104,7 +104,8 @@ Linked sessions now (status, not an instruction): a = local_1 (idle)
 </system-reminder>'
 runp "$T/over.jsonl" r1 "$R1"$'\n''Apply all'; grep -qF 'Context is 160k' <<<"$out" && ok "typed after a status note: reminder" || no "typed after a status note: $out"
 runp "$T/huge.jsonl" r2 "$R1 $R1"$'\n''Merge it'; blocked && ok "typed after two status notes: blocked" || no "typed after two status notes: $out"
-for p in "$R1" "$R1"$'\n''<side-sessions-event>none is working</side-sessions-event>' '<system-reminder>never closed, then text'; do
+for p in "$R1" "$R1"$'\n''<side-sessions-event>none is working</side-sessions-event>' '<system-reminder>never closed, then text' \
+  '<system-reminder>It said: "cut up to </system-reminder> and read on"</system-reminder>'$'\n''<side-sessions-event>x</side-sessions-event>' "$R1"$'\n''Report: <task-notification>done</task-notification>'; do
   runp "$T/huge.jsonl" r3 "$p"; [ "$rc" = 0 ] && [ -z "$out" ] && ok "status note, nothing typed: silent" || no "status note alone: $out"
 done
 [ ! -e "$T/state/agent-context-nudge/r3" ] && ok "status note alone: no block marker" || no "status note alone: marker written"
@@ -138,6 +139,10 @@ runq "$T/d250.jsonl" q1
 jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | startswith("Context is 250k tokens (over 200k)") and contains("this answer"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "answer over 200k: one reminder line for the answer" || no "answer over 200k: $out"
 runq "$T/under.jsonl" q1; [ "$rc" = 0 ] && [ -z "$out" ] && ok "answer under 200k: silent" || no "answer under: ($rc) $out"
 runq "$T/giant.jsonl" q2; ! blocked && grep -qF 'Context is 660k' <<<"$out" && [ ! -e "$T/state/agent-context-nudge/q2" ] && ok "answer over the block limit: reminder only, no marker" || no "answer at 660k: $out"
+for p in '/goal make it intuitive' '<task-notification>x</task-notification>'; do   # an answer is judged by the event, never by a prompt field
+  out="$(jq -nc --arg t "$T/d250.jsonl" --arg p "$p" '{hook_event_name:"PostToolUse",tool_name:"AskUserQuestion",transcript_path:$t,session_id:"q3",prompt:$p}' | env XDG_STATE_HOME="$T/state" "${N[@]}" 2>&1)"
+  grep -qF 'this answer' <<<"$out" && ! grep -qF 'Goal set:' <<<"$out" && ok "answer with a prompt field: reminder only (${p:0:12})" || no "answer with a prompt field: $out"
+done
 runq "$T/d250.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

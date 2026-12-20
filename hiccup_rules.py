@@ -139,8 +139,9 @@ def read(path):
 
 
 def hit(out, tid, ev, note="", need=0):
-    """ev: list of (ts, line, file label, text). need: a lower count that also fires (off when the trigger is off)."""
-    if not ev or limit(tid) == 0 or len(ev) < (need or limit(tid)):
+    """ev: list of (ts, line, file label, text). need: a lower count that fires while the threshold is the default."""
+    n = limit(tid)
+    if not ev or n == 0 or len(ev) < (need if need and n == TRIGGERS[tid][0] else n):
         return
     t = [e[0] for e in ev if e[0]]
     out.append({"id": tid, "name": TRIGGERS[tid][2], "home": TRIGGERS[tid][1], "count": len(ev), "note": note,
@@ -170,7 +171,7 @@ def rules(th, label, out):
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"]) and not hm.WAIT.search(c["cmd"])
+    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"]) and not hm.WAIT.match(c["cmd"])
                     and "CPU gate: waited" not in c["res"]])   # held in the gate's queue, then refused: it never ran
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
