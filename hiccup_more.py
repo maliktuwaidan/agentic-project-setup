@@ -21,8 +21,28 @@ def session_files(main):
 TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
-    "E5": (5, "G", "relay-only turns (3 over 200k)"),
+    "E5": (5, "G", "relay-only turns (3 over 200k)"), "B5": (1, "G", "release sent over 200k context"),
 }
+QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
+DENIED = re.compile(r"classifier|auto mode|\bdenied\b", re.I)          # A8: refused by a permission verdict, never ran
+RELEASE = re.compile(r"\b(agent-forge pr (land|merge)|gh pr merge)\b|\.sh (merge|release|deploy)\b|[\w-]*(deploy|release)[\w-]*\.sh\b"
+                     r"|\bgit push\b[^;&|\n]*[\s:+](main|master)(?![\w/.-])|\bmake\b[^;&|\n]*\b(deploy|release)\b")
+DRY = re.compile(r"--help\b|--dry-run\b")
+# B5: shortcut: a deploy script only named as an argument (cat, grep) also matches, tighten when it false-alarms
+
+
+def ran(c):
+    """A8: seconds the command itself ran: from its call-started record; without one, 0 for a denial or a queue hold."""
+    if not (c["ts"] and c["rts"]) or not c.get("sts") and (QUEUED.search(c["res"]) or c["err"] and DENIED.search(c["res"])):
+        return 0
+    return c["rts"] - (c.get("sts") or c["ts"])
+
+
+def in_a1(e, threads, out):
+    """A PermissionDenied hook event of a call that A1 already counts: one finding, not two."""
+    a1 = {f["evidence"][0]["file"] for f in out if f["id"] == "A1" and f["evidence"]}
+    return any(c["err"] and c["name"] == e.get("tool_name") and c["rts"] and abs(c["rts"] - e.get("ts", 0)) < 5
+               for i, th in enumerate(threads) if ("main" if i == 0 else os.path.basename(th["path"])) in a1 for c in th["calls"])
 START_CAP, RELAY_CTX, RELAY_BIG = 60_000, 200_000, 3
 WAIT = re.compile(r"\s*timeout (\d{1,2}|1[0-7]\d)s? (ba)?sh -c (['\"])\s*until\b.*\bdone\s*\3\s*$")   # A8: the prescribed wait call alone, not a slow command
 RELAY = re.compile(r"<(side-sessions-event|cross-session-message)\b")   # E5: a session note or a message from another session
@@ -112,6 +132,9 @@ def rules(threads, hit, out):
     s = next((x for x in m["msgs"] if x["ctx"]), None)
     if s and s["ctx"] > START_CAP:
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
+    ctx = lambda c: next((x["ctx"] for x in reversed(m["msgs"]) if x["line"] <= c["line"]), 0)   # the message that holds the call
+    hit(out, "B5", [(c["ts"], c["line"], "main", f"context {ctx(c)}: {c['cmd'][:70]}") for c in m["calls"] if c["name"] == "Bash"
+                    and RELEASE.search(c["cmd"]) and not DRY.search(c["cmd"]) and ctx(c) > RELAY_CTX])
     relay, ends = [], [p["line"] for p in m["prompts"][1:]] + [float("inf")]
     for p, end in zip(m["prompts"], ends):   # E5: the turn's only input is another session's note, its output is text only
         turn = [x for x in m["msgs"] if p["line"] < x["line"] < end]

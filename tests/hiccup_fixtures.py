@@ -15,10 +15,12 @@ class S:
         s.n += 1
         s.rec(dict({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "text", "text": text}],
                "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}}, **kw))
-    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000):
+    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000, start=None):
         s.n += 1; tid = f"t{s.sid}{s.n}"
         s.rec({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}],
                "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}})
+        if start is not None:   # the app's call-started record: the command itself began this many seconds after the call
+            s.rec({"type": "call-started", "toolUseId": tid, "name": name}, start)
         s.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": res, "is_error": err}]}}, wait)
     def sys(s, **kw):
         s.rec(dict({"type": "system"}, **kw))
@@ -60,6 +62,29 @@ def relays(P, A, B0):
     x = S("w2", A, B0 + 4000); x.prompt("build")   # A8: a slow command chained to a wait call still counts
     x.call("Bash", {"command": "timeout 170 sh -c 'until [ -e a.done ]; do sleep 10; done'; make all"}, "built", wait=900); x.save(f"{P}/-a/w2.jsonl")
     w.call("AskUserQuestion", {"questions": []}, "a", wait=600); w.save(f"{P}/-a/w1.jsonl")
+
+
+def timing(P, A, B0, live):
+    """A8 from the command's own start, a hook denial inside A1 counted once, B5 release over 200k context (invented text)."""
+    deny = "Permission for this action has been denied by the auto mode classifier. Reason: not asked for."
+    for sid, res, err, start, wait in (("t8a", deny, True, None, 312), ("t8b", "CPU gate: waited 600 s in the queue, then ran.\nbuilt", False, None, 640),
+                                       ("t8c", "built", False, 300, 5), ("t8d", "built", False, 5, 130)):
+        v = S(sid, A, B0); v.prompt("build it"); v.call("Bash", {"command": "make all"}, res, err, wait=wait, start=start); v.save(f"{P}/-a/{sid}.jsonl")
+    os.makedirs(live, exist_ok=True)
+    for sid, n in (("da1", 2), ("da2", 1)):   # da1: 2 classifier denials and 1 more error fire A1; da2: 1 denial, A6 alone
+        v, rows = S(sid, A, B0), []; v.prompt("clean up")
+        for i in range(n):
+            v.call("Bash", {"command": f"rm -r out{i}"}, deny, True)
+            rows.append({"hook_event_name": "PermissionDenied", "tool_name": "Bash", "reason": "not asked for", "ts": v.t - 1})
+        if n == 2:
+            v.call("Read", {"file_path": f"{A}/gone.md"}, "File does not exist.", True)
+        v.save(f"{P}/-a/{sid}.jsonl"); open(f"{live}/{sid}.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+    for sid, cmd, ctx in (("rel1", "gh pr checks 7 --watch && gh pr merge 7 --squash", 250_000), ("rel2", "gh pr merge 7 --squash", 150_000),
+                          ("rel3", "gh pr view 7; ./deploy.sh --dry-run", 250_000), ("rel4", "git status", 250_000),
+                          ("rel5", "git push -u origin main", 233_000), ("rel6", "make deploy", 424_000), ("rel7", "git push origin feat/main-fix", 250_000)):
+        v = S(sid, A, B0); v.prompt("ship it"); v.call("Bash", {"command": cmd}, "done", ctx=ctx); v.save(f"{P}/-a/{sid}.jsonl")
+    g = S("rel4a", A, B0); g.prompt("land it"); g.call("Bash", {"command": "gh pr merge 7 --squash"}, "merged", ctx=250_000)
+    g.save(f"{P}/-a/rel4/subagents/agent-a.jsonl")   # a subagent thread: no B5
 
 
 def alarms(P, A, B0):
