@@ -206,7 +206,7 @@ def simple(s):
             if any(c in ";|()" for c in t) or t in ("&", "&&"):
                 segs += [cur] + reads
                 cur, reads = [], []
-            wr = ">" in t and "(" not in t
+            wr = ">" in t and "<" not in t and "(" not in t  # `<>` opens for reading too
             rd = "<" in t and not wr and "(" not in t  # judged as a path, in a segment of its own after the command
             continue
         cur.append(t)
