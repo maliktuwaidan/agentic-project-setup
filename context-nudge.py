@@ -112,6 +112,32 @@ def reminder(hook, limit, block, answer=False):
             + "; a session started for the next request is detached and reports to the owner (token-cost section 1).")
 
 
+def in_turn(hook, limit):
+    """Any tool call in the main session: one line per 50k step past limit. Subagents (agent_id, agent_type, .../subagents/ transcript) never."""
+    path, sid = hook.get("transcript_path"), hook.get("session_id")
+    if hook.get("agent_id") or hook.get("agent_type") or not sid or not path or "/subagents/" in path:
+        return
+    ctx = context_tokens(path)
+    if ctx is None or ctx < limit:
+        return
+    step = (ctx - limit) // 50000
+    d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "agent-context-nudge")
+    f = os.path.join(d, os.path.basename(str(sid)) + ".step")
+    try:
+        os.makedirs(d, exist_ok=True)
+        last = int(open(f).read()) if os.path.exists(f) else -1
+        if step == last:
+            return
+        with open(f, "w") as fh:
+            fh.write(str(step))   # a lower step (after a compaction) re-arms quietly
+    except (OSError, ValueError):
+        return
+    if step > last:
+        msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). Hand the rest of this task to a fresh agent with a "
+               "done-and-left note: what is done, what is left, the uncommitted state.")
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}))
+
+
 def main():
     limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     hook = json.load(sys.stdin)
@@ -120,8 +146,12 @@ def main():
         if limit > 0 and STARTED.search(json.dumps(hook.get("tool_response"))):
             print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": DETACH}}))
         return
+    if event == "PostToolUse" and hook.get("tool_name") != "AskUserQuestion":
+        if limit > 0:
+            in_turn(hook, limit)
+        return
     if event == "PostToolUse":
-        prompt = None   # an answer is no prompt: no typed test, no goal line
+        prompt = None  # an answer is no prompt: no typed test, no goal line
     if isinstance(prompt, str):
         notes = NOTES.match(prompt)
         prompt = prompt[notes.end():] if notes else prompt
