@@ -7,7 +7,7 @@ mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'
 {"env":{"MY":"1","PONYTAIL_QUIET_STARTUP":"0"},
  "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)","Read(~/.ssh/**)","mcp__plugin_graphify_graphify"],"ask":["Bash(git reset --hard*)","Bash(gh release *)","Bash(docker *)"],"allow":["Bash(git *)","Bash(gh *)","Bash(npm test)"]},
- "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-post-hook"}]}]},
+ "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-post-hook"}]},{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"\"$HOME/.local/bin/agent-context-nudge\"","timeout":5}]}]},
  "sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false,
    "excludedCommands":["git push *","gh *","docker *"],"filesystem":{"allowWrite":["~/.npm","~/.cache"]},
    "network":{"allowedDomains":["github.com","example.com"]},

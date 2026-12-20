@@ -26,9 +26,9 @@ NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross
 NOTES = re.compile(r"(?s)(?:\s*<system-reminder>.*?</system-reminder>)+")   # app status notes before a typed prompt (linked sessions)
 APP = re.compile(r"</system-reminder>|<(side-sessions-event|task-notification|cross-session-message)\b")   # after the notes: still app text (a note that quotes a closing tag)
 START = "mcp__ccd_session__start_session"
-STARTED = re.compile(r"session_id\W{1,4}local_\w")   # "(session_id: local_<id>"; a proposed or opening session has only a task_id
+STARTED = re.compile(r"session_id\W{1,6}local_\w")   # "(session_id: local_<id>"; a proposed or opening session has only a task_id
 DETACH = ("Session started: detach it in this turn (detach_session) unless a named later step in this session needs its result; "
-          "its brief says it reports to the owner (token-cost section 1).")
+          "if its brief does not say it reports to the owner, tell it so (token-cost section 1).")
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
