@@ -4,7 +4,7 @@
 
 | Layer | Part | On when |
 |---|---|---|
-| Server, always | superpowers, ponytail, graphify, diagram-design, i-have-adhd, RTK | always |
+| Server, always | superpowers, ponytail, diagram-design, i-have-adhd (plugins); graphify (CLI, copied skill, 3 hooks; decision 56); RTK | always |
 | Server, always | grilling, domain-modeling, grill-with-docs, retro, writing-for-agents | always (retro and grill-with-docs only when the user types them) |
 | Server, always | deployment-patterns, canary-watch | always (used only for deploy work) |
 | Server, default on | icm-architect | used only when asked to build, restructure or map a workspace. `WITH_ICM=0` skips it. |
@@ -61,14 +61,14 @@
 | 23 | `agent-secrets` vs `fnox mcp` vs 1Password `op run` vs plain `~/.ssh` keys | `agent-secrets` owns secret use: one store (fnox, age now; other fnox backends later), one allowlist, one `run`, SSH keys served by ssh-agent (decision 32). `fnox mcp` is not added: its `get_secret` tool returns values to the model. |
 | 24 | Retired by decision 31 (was: sandbox `credentials` vs Read deny rules) | |
 | 25 | Retired by decision 31 (was: `agent-guard` vs deny rules) | |
-| 26 | graphify CLI vs graphify MCP (same plugin) | The CLI owns code search (core rule 2). The MCP tools are denied: same graph, bigger default answers, fewer lookups. The plugin still starts the server (Claude Code has no global switch for one plugin server). |
+| 26 | graphify CLI vs graphify MCP | The CLI owns code search (core rule 2). The MCP server is not installed: the kit has no graphify plugin (decision 56), and an update removes it. |
 | 27 | `agent-forge` (incl. `pr land`) vs `gh` vs `forge` vs a merge skill | `agent-forge` owns PRs and merges in repos set up by `agent-repo-access` (`.claude/rules/forge.md`). It calls `gh` on github.com and `forge` elsewhere, waits for green checks and follows `.merge`. Repos not set up keep plain `gh`. |
 | 28 | Credential helpers: `gh auth setup-git` vs `agent-secrets git-credential` | Repo helper (HTTPS push) is local to the repo and resets other helpers first. Dependency helpers are per host in the global config; github.com is skipped when `gh auth setup-git` is on, so they never compete. |
 | 29 | `token-cost` skill vs superpowers subagent-driven-development (resume the implementer) and `superpowers:diagnosing-superpowers` | `token-cost` owns agent size, briefs and resume: `MAIN.md` section 7 says it beats plugin skills there (a fix round goes to a fresh agent once the implementer is over 150k). Since decision 44 it also owns what runs in parallel: independent tasks go out together, one worktree per writer, where superpowers runs implementers one by one. superpowers still owns the plan and the reviews. `agent-token-usage` measures first; `diagnosing-superpowers` then explains one session. |
 | 30 | `lean-worker` vs general-purpose vs Explore | Explore: read-only search. `lean-worker`: one bounded edit with no MCP tool, skill or subagent. General-purpose: everything else. Reviews stay with the reviewer the plan names. |
 | 31 | `agent-hiccups` vs `agent-token-usage` vs upstream `retro` | `agent-token-usage`: token hot spots across sessions (weekly). `agent-hiccups`: hiccups and time lost per session, for the audit. `retro` keeps its 7 environment categories; the kit's `hiccups.md` (lesson skill) runs first in `/retro` and feeds the same inboxes and ladder. |
 | 32 | `agent-clean` vs Claude Code `cleanupPeriodDays`, `claude purge` and `claude rm` | `cleanupPeriodDays` (30 days) stays the age limit for what `/retro` did not delete. `claude purge` removes a whole project with its auto memory: never used. `claude rm` drops only a background session's row and worktree: `agent-clean` calls it first, and keeps the session when it refuses. |
-| 33 | An own skill vs the same skill in a plugin (seen with a linked `graphify` copy) | The plugin owns it. `agent-token-audit` warns about the second one; it does not remove it. |
+| 33 | An own skill vs the same skill in a plugin | The plugin owns it. `agent-token-audit` warns about the second one; it does not remove it. (First seen with a linked `graphify` copy; the kit now owns that skill, and an own `~/.claude/skills/graphify` moves to the backup folder.) |
 | 34 | A server-level `.mcp.json` vs sessions: every session starts its own copy of each stdio MCP server | `agent-mcp-share import FILE`: one shared copy behind the bridge, the entry keeps its name (decision 55). Per-repo servers with state (Playwright with `--isolated`, graphify) stay per session |
 
 ## C. Deadlock and interference checks
@@ -94,7 +94,7 @@
 | 17 | icm-architect Restructure moves kit files that rules forbid editing | Avoided | `MAIN.md` section 2.8 lists the files it never moves. ICM itself archives, never deletes, and waits for approval of the migration map. | |
 | 18 | `viz.html` loads cytoscape and marked from jsDelivr with no SRI | Known limit | Only on request; not for private material. Scripts themselves are standard-library Python with no network. | |
 | 19 | icm-architect has no upstream tags, so Renovate cannot track it | Known limit | Pinned by commit SHA (`ICM_REF`); `fetch_src_sha` checks the fetched HEAD. Bump by hand. | |
-| 20 | uv global Python pin (for graphify hooks) clashes with the user's own uv projects | Guarded | Pinned only when uv's default Python is outside `>=3.11.5,<3.15` and `~/.config/uv/.python-version` does not exist. A project `.python-version` still wins over the global pin; a project whose `requires-python` needs 3.15+ must add its own `.python-version`. | `tests/distro.sh` runs the hook with plain `uvx` |
+| 20 | uv global Python pin (for graphify hooks) clashes with the user's own uv projects | Fixed | The kit no longer writes the pin (decision 56: the hooks run the installed CLI, not `uvx`). A pin from an older kit stays in `~/.config/uv/.python-version`; a project `.python-version` still wins over it. | `tests/distro.sh` runs the hook with the CLI |
 | 21 | Commands outside the sandbox read any file (`git diff --no-index`, `gh api -F x=@file`, a symlink in the repo) | Retired | No sandbox since decision 31. | |
 | 22 | Agent rewrites the files that steer unsandboxed commands (`.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json`, `~/.local/bin`) | Retired | No sandbox since decision 31. | |
 | 23 | `agent-secrets run` runs outside the sandbox | Retired | No sandbox since decision 31. | |

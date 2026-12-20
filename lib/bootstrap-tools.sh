@@ -160,15 +160,6 @@ install_rtk() {
 install_graphify_cli() {
   log "installing graphify CLI ${GRAPHIFY_PY} (Python ${GRAPHIFY_PYREQ})"
   uv tool install --force --python "$GRAPHIFY_PYREQ" "graphifyy==${GRAPHIFY_PY}" >/dev/null
-  # the plugin hooks run plain uvx, which uses uv's default Python. If that is outside the range
-  # (Fedora 45 ships 3.15: no tree-sitter wheels, needs gcc), pin uv's global default, unless the user has one.
-  local pin="${XDG_CONFIG_HOME:-$HOME/.config}/uv/.python-version" def
-  [ -f "$pin" ] && return 0
-  def="$(cd "$HOME" && uv python find 2>/dev/null)" || def=""
-  if [ -z "$def" ] || ! "$def" -c 'import sys; sys.exit(not ((3, 11, 5) <= sys.version_info[:3] < (3, 15)))'; then
-    (cd "$HOME" && uv python pin --global "$GRAPHIFY_PYREQ" >/dev/null)
-    log "uv default Python pinned to $GRAPHIFY_PYREQ in $pin (for graphify hooks)"
-  fi
 }
 
 pick_python() { # a Python 3.8+ for agent-token-audit: distro first, else the uv one graphify uses

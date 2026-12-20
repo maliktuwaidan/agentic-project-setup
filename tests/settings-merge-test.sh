@@ -6,7 +6,7 @@ KIT="$1"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config"; unset
 mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'
 {"env":{"MY":"1","PONYTAIL_QUIET_STARTUP":"0"},
- "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)","Read(~/.ssh/**)"],"ask":["Bash(git reset --hard*)","Bash(gh release *)","Bash(docker *)"],"allow":["Bash(git *)","Bash(gh *)","Bash(npm test)"]},
+ "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)","Read(~/.ssh/**)","mcp__plugin_graphify_graphify"],"ask":["Bash(git reset --hard*)","Bash(gh release *)","Bash(docker *)"],"allow":["Bash(git *)","Bash(gh *)","Bash(npm test)"]},
  "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]},
  "sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false,
    "excludedCommands":["git push *","gh *","docker *"],"filesystem":{"allowWrite":["~/.npm","~/.cache"]},
@@ -33,6 +33,8 @@ chk "rtk hook kept"           '[.hooks.PreToolUse[].hooks[].command] | index("rt
 chk "CPU gate once on agents and commands" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash" and .[0].hooks[0].timeout == 3600'
 chk "CPU gate once on prompts" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].hooks[0].timeout == 30'
 chk "secret guard hook once, Bash only" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-secret-guard"))] | length == 1 and .[0].matcher == "Bash" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
+chk "graphify reminders (decision 56): search, read, compact, once each after 2 merges" '[.hooks.PreToolUse[], .hooks.SessionStart[] | select(.hooks[0].command | contains("graphify\" hook-guard")) | [.matcher, (.hooks[0].command | split(" ") | last), .hooks[0].timeout]] == [["Bash|Grep","search",10],["Read|Glob","read",10],["compact","compact",10]]'
+chk "graphify MCP deny rule removed with the plugin" '(.permissions.deny | index("mcp__plugin_graphify_graphify")) == null'
 chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
 chk "context nudge hook once, not async" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].hooks[0].timeout == 5 and (.[0].hooks[0] | has("async") | not)'
@@ -69,7 +71,7 @@ merge_settings "$s2" >/dev/null
 chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
-chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards and call cap in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*"])'
+chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards, call cap and graphify reminders in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*", "Bash|Grep", "Read|Glob"])'
 chk "call cap hook once, every tool" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-call-cap"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
 jq '.env.AGENT_CPU_MAX = "80"' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
 chk "own AGENT_CPU_MAX kept" '.env.AGENT_CPU_MAX == "80"'
