@@ -58,7 +58,7 @@ No Mermaid, ASCII or PlantUML unless asked. Before drawing or saving one: `DETAI
 
 - Before planning, any Agent call, a ship, a check run by hand before or `/goal`: load the `token-cost` skill. It beats plugin skills on subagent use.
 - Independent steps: always parallel subagents, one worktree per writer. A call held in the CPU or memory queue: let it wait; after 10 min send it again, never drop the task.
-- Request wrapped up, context over 300k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file.
+- Request wrapped up, context over 200k: offer a fresh session (`/clear` or new) before taking the next one, reading only the state or plan file. A release and a `/retro` are task boundaries: offer it before taking them.
 - `graphify update .` after each finished plan task only.
 - `CLAUDE.md` files hold pointers, not content. Never `@`-import large docs.
 
