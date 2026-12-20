@@ -43,7 +43,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
 | Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
 | Auto-compact window (`autoCompactWindow`) | Yours kept. The kit sets `800000` when you set none (decision 53), and moves the old kit default `400000` to it once. To keep 400000, set it again after the update. |
-| Context reminder and block (decision 53) | Changed on update: reminder over 200k, block over 600k (150k and 300k before). Your `AGENT_CONTEXT_NUDGE` and `AGENT_CONTEXT_BLOCK` are kept. |
+| Context reminder and block (decision 53) | Changed on update: reminder over 200k, block over 600k (150k and 300k before). Your `AGENT_CONTEXT_NUDGE` and `AGENT_CONTEXT_BLOCK` are kept. An update adds one `PostToolUse` hook on the question tool (the reminder line on the owner's answer); your own `PostToolUse` hooks are kept. |
 
 Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
 

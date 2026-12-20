@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
+"""agent-context-nudge: UserPromptSubmit and PostToolUse (question tool) hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. A typed `/goal <condition>` prompt gets one line on owner-only items, at any context size
 (AGENT_GOAL_NUDGE=0 = off). Context = last assistant usage in the transcript tail (input + cache read + cache creation).
@@ -8,7 +8,9 @@ and once more after each compaction, with a reason to start fresh or resend; a m
 $XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
 Only a prompt the owner typed counts: Claude Code also runs this hook for a background subagent's report, a scheduled
 or /loop turn and a message from another session, whose prompt starts with a tag (<task-notification ...); those
-pass in silence, since a block would drop the report. Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+pass in silence, since a block would drop the report. Status notes the app puts before a typed prompt (<system-reminder>
+blocks) are cut first: what follows them decides. Also wired as PostToolUse on the question tool: the owner's answer
+gets the reminder line, never the block or the goal line. Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
 import os
 import re
@@ -20,6 +22,9 @@ GOAL_MSG = ('Goal set: before other work, name each done-condition item only the
             '"intuitive") and ask the owner to restate it as one the session can prove. When only an owner answer is left, '
             'ask it with the question tool and keep the turn open (token-cost gotchas, /goal).')
 NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
+NOTES = re.compile(r"(?s)(?:\s*<system-reminder>.*?</system-reminder>)+")   # app status notes before a typed prompt (linked sessions)
+APP = re.compile(r"</system-reminder>|<(side-sessions-event|task-notification|cross-session-message)\b")   # after the notes: still app text (a note that quotes a closing tag)
+# shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
 def context_tokens(path):
@@ -81,34 +86,40 @@ def block_now(sid, path):
         return False
 
 
-def reminder(hook, limit, block):
-    """The block dict, the reminder text, or None."""
+def reminder(hook, limit, block, answer=False):
+    """The block dict, the reminder text, or None. answer: the owner's answer to a question, never blocked."""
     if limit <= 0 and block <= 0:
         return None
     ctx = context_tokens(hook["transcript_path"])
     if ctx is None:
         return None
     sid = hook.get("session_id")
-    if block > 0 and ctx > block and sid and block_now(str(sid), hook["transcript_path"]):
+    if not answer and block > 0 and ctx > block and sid and block_now(str(sid), hook["transcript_path"]):
         return {"decision": "block", "reason": (
             f"Context is {ctx // 1000}k tokens (over {block // 1000}k). Start a fresh session (/clear, or a new "
             "session that reads only the state or plan file), or send the prompt again to continue here.")}
     if limit <= 0 or ctx <= limit:
         return None
-    return (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). If the previous request is wrapped up, "
-            "offer a fresh session (/clear or a new session reading only the state or plan file) "
-            "before taking this one (token-cost section 1).")
+    fresh = "offer a fresh session (/clear or a new session reading only the state or plan file)"
+    return (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). "
+            + (f"If this answer starts build or release work, {fresh} before starting it" if answer
+               else f"If the previous request is wrapped up, {fresh} before taking this one") + " (token-cost section 1).")
 
 
 def main():
     limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     hook = json.load(sys.stdin)
-    prompt = hook.get("prompt")
-    if isinstance(prompt, str) and NOT_TYPED.match(prompt):
-        return
+    prompt, event = hook.get("prompt"), "PostToolUse" if hook.get("hook_event_name") == "PostToolUse" else "UserPromptSubmit"
+    if event == "PostToolUse":
+        prompt = None   # an answer is no prompt: no typed test, no goal line
+    if isinstance(prompt, str):
+        notes = NOTES.match(prompt)
+        prompt = prompt[notes.end():] if notes else prompt
+        if NOT_TYPED.match(prompt) or notes and (not prompt.strip() or APP.search(prompt)):   # a tag, or notes with nothing typed after them
+            return
     msgs = [GOAL_MSG] if os.environ.get("AGENT_GOAL_NUDGE") != "0" and isinstance(prompt, str) and GOAL.match(prompt) else []
     try:
-        r = reminder(hook, limit, block)
+        r = reminder(hook, limit, block, event == "PostToolUse")
     except Exception:  # an unreadable transcript must not drop the goal line
         r = None
     if isinstance(r, dict):  # the block stands alone: the owner resends the prompt
@@ -117,7 +128,7 @@ def main():
     if r:
         msgs.append(r)
     if msgs:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(msgs)}}))
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(msgs)}}))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'
 {"env":{"MY":"1","PONYTAIL_QUIET_STARTUP":"0"},
  "permissions":{"deny":["Bash(*--no-verify*)","Bash(curl *)","Read(~/.ssh/**)","mcp__plugin_graphify_graphify"],"ask":["Bash(git reset --hard*)","Bash(gh release *)","Bash(docker *)"],"allow":["Bash(git *)","Bash(gh *)","Bash(npm test)"]},
- "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]},
+ "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/home/u/.local/bin/agent-guard"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-post-hook"}]}]},
  "sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false,
    "excludedCommands":["git push *","gh *","docker *"],"filesystem":{"allowWrite":["~/.npm","~/.cache"]},
    "network":{"allowedDomains":["github.com","example.com"]},
@@ -38,7 +38,9 @@ chk "graphify MCP deny rule removed with the plugin" '(.permissions.deny | index
 chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(contains("MAIN.md"))] | length == 1'
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
 chk "context nudge hook once, not async" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].hooks[0].timeout == 5 and (.[0].hooks[0] | has("async") | not)'
-chk "hiccup wait matcher"     '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
+chk "context nudge on question answers, once" '[.hooks.PostToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "AskUserQuestion" and .[0].hooks[0].timeout == 5'
+chk "own PostToolUse hook kept" '[.hooks.PostToolUse[].hooks[].command] | index("my-post-hook") != null'
+chk "hiccup wait matcher"    '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
 chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
 chk "kit excluded gone, own kept" '.sandbox.excludedCommands == ["docker *"]'
 chk "kit allowWrite gone"     '.sandbox | has("filesystem") | not'

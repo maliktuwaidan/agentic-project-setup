@@ -156,6 +156,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | SessionStart | superpowers, ponytail, agent-stack MAIN.md, i-have-adhd (full mode only), graphify (compact only; from `settings.json`, decision 56) | no |
 | SubagentStart | ponytail (not for Explore, Plan) | no |
 | UserPromptSubmit | ponytail mode tracker, `agent-context-nudge` | no |
+| PostToolUse AskUserQuestion | `agent-context-nudge`: the reminder line on the owner's answer over 200k | no |
 | PreToolUse Bash | RTK rewrite, graphify reminder, `agent-secret-guard`: refuses a command that names a `Read()`-denied path, or searches, archives or copies recursively above one; `agent-wait-guard`: refuses, in the main session only, an until/while sleep loop that polls a file or output, and in the foreground any loop with a sleep of 10 s or more or a sleep of 60 s or more | yes, by design (`AGENT_SECRET_GUARD=0`, `AGENT_WAIT_GUARD=0` off) |
 | PreToolUse Read/Glob/Grep | graphify reminder | no |
 | PreToolUse, every tool | `agent-call-cap`: refuses a subagent's tool calls after its 40th, with a reason to report done and left; the report call (`SubagentHandback`) and the main session are not counted | yes, by design (`AGENT_CALL_CAP`, 0 = off) |

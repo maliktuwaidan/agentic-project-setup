@@ -96,7 +96,8 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
-# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE). Not async: its stdout must reach the model.
+# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
+# PostToolUse on the question tool: the same line on the owner's answer. Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -141,6 +142,8 @@ merge_settings() { # merge_settings <settings.json>
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read")])
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
+    | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
+        + [{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
     | if $migrate then
         .permissions.deny  = ((.permissions.deny  // []) - $rdeny)
