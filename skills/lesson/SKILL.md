@@ -60,4 +60,6 @@ Also read the newest weekly report (`agent-token-usage --last --project .`) for 
 
 After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
 
+Applying more than 5 approved rows, or rows in more than one repo: one detached apply session per repo (it reports to the owner), and each row agent lands its own PR and reports one line; the session that ran the retro applies nothing itself. Why: 2026-12-20, one session applied 13 rows in 3 repos: 138 main calls, 122 over 150k context, median 301k, peak 451k, 40.5M main tokens, and it sent a release at 424k.
+
 Last, always and without asking: `cleanup.md` in this skill folder. It deletes the finished sessions and removes or lands the branches they left.
