@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """agent-call-cap: PreToolUse hook on every tool. A subagent (agent_id set) may make AGENT_CALL_CAP tool calls
 (default 40, 0 = off); each later call is denied with a reason that tells it to stop and report done and left.
+Call cap-10 (cap over 10 only) is allowed with a context line that warns it: 10 left, finish, commit, report.
 The harness's report call (SubagentHandback) is never counted or denied: where a harness has that tool, only that
 call reaches the caller and a text-only ending is dropped, so a cap that refused it lost the report.
 Why a hook: the agent file's maxTurns counts model turns, and parallel tool calls in one reply are one turn, so
@@ -21,6 +22,9 @@ REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop 
           "report, what is done, what is left and what is uncommitted, with files and lines, and the last check's "
           "result. Send it with the SubagentHandback call when you have that tool (it is never refused); "
           "otherwise write it as your reply. A fresh agent continues from that report.")
+WARN_AT = 10
+WARN = ("Tool call {n} of {cap} (AGENT_CALL_CAP): 10 left. Finish the item in hand, commit what passes, then make "
+        "your report your last action: the SubagentHandback call when you have that tool (it is never refused).")
 
 
 def cap():
@@ -56,7 +60,11 @@ def main():
         return   # main session, or an id that is not a safe file name
     if hook.get("tool_name") == HANDBACK:
         return   # the report call
-    if count(agent) > limit:
+    n = count(agent)
+    if limit > WARN_AT and n == limit - WARN_AT:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                 "additionalContext": WARN.format(n=n, cap=limit)}}))
+    elif n > limit:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": REASON.format(cap=limit)}}))
 
