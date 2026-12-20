@@ -98,8 +98,13 @@ def matches(name, pat, path):
 
 def found(path):
     """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret)."""
-    if GLOB.search(path):
-        return glob.glob(path)[:200]
+    if GLOB.search(path):  # glob recurses once per wildcard folder: past 64, or on any error, the path as written
+        if sum(bool(GLOB.search(c)) for c in path.split("/")) > 64:
+            return [path]
+        try:
+            return glob.glob(path)[:200]
+        except (RecursionError, ValueError, OSError):
+            return [path]
     return [path] if os.path.lexists(path) else []
 
 
