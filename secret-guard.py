@@ -13,7 +13,9 @@ import os
 import re
 import sys
 
-from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, cuts  # installed beside this hook
+from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, cuts, within  # installed beside this hook
+
+BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unchecked
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -330,8 +332,11 @@ def main():
     cmd = (ev.get("tool_input") or {}).get("command") or ""
     rs = rules()
     # a long scan would pass the hook timeout and the command would run unchecked
-    why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
-           else check(cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
+    try:
+        why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
+               else within(BUDGET, check, cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
+    except Late:
+        why = "command too complex to check in time; split it"
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
             "permissionDecisionReason": f"agent-secret-guard: {why}. Never read a secret value; a command that "

@@ -104,3 +104,15 @@ deny "echo \"\$(case a in a) cat ~/\$'\\x2essh'/id_ed25519;; esac)\"" "$H"
 deny "true # it's"$'\n'"cat \${HOME}\$'/\\x2essh/id_ed25519' # '" "$H"
 deny "cat <<EOF"$'\n'"it's"$'\n'"EOF"$'\n'"cat ~/\$'\\x2essh'/id_ed25519 # '" "$H"
 deny "true # it's"$'\n'"cat .\$'env' # '"
+echo "a check over the time budget denies, never fails open at the hook timeout (2026-12-21)"
+guard <<'PY' && ok "a 2 s check under a 1 s budget denies" || no "a 2 s check under a 1 s budget did not deny"
+import importlib.util as u, io, json, sys, time; sys.path.insert(0, sys.argv[1])
+s = u.spec_from_file_location("g", sys.argv[1] + "/secret-guard.py"); g = u.module_from_spec(s); s.loader.exec_module(g)
+g.BUDGET, g.check = 1, lambda *a: time.sleep(2)
+sys.stdin, out = io.StringIO(json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": "/"})), io.StringIO()
+sys.stdout, t = out, time.time()
+g.main()
+sys.stdout = sys.__stdout__
+o = json.loads(out.getvalue())["hookSpecificOutput"]
+assert o["permissionDecision"] == "deny" and "in time" in o["permissionDecisionReason"] and time.time() - t < 1.9, o
+PY

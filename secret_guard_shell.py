@@ -1,6 +1,24 @@
 """secret_guard_shell: cut a Bash command into simple commands for agent-secret-guard (decision 45). Imported by it."""
 import re
 import shlex
+import signal
+
+
+class Late(BaseException):
+    """The check ran past its budget. Not an Exception: no `except Exception` on the way may swallow it as doubt."""
+
+
+def within(s, f, *a):
+    """f(*a), or Late after s seconds (SIGALRM: main thread only)."""
+    def late(*_):
+        raise Late
+
+    signal.signal(signal.SIGALRM, late)
+    signal.alarm(s)
+    try:
+        return f(*a)
+    finally:
+        signal.alarm(0)
 
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
