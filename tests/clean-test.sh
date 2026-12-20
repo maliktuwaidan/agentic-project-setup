@@ -65,16 +65,20 @@ tr("sess-done", [b("main"), b("feat/squash"), b("feat/merged"), b("feat/left"), 
    sub=[b("feat/busy", T + "/wt-busy"), b("feat/stale")])
 for s in ("sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-oldkit", "sess-child", "sess-arch", "sess-desk", "sess-lost", "sess-head", "sess-noapp", "sess-gone", "sess-other"): tr(s, [b("main")])
 tr("sess-fresh", [b("main")], age=60)
+iso = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+conv = {"type": "user", "timestamp": iso(now - 7200), "cwd": R, "gitBranch": "main", "message": {"role": "user", "content": "hi"}}
+tr("sess-book", [conv, {"type": "api-request-route", "timestamp": iso(now - 3000)}, {"type": "cost-state"}])
+tr("sess-went", [conv, dict(conv, timestamp=iso(now - 3000))])
 tr("sess-agent", [b("main")], sub=[b("main")]); os.utime(f"{P}/sess-agent/subagents/a1.jsonl", (now - 60, now - 60))
 tr("sess-other", [b("feat/two", T + "/repo2")]); tr("sess-wt", [b("feat/wt", T + "/wt")]); tr("sess-foreign", [b("main", T)])
 for d in ("file-history", "tasks", "session-env"): os.makedirs(f"{H}/.claude/{d}/sess-done")
 os.makedirs(f"{P}/memory"); open(f"{P}/memory/MEMORY.md", "w").write("keep")
 idx = {}
-for s in ("sess-done", "sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-fresh", "sess-wt", "sess-foreign", "sess-oldkit", "sess-child", "sess-agent", "sess-arch", "sess-desk", "sess-lost", "sess-head", "sess-noapp", "sess-gone", "sess-other"):
+for s in ("sess-done", "sess-new", "sess-open", "sess-cur", "sess-grew", "sess-bg", "sess-fresh", "sess-wt", "sess-foreign", "sess-oldkit", "sess-child", "sess-agent", "sess-arch", "sess-desk", "sess-lost", "sess-head", "sess-noapp", "sess-gone", "sess-other", "sess-book", "sess-went"):
     idx[s] = {"mtime": os.path.getmtime(f"{P}/{s}.jsonl"), "app": {"sess-arch": "claude-desktop", "sess-desk": "claude-desktop", "sess-lost": "claude-desktop", "sess-head": "sdk-cli", "sess-noapp": ""}.get(s, "cli"),
               "cwd": R, "end": now - 7200, "titles": [s], "audited": s != "sess-new", **({} if s == "sess-oldkit" else {"audited_on": str(datetime.date.today())}),
               "repo": {"sess-wt": T + "/wt", "sess-foreign": T, "sess-gone": T + "/else", "sess-other": T + "/repo2"}.get(s, R)}
-idx["sess-grew"]["mtime"] -= 500
+for s in ("sess-grew", "sess-book", "sess-went"): idx[s]["mtime"] -= 500
 os.makedirs(f"{H}/.local/state/agent-stack/hiccups/repo-x")
 json.dump(idx, open(f"{H}/.local/state/agent-stack/hiccups/repo-x/index.json", "w"))
 json.dump([{"sessionId": "sess-open", "kind": "interactive", "cwd": R, "pid": 1, "status": "idle"},
@@ -89,6 +93,8 @@ has "$out" '^DELETE +sess-wt ' "a session in a linked worktree outside the repo 
 has "$out" '^KEEP +sess-open  still open' "an idle open session is kept"
 has "$out" '^KEEP +sess-cur  this session' "the current session is kept"
 has "$out" '^KEEP +sess-grew  changed after' "a session that went on after its audit is kept"
+has "$out" '^KEEP +sess-went  changed after' "a new conversation line after the audit: kept"
+hasnt "$out" 'sess-book  changed' "only api-request-route/cost-state lines after the audit: not held"
 has "$out" '^KEEP +sess-fresh  changed in the last' "a session changed a minute ago is kept"
 has "$out" '^DELETE +sess-other  repo2, branches: feat/two' "sessions of every repo are in the plan"
 has "$out" '^DELETE +sess-foreign ' "a session outside any git repo can go too"
