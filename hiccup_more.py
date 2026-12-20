@@ -2,7 +2,21 @@
 
 rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS rows join hiccup_rules.TRIGGERS.
 """
-import json, os, re
+import datetime, glob, json, os, re
+
+
+def ts(v):
+    try:
+        return datetime.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def session_files(main):
+    """Main transcript + its subagent transcripts (<session>/subagents/agent-*.jsonl)."""
+    base = main[:-6]
+    return [main] + sorted(glob.glob(os.path.join(base, "subagents", "**", "agent-*.jsonl"), recursive=True))
+
 
 TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),

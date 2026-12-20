@@ -18,7 +18,7 @@ H=(python3 "$KIT/hiccups.py")
 
 PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T" <<'EOF'
 import json, os, sys, time
-from hiccup_fixtures import S, alarms
+from hiccup_fixtures import S, alarms, holds
 T = sys.argv[1]; P = os.path.join(T, "home/.claude/projects")
 A, B = os.path.join(T, "repo-a"), os.path.join(T, "repo-b")
 B0 = time.time() - 7200
@@ -126,13 +126,7 @@ for sid, cmd, rc in (("g1", "grep -n foo x", 1), ("g2", "grep -n foo x", 2), ("g
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("p1", T, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-parent/p1.jsonl")   # parent folder of repo-a and repo-b
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
-for sid, res, err in (("hold1", "PreToolUse:Bash hook error: CPU gate: waited 600 s in the queue, the server is still over a limit.", True),
-                      ("hold2", "built", False)):   # A8: a call the CPU gate held, then refused, never ran
-    v = S(sid, A, B0 + 4000); v.prompt("build it"); v.call("Bash", {"command": "make slow"}, res, err, wait=600); v.save(f"{P}/-a/{sid}.jsonl")
-v = S("raw1", A, B0 + 4000); v.prompt("push it")   # evidence numbers: a blank and an unparsable line come before the flagged record
-v.call("Bash", {"command": "git push -f"}, "PreToolUse:Bash hook denied: no force push", True); v.save(f"{P}/-a/raw1.jsonl")
-raw = open(f"{P}/-a/raw1.jsonl").read().split("\n"); raw[1:1] = ["", "{not json"]
-open(f"{P}/-a/raw1.jsonl", "w").write("\n".join(raw)); os.utime(f"{P}/-a/raw1.jsonl", (time.time() - 3600, time.time() - 3600))
+holds(P, A, B0)
 for i in range(10):
     r = S(f"r{i}", B, B0 - 50_000 + i * 100); r.prompt("x"); r.say("y"); r.save(f"{P}/-b/r{i}.jsonl")
 EOF

@@ -3,7 +3,7 @@
 Imported by agent-hiccups. Catalogue and review-only types: ~/.claude/skills/lesson/hiccups.md.
 A trigger fires when its count reaches its threshold; override with AGENT_HICCUP_<ID>=<n> (0 turns it off).
 """
-import datetime, glob, hashlib, json, os, re
+import hashlib, json, os, re
 import hiccup_more as hm
 
 # id: (default threshold, home G=General P=Specific GP=either, short name)
@@ -51,11 +51,7 @@ def clean(s, n=120):
     return s[:n]
 
 
-def ts(v):
-    try:
-        return datetime.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return None
+ts = hm.ts
 
 
 def text(c):
@@ -142,12 +138,6 @@ def read(path):
     return {"calls": calls, "prompts": prompts, "msgs": msgs, "sys": sysev, "cwd": cwd or "", "session": sid, "path": path}
 
 
-def session_files(main):
-    """Main transcript + its subagent transcripts (<session>/subagents/agent-*.jsonl)."""
-    base = main[:-6]
-    return [main] + sorted(glob.glob(os.path.join(base, "subagents", "**", "agent-*.jsonl"), recursive=True))
-
-
 def hit(out, tid, ev, note=""):
     """ev: list of (ts, line, file label, text)."""
     if not ev or limit(tid) == 0 or len(ev) < limit(tid):
@@ -224,7 +214,7 @@ def rules(th, label, out):
 
 def analyse(main, live=()):
     """All triggers and metrics for one session. live: hook events (dicts) for this session."""
-    out, files = [], session_files(main)
+    out, files = [], hm.session_files(main)
     threads = [read(f) for f in files]
     m = threads[0]
     for i, th in enumerate(threads):
