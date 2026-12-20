@@ -2,6 +2,8 @@
 """agent-clean: after /retro, delete finished sessions and the branches they left behind (decision 46).
 
   agent-clean sessions [ID...] [--project PATH] [--yes]   plan, or with --yes delete, the named audited sessions (all repos)
+  agent-clean sessions --orphans [--days N] [--yes]       Desktop transcripts older than N days (14) that the app no longer lists
+                                                          (needs a list from the last hour made with `agent-hiccups listed --archived`)
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
@@ -139,7 +141,70 @@ def delete_session(sid, known):
     return ""
 
 
+def branches_of(sid, folder, repos):
+    """(why it stays or '', repo, branches the session used). repos: one fetch per repo."""
+    if not os.path.isdir(folder or "/nonexistent"):
+        return "its folder is gone, so its branches are unknown", None, []
+    root = main_checkout(folder)
+    if not root:   # not in a git repo, so it left no branches
+        return "", None, []
+    try:
+        repo = repos[root] = repos.get(root) or Repo(root)
+        return "", repo, sorted(used_branches(sid, repo))
+    except SystemExit as e:
+        return str(e).replace("agent-clean: ", ""), None, []
+
+
+def save_and_delete(sid, repo, used, known):
+    if used:
+        save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
+    return delete_session(sid, known)
+
+
+def size(sid, files):
+    return sum(os.path.getsize(f) for f in files) + sum(os.path.getsize(os.path.join(d, n)) for f in files for d, _, ns in os.walk(f[:-6]) for n in ns)
+
+
+def orphans(o):
+    """Desktop transcripts older than --days that no session list from the app names. Never the running session."""
+    if o.names or o.project:
+        sys.exit("agent-clean: --orphans takes no ids and no --project")
+    if not hl.load() or not hl.has_archived():
+        sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions (agent-hiccups listed --archived FILE): nothing changed")
+    known, procs, entries, old = cg.agents(), cg.processes(), hl.load(), time.time() - o.days * 86400
+    if not any(0 < hl.stamp(e.get("lastActivityAt")) < old for e in entries):   # else sessions past the list's end look gone
+        sys.exit(f"agent-clean: the session list has no session older than {o.days} days, so it may end before the old ones: list again with a higher limit, nothing changed")
+    if known is None:
+        sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
+    print("note: the list only covers sessions of the connection it came from")
+    n, total, repos = 0, 0, {}
+    for f in sorted(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))):
+        sid = os.path.basename(f)[:-6]
+        try:
+            if os.path.getmtime(f) > old or sid == CURRENT or any(a.get("sessionId") == sid and cg.alive(a) for a in known) \
+                    or any(cg.resumes(p[2], sid) or p[3] == sid for p in procs):
+                continue
+            row = {**hl.facts(f), "end": max([hl.stamp(d.get("timestamp")) for d in hl.records(f)] or [0])}
+        except FileNotFoundError:   # removed while this runs
+            continue
+        if not row["app"].startswith("claude-desktop") or hl.match(sid, row, entries, loose=True)[0]:
+            continue
+        why = "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
+        why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
+        if not why:
+            n, total = n + 1, total + size(sid, [f])
+        if not why and o.yes:
+            why = save_and_delete(sid, repo, used, known)
+            if not why:
+                log("session", repo.path if repo else "-", sid, ",".join(used) or "orphan")
+        print(f"KEEP     {sid}  {why}" if why else f"{'DELETED' if o.yes else 'DELETE':8} {sid}")
+    print(f"{n} orphan sessions older than {o.days} days, {total / 1e6:.1f} MB" + ("" if o.yes else " (--yes deletes them)"))
+    return 0
+
+
 def sessions(o):
+    if o.orphans:
+        return orphans(o)
     if bad := [i for i in o.names if not re.fullmatch(r"[0-9A-Za-z_-]{2,64}", i)]:
         sys.exit(f"agent-clean: not a session id: {bad[0]}")
     if o.yes and not o.names:
@@ -154,19 +219,10 @@ def sessions(o):
         keep = why_keep(sid, row, known, procs, entries)
         if not keep and only and not belongs(row.get("repo"), only):
             keep = "belongs to another repo"
-        if not keep and not os.path.isdir(row.get("repo") or "/nonexistent"):
-            keep = "its folder is gone, so its branches are unknown"
-        if not keep and main_checkout(row["repo"]):   # else: not in a git repo, so it left no branches
-            try:
-                root = main_checkout(row["repo"])
-                repo = repos[root] = repos.get(root) or Repo(root)   # one fetch per repo
-                used = sorted(used_branches(sid, repo))
-            except SystemExit as e:
-                keep = str(e).replace("agent-clean: ", "")
+        if not keep:
+            keep, repo, used = branches_of(sid, row.get("repo"), repos)
         if not keep and o.yes:
-            if used:
-                save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
-            keep = delete_session(sid, known)
+            keep = save_and_delete(sid, repo, used, known)
             if not keep:
                 log("session", repo.path if repo else row.get("repo") or "-", sid, ",".join(used) or "-")
         rc |= bool(keep and o.names)
@@ -245,12 +301,16 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s, b = sub.add_parser("sessions"), sub.add_parser("branches")
     s.add_argument("--project")
+    s.add_argument("--orphans", action="store_true")
+    s.add_argument("--days", type=int, default=14)
     b.add_argument("--repo")
     b.add_argument("--drop", nargs="+", default=[], metavar="NAME")
     for p in (s, b):
         p.add_argument("names", nargs="*")
         p.add_argument("--yes", action="store_true")
     o = ap.parse_args()
+    if o.cmd == "sessions" and o.days < 1:
+        ap.error("--days must be 1 or more: younger sessions may still be in use")
     if o.cmd == "branches" and o.drop and o.names:
         ap.error("name the branches once: after --drop, or without --drop")
     return sessions(o) if o.cmd == "sessions" else branches(o)

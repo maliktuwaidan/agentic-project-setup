@@ -15,6 +15,8 @@ The first call lists audited sessions of every repo and the branches they used (
 - The running session stays; the next `/retro` audits and deletes it. So does a session that went on after its audit.
 - `~/.claude/history.jsonl` (your typed prompts) is not touched.
 - A deleted session can still show in the Desktop app, with nothing to open: archive it there with the session tool when it is loaded, else one `TODO` line.
+- Order: a session the app still holds (`still open`) is deleted with the app's delete tool first, then `agent-clean sessions <id> --yes`.
+- Orphans (the app record is gone, the transcript stays): `agent-clean sessions --orphans [--days N] [--yes]` (N = 14). It needs a list from the last hour with archived sessions (`agent-hiccups listed --archived`) that reaches back past N days, else it refuses: list again with a higher limit. N is 1 or more. A session with no title stays when a listed session works in its folder, a parent or a child of it. Branch names are saved before each delete. A list shows only the sessions of its own connection: use the list of the connection that made them, and keep N at 14 or more.
 
 ## 2. Branches
 

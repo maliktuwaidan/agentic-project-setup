@@ -3,7 +3,7 @@
 
   agent-hiccups scan [--days N|all] [--project PATH]   analyse new or changed sessions, save details
   agent-hiccups pending [--limit N|all] [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
-  agent-hiccups listed FILE|-               keep the Desktop app's session list (JSON), so archived sessions are left out
+  agent-hiccups listed FILE|- [--archived]  keep the Desktop app's session list (JSON), so archived sessions are left out
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines to read
   agent-hiccups done SESSION... [--fp A9,C7]   mark audited; --fp: triggers that fired on intended work
   agent-hiccups said SESSION|TITLE WORDS [--full]   one session: typed prompts, question answers, permission clicks, with times
@@ -282,9 +282,10 @@ def main():
     ap.add_argument("--project")
     ap.add_argument("--count", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--archived", action="store_true", help="listed: the list was asked with include_archived (agent-clean --orphans needs it)")
     ap.add_argument("--fp", default="")
     ap.add_argument("--full", action="store_true", help="said: whole prompts, not the first 300 characters")
-    o = ap.parse_args()
+    o = ap.parse_intermixed_args()   # `listed --archived FILE`: older Pythons leave FILE over after an empty ids
     if o.cmd == "record":
         return record()
     if o.cmd == "said":
@@ -316,7 +317,7 @@ def main():
     if o.cmd == "listed":
         try:
             with (sys.stdin if o.ids == ["-"] else open(o.ids[0], encoding="utf-8")) as fh:
-                got = hl.save(fh.read())
+                got = hl.save(fh.read(), o.archived)
         except (OSError, ValueError, IndexError) as e:
             sys.exit(f"agent-hiccups: not a session list: {e}")
         print(f"session list kept for {hl.FRESH_S // 60} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")
