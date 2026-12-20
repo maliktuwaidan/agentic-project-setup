@@ -144,5 +144,6 @@ for p in '/goal make it intuitive' '<task-notification>x</task-notification>'; d
   grep -qF 'this answer' <<<"$out" && ! grep -qF 'Goal set:' <<<"$out" && ok "answer with a prompt field: reminder only (${p:0:12})" || no "answer with a prompt field: $out"
 done
 runq "$T/d250.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
+. "$KIT/tests/context-nudge-part2.sh"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]
