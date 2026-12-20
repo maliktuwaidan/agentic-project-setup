@@ -61,6 +61,7 @@ def main():
     if hook.get("tool_name") == HANDBACK:
         return   # the report call
     n = count(agent)
+    # shortcut: an exact match, so parallel calls that read the same count can skip or repeat this advisory line (the deny uses >); a "warned" marker file if that is seen
     if limit > WARN_AT and n == limit - WARN_AT:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "additionalContext": WARN.format(n=n, cap=limit)}}))

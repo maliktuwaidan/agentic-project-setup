@@ -190,6 +190,10 @@ run 'O=/tmp/x/full.out; sed -n 5,40p $O; echo ....; grep -E "^\s+[0-9]+\) test" 
 has '`sed` argument `s/.*\((.*)\)$/\1/`'
 run 'grep -rn token ~/.ssh'
 has '`grep` argument `~/.ssh`'
+run 'rg PRIVATE' "$H"
+has 'the working folder'
+run 'find ~ -type f | xargs grep BEGIN'
+has '(a find/fd root piped in)'
 echo "off switch and fail-open"
 allow 'cat ~/.ssh/id_ed25519' "$PR" AGENT_SECRET_GUARD=0
 out="$(echo 'not json' | env HOME="$H" "${G[@]}" 2>&1)"; rc=$?

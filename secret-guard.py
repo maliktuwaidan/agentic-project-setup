@@ -226,9 +226,9 @@ def verb(words):
 def said(v, w, piece, path):
     """`v` argument `w` (as written, cut), the piece of it that names a path, and the path it resolves to: command text
     and file names only, never file content."""
-    cut = lambda s: s if len(s) <= 80 else s[:77] + "..."
+    cut = lambda s, n=80: s if len(s) <= n else s[:n - 3] + "..."
     via = f" (its piece `{cut(piece)}`)" if piece != w else ""
-    to = f" (resolves to {path})" if path != w else ""
+    to = f" (resolves to {cut(path, 200)})" if path != w else ""
     return f"`{v}` argument `{cut(w)}`{via}{to}"
 
 
