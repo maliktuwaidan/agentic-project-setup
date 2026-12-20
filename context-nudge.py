@@ -14,6 +14,10 @@ import re
 import sys
 
 TAIL = 256 * 1024
+GOAL = re.compile(r"\s*/goal[ \t]+(?!clear\s*$)\S")   # a typed /goal with a condition; AGENT_GOAL_NUDGE=0 turns the line off
+GOAL_MSG = ('Goal set: before other work, name each done-condition item only the owner can judge (their own look, a word like '
+            '"intuitive") and ask the owner to restate it as one the session can prove. When only an owner answer is left, '
+            'ask it with the question tool and keep the turn open (token-cost gotchas, /goal).')
 NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
 
 
@@ -76,29 +80,43 @@ def block_now(sid, path):
         return False
 
 
+def reminder(hook, limit, block):
+    """The block dict, the reminder text, or None."""
+    if limit <= 0 and block <= 0:
+        return None
+    ctx = context_tokens(hook["transcript_path"])
+    if ctx is None:
+        return None
+    sid = hook.get("session_id")
+    if block > 0 and ctx > block and sid and block_now(str(sid), hook["transcript_path"]):
+        return {"decision": "block", "reason": (
+            f"Context is {ctx // 1000}k tokens (over {block // 1000}k). Start a fresh session (/clear, or a new "
+            "session that reads only the state or plan file), or send the prompt again to continue here.")}
+    if limit <= 0 or ctx <= limit:
+        return None
+    return (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). If the previous request is wrapped up, "
+            "offer a fresh session (/clear or a new session reading only the state or plan file) "
+            "before taking this one (token-cost section 1).")
+
+
 def main():
     limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
-    if limit <= 0 and block <= 0:
-        return
     hook = json.load(sys.stdin)
     prompt = hook.get("prompt")
     if isinstance(prompt, str) and NOT_TYPED.match(prompt):
         return
-    ctx = context_tokens(hook["transcript_path"])
-    if ctx is None:
+    msgs = [GOAL_MSG] if os.environ.get("AGENT_GOAL_NUDGE") != "0" and isinstance(prompt, str) and GOAL.match(prompt) else []
+    try:
+        r = reminder(hook, limit, block)
+    except Exception:  # an unreadable transcript must not drop the goal line
+        r = None
+    if isinstance(r, dict):  # the block stands alone: the owner resends the prompt
+        print(json.dumps(r))
         return
-    sid = hook.get("session_id")
-    if block > 0 and ctx > block and sid and block_now(str(sid), hook["transcript_path"]):
-        print(json.dumps({"decision": "block", "reason": (
-            f"Context is {ctx // 1000}k tokens (over {block // 1000}k). Start a fresh session (/clear, or a new "
-            "session that reads only the state or plan file), or send the prompt again to continue here.")}))
-        return
-    if limit <= 0 or ctx <= limit:
-        return
-    msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). If the previous request is wrapped up, "
-           "offer a fresh session (/clear or a new session reading only the state or plan file) "
-           "before taking this one (token-cost section 1).")
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}))
+    if r:
+        msgs.append(r)
+    if msgs:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(msgs)}}))
 
 
 if __name__ == "__main__":

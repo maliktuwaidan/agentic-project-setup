@@ -104,5 +104,20 @@ asst 5 250000 0 > "$T/d250.jsonl"; runs "$T/d250.jsonl" d1; ! blocked && grep -q
 runs "$T/huge.jsonl" d2; ! blocked && grep -qF 'Context is 330k tokens (over 200k)' <<<"$out" && ok "defaults: 330k gets the reminder, no block" || no "defaults 330k: $out"
 runs "$T/giant.jsonl" d3; blocked && grep -qF 'Context is 660k tokens (over 600k)' <<<"$out" && ok "defaults: 660k is blocked once" || no "defaults 660k: $out"
 runs "$T/giant.jsonl" d3; ! blocked && grep -qF 'over 200k' <<<"$out" && ok "defaults: then only the reminder" || no "defaults again: $out"
+# a typed /goal prompt adds the goal line at any context size (AGENT_GOAL_NUDGE=0 = off)
+rung() { # rung <transcript> <prompt> [env...]
+  out="$(jq -nc --arg t "$1" --arg p "$2" '{hook_event_name:"UserPromptSubmit",transcript_path:$t,session_id:"g1",prompt:$p}' | env "${OLD[@]}" XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
+}
+rung "$T/under.jsonl" '/goal make the page intuitive'
+jq -e '.hookSpecificOutput.additionalContext | startswith("Goal set: before other work") and contains("question tool")' <<<"$out" >/dev/null && ok "goal: line added at small context" || no "goal: $out"
+rung "$T/nope.jsonl" '  /goal make the page intuitive'; grep -qF 'Goal set:' <<<"$out" && ok "goal: line added when the transcript is unreadable" || no "goal, no transcript: $out"
+for p in '/goal clear' '/goal' '/goals are fine' 'please set a /goal later' 'hello'; do
+  rung "$T/under.jsonl" "$p"; [ -z "$out" ] && ok "no goal line: $p" || no "goal line for '$p': $out"
+done
+rung "$T/under.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; [ -z "$out" ] && ok "goal switch 0: silent" || no "goal off: $out"
+rung "$T/d250.jsonl" '/goal make the page intuitive'
+jq -e '(.hookSpecificOutput.additionalContext | contains("Goal set:") and contains("Context is 250k tokens (over 200k)"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "goal + reminder together, one JSON line" || no "goal+reminder: $out"
+rung "$T/d250.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; grep -qF 'Goal set:' <<<"$out" && no "goal off, reminder case: goal line" || ok "goal off: reminder only"
+rung "$T/giant.jsonl" '/goal make the page intuitive'; blocked && ! grep -qF 'Goal set:' <<<"$out" && ok "goal over the block limit: the block stands alone" || no "goal block: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]
