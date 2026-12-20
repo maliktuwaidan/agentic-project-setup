@@ -284,6 +284,37 @@ out="$(printf '{"tool_name":"Bash","tool_input":{"command":"cd .ssh ; \\"\\u0000
   | env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" "${G[@]}" 2>&1)"; rc=$?
 denied && ok "deny: a NUL byte cannot fake a marker" || no "NUL marker spoof -> ($rc) $out"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
+echo "an N> redirect is no search root or word: same decision as without it (2026-12-21)"
+deny 'grep -r BEGIN 2>/dev/null' "$H"
+deny 'grep -rn BEGIN 2>&1 | head' "$H"
+deny 'grep -r BEGIN 1>/tmp/o' "$H"
+deny 'grep -r BEGIN &>/tmp/o' "$H"
+deny 'grep -r BEGIN 2>/dev/null 1>&2' "$H"
+deny 'rg PRIVATE 2>/dev/null' "$H"
+deny 'ag PRIVATE 2>/dev/null' "$H"
+deny 'cd ~ && rg -l PRIVATE 2>/dev/null | head'
+deny 'find . -name "id_*" -exec cat {} + 2>/dev/null' "$H"
+deny 'tar czf /tmp/h.tgz . 2>/dev/null' "$H"
+allow 'grep -rn TODO 2>/dev/null'
+allow 'grep -r TODO ./app 2>/dev/null'
+allow 'rg PRIVATE src 2>&1 | head'
+echo "ANSI-C quoting \$'...' is one word, its escapes decoded (2026-12-21)"
+deny "ls \$'\\'' ; cat .ssh/id_ed25519" "$H"
+deny "ls \$'\\'' ; cat .ssh/id_ed25519 ; echo '" "$H"
+deny "ls \$'\\\\\\'' ; cat .ssh/id_ed25519 ; echo '" "$H"
+deny "echo \"\$(ls \$'\\'' ; cat .ssh/id_ed25519 ; echo ')\"" "$H"
+deny "cat \$'.ssh/id_ed25519'" "$H"
+deny "cat \$'\\x2essh/id_ed25519'" "$H"
+allow "printf \$'a\\tb\\n'"
+allow "echo \$'it\\'s' && cat README.md"
+allow "echo \"\$'\"; cat README.md"
+echo "a # inside \${...} or a here-doc body starts no comment (2026-12-21)"
+deny 'echo ${x# }$(cat .ssh/id_ed25519)' "$H"
+deny 'ls ${x# }$(cat .ssh/id_ed25519)' "$H"
+deny 'ls <<EOF'$'\n''a # $(cat .ssh/id_ed25519)'$'\n''EOF' "$H"
+echo "a long ssh h ssh h ... chain is checked in time (2026-12-21)"
+c="$(printf 'ssh h %.0s' $(seq 1370))cat .ssh/id_ed25519"; s=$(date +%s%N); run "$c" "$H"; ms=$(( ($(date +%s%N) - s) / 1000000 ))
+denied && [ "$ms" -lt 2000 ] && ok "ssh chain of ${#c} bytes denied in $ms ms" || no "ssh chain of ${#c} bytes: $ms ms -> ($rc) ${out:0:200}"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'
