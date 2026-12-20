@@ -41,8 +41,8 @@ def end(c, i):
 
 
 def subs(c):
-    """(c with each `$(...)` and backtick cut out, quotes respected, [their bodies]); None on doubt. In its place: a
-    space inside double quotes (the word stays), else \\0 (segments() drops a word it leaves empty)."""
+    """(c with each `$(...)` and backtick cut out, quotes respected, [their bodies]); None on doubt. In its place a
+    marker: \\1 inside double quotes (a space: the word stays), else \\0 (segments() drops a word it leaves empty)."""
     out, bodies, q, i = [], [], False, 0
     while i < len(c):
         k, n = c[i], 1
@@ -53,7 +53,7 @@ def subs(c):
             if j is None:
                 return None
             bodies.append(c[i + 1 + (k == "$"):j])
-            out.append(" " if q else "\0")
+            out.append("\1" if q else "\0")
             i = j + 1
             continue
         elif k == '"':
@@ -66,25 +66,24 @@ def subs(c):
             n = (c.find("\n", i) + 1 or len(c) + 1) - 1 - i
         out.append(c[i:i + n])
         i += n
-    return None if q or "\0" in c else ("".join(out), bodies)
+    return None if q or "\0" in c or "\1" in c else ("".join(out), bodies)
 
 
 def segments(cmd, n=0):
     """Word lists, one per simple command; new lines start a new one. A `$(...)` or backtick body is a command of its
     own, judged before the one it sits in, which keeps its words across it (`grep -e $(x) -r .`). Never raises."""
     try:
-        r = n < 8 and subs(cmd)
+        r = n < 4 and subs(cmd)  # deeper: the doubt path, which is faster on a long command
     except Exception:  # nested past Python's stack
         r = None
     if not r:  # doubt: cut at every `$(` and `)` as before, and judge the words joined across them too
         return simple(cmd.replace("$(", " ( ").replace("`", " ( ")) + simple(re.sub(r"\$\(|[`()]", " ", cmd))
     out, bodies = [], iter(r[1])
     for ws in simple(r[0]):
-        for w in ws:
-            for _ in range(w.count("\0")):
-                out += segments(next(bodies, ""), n + 1)
-        out.append([w.replace("\0", "") for w in ws if w.strip("\0") or not w])
-    return out + [s for b in bodies for s in segments(b, n + 1)]  # bodies whose word was a `>` target
+        for _ in re.findall("[\0\1]", "".join(ws)):  # each marker in order: a body runs before its command
+            out += segments(next(bodies, ""), n + 1)
+        out.append([w.replace("\0", "").replace("\1", " ") for w in ws if w.strip("\0") or not w])
+    return out + [s for b in bodies for s in segments(b, n + 1)]  # none left unless simple() lost a marker
 
 
 def simple(s):
@@ -99,9 +98,12 @@ def simple(s):
         return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
     segs, cur, wr = [], [], False
     for t in toks:
-        if wr:
+        if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
             wr = False
-            continue  # the word after `>` is a write target, not a read
+            m = re.sub("[^\0\1]", "", t)
+            if m:
+                cur.append("\0" * len(m))
+            continue
         if t and set(t) <= set(";&|()<>"):
             if any(c in ";|()" for c in t) or t in ("&", "&&"):
                 segs.append(cur)
