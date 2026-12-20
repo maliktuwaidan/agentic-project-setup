@@ -6,7 +6,7 @@ Goal: fewer tokens and less time on the next request. `agent-hiccups` reads tran
 
 **Full pass (owner choice, decision 47):** every session the owner still sees in Claude Code, in every repo on this server. Archived sessions are left out: not audited, not deleted. Do not stop early or sample.
 
-1. Desktop app: the archived mark is only in the app. When a session tool `list_sessions` can be loaded, call it with `include_archived: true` and a limit above the number of sessions, write its JSON (at least `title`, `cwd`, `isArchived`, `lastActivityAt` per session, unchanged) to a scratch file, then `agent-hiccups listed --archived <file>` (`--archived`: `agent-clean sessions --orphans` needs it; valid 1 hour). No such tool: go on; Desktop sessions are left out, and the report says to run `/retro` from the Desktop app.
+1. Desktop app: the archived mark is only in the app. When a session tool `list_sessions` can be loaded, call it with `include_archived: true` and a limit above the number of sessions (it returns the newest 20 by default; page through until the list is complete), write its JSON (at least `title`, `cwd`, `isArchived`, `lastActivityAt` per session, unchanged) to a scratch file, then `agent-hiccups listed --archived <file>` (`--archived`: `agent-clean sessions --orphans` needs it; valid 1 hour). No such tool: go on; Desktop sessions are left out, and the report says to run `/retro` from the Desktop app.
 2. Then:
 
 ```

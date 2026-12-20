@@ -136,6 +136,26 @@ def delete_session(sid, known):
     return ""
 
 
+def branches_of(sid, folder, repos):
+    """(why it stays or '', repo, branches the session used). repos: one fetch per repo."""
+    if not os.path.isdir(folder or "/nonexistent"):
+        return "its folder is gone, so its branches are unknown", None, []
+    root = main_checkout(folder)
+    if not root:   # not in a git repo, so it left no branches
+        return "", None, []
+    try:
+        repo = repos[root] = repos.get(root) or Repo(root)
+        return "", repo, sorted(used_branches(sid, repo))
+    except SystemExit as e:
+        return str(e).replace("agent-clean: ", ""), None, []
+
+
+def save_and_delete(sid, repo, used, known):
+    if used:
+        save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
+    return delete_session(sid, known)
+
+
 def size(sid, files):
     return sum(os.path.getsize(f) for f in files) + sum(os.path.getsize(os.path.join(d, n)) for f in files for d, _, ns in os.walk(f[:-6]) for n in ns)
 
@@ -147,23 +167,32 @@ def orphans(o):
     if not hl.load() or not hl.has_archived():
         sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions (agent-hiccups listed --archived FILE): nothing changed")
     known, procs, entries, old = cg.agents(), cg.processes(), hl.load(), time.time() - o.days * 86400
+    if not any(0 < hl.stamp(e.get("lastActivityAt")) < old for e in entries):   # else sessions past the list's end look gone
+        sys.exit(f"agent-clean: the session list has no session older than {o.days} days, so it may end before the old ones: list again with a higher limit, nothing changed")
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
-    n = total = 0
+    print("note: the list only covers sessions of the connection it came from")
+    n, total, repos = 0, 0, {}
     for f in sorted(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))):
         sid = os.path.basename(f)[:-6]
-        if os.path.getmtime(f) > old or sid == CURRENT or any(a.get("sessionId") == sid and cg.alive(a) for a in known) \
-                or any(cg.resumes(p[2], sid) or p[3] == sid for p in procs):
+        try:
+            if os.path.getmtime(f) > old or sid == CURRENT or any(a.get("sessionId") == sid and cg.alive(a) for a in known) \
+                    or any(cg.resumes(p[2], sid) or p[3] == sid for p in procs):
+                continue
+            row = {**hl.facts(f), "end": max([hl.stamp(d.get("timestamp")) for d in hl.records(f)] or [0])}
+        except FileNotFoundError:   # removed while this runs
             continue
-        row = {**hl.facts(f), "end": max([hl.stamp(d.get("timestamp")) for d in hl.records(f)] or [0])}
-        if not row["app"].startswith("claude-desktop") or hl.match(sid, row, entries)[0]:
+        if not row["app"].startswith("claude-desktop") or hl.match(sid, row, entries, loose=True)[0]:
             continue
-        n, total, why = n + 1, total + size(sid, [f]), ""
-        if o.yes and (why := delete_session(sid, known)):
-            print(f"KEEP     {sid}  {why}")
-        elif o.yes:
-            log("session", "-", sid, "orphan")
-        print(f"{'DELETED' if o.yes and not why else 'DELETE':8} {sid}")
+        why = "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
+        why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
+        if not why:
+            n, total = n + 1, total + size(sid, [f])
+        if not why and o.yes:
+            why = save_and_delete(sid, repo, used, known)
+            if not why:
+                log("session", repo.path if repo else "-", sid, ",".join(used) or "orphan")
+        print(f"KEEP     {sid}  {why}" if why else f"{'DELETED' if o.yes else 'DELETE':8} {sid}")
     print(f"{n} orphan sessions older than {o.days} days, {total / 1e6:.1f} MB" + ("" if o.yes else " (--yes deletes them)"))
     return 0
 
@@ -185,19 +214,10 @@ def sessions(o):
         keep = why_keep(sid, row, known, procs, entries)
         if not keep and only and not belongs(row.get("repo"), only):
             keep = "belongs to another repo"
-        if not keep and not os.path.isdir(row.get("repo") or "/nonexistent"):
-            keep = "its folder is gone, so its branches are unknown"
-        if not keep and main_checkout(row["repo"]):   # else: not in a git repo, so it left no branches
-            try:
-                root = main_checkout(row["repo"])
-                repo = repos[root] = repos.get(root) or Repo(root)   # one fetch per repo
-                used = sorted(used_branches(sid, repo))
-            except SystemExit as e:
-                keep = str(e).replace("agent-clean: ", "")
+        if not keep:
+            keep, repo, used = branches_of(sid, row.get("repo"), repos)
         if not keep and o.yes:
-            if used:
-                save_branches(repo.path, set(jload(SAVED, {}).get(repo.path, [])) | set(used))   # first: the transcript is the only source
-            keep = delete_session(sid, known)
+            keep = save_and_delete(sid, repo, used, known)
             if not keep:
                 log("session", repo.path if repo else row.get("repo") or "-", sid, ",".join(used) or "-")
         rc |= bool(keep and o.names)
@@ -284,6 +304,8 @@ def main():
         p.add_argument("names", nargs="*")
         p.add_argument("--yes", action="store_true")
     o = ap.parse_args()
+    if o.cmd == "sessions" and o.days < 1:
+        ap.error("--days must be 1 or more: younger sessions may still be in use")
     if o.cmd == "branches" and o.drop and o.names:
         ap.error("name the branches once: after --drop, or without --drop")
     return sessions(o) if o.cmd == "sessions" else branches(o)

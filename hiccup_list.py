@@ -74,12 +74,19 @@ def has_archived():
         return False
 
 
-def match(sid, row, entries):
-    """(entries that fit the session best, whether one names its id)."""
+def related(a, b):
+    """Same folder, or one holds the other (a worktree under .claude/worktrees/ and its repo)."""
+    a, b = os.path.realpath(a or "/"), os.path.realpath(b or "/")
+    return os.path.commonpath([a, b]) in (a, b)
+
+
+def match(sid, row, entries, loose=False):
+    """(entries that fit the session best, whether one names its id). loose: a folder also fits its parents and children."""
     hits = [e for e in entries if sid in (e.get("cliSessionId"), e.get("sessionId"))]
     sure = bool(hits)
     if not hits:
-        here = [e for e in entries if os.path.realpath(e["cwd"]) == os.path.realpath(row.get("cwd") or "/")]
+        same = related if loose else lambda a, b: os.path.realpath(a) == os.path.realpath(b or "/")
+        here = [e for e in entries if same(e["cwd"], row.get("cwd"))]
         near = [e for e in here if abs(stamp(e.get("lastActivityAt")) - (row.get("end") or 0)) <= NEAR_S]
         named = [e for e in here if e.get("title") in row.get("titles", [])]
         hits = [e for e in named if e in near] or named or near
