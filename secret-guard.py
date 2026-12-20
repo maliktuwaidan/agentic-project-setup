@@ -11,8 +11,9 @@ import glob
 import json
 import os
 import re
-import shlex
 import sys
+
+from secret_guard_shell import segments  # installed beside this hook
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -29,7 +30,6 @@ PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expr
            "awk": r"-[A-Za-z]*[efEi]|--"}
 BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
-SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 HOME = os.path.expanduser("~")
@@ -218,31 +218,6 @@ def pieces(words, git, prog=()):
                     p = p[2:]
                 if p and not p.startswith("-"):
                     yield w, p
-
-
-def segments(cmd):
-    """Word lists, one per simple command, quotes respected; `$(`, backticks and new lines start a new one."""
-    s = cmd.replace("$(", " ( ").replace("`", " ( ").replace("\n", " ; ")
-    try:
-        lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
-        lx.whitespace_split = True
-        lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
-        toks = list(lx)
-    except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
-        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(cmd)]
-    segs, cur, wr = [], [], False
-    for t in toks:
-        if wr:
-            wr = False
-            continue  # the word after `>` is a write target, not a read
-        if t and set(t) <= set(";&|()<>"):
-            if any(c in ";|()" for c in t) or t in ("&", "&&"):
-                segs.append(cur)
-                cur = []
-            wr = ">" in t and "(" not in t
-            continue  # a `<` redirection: the next word is still a path
-        cur.append(t)
-    return segs + [cur]
 
 
 def verb(words):
