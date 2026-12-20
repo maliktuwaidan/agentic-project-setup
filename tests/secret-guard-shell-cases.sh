@@ -84,9 +84,9 @@ guard <<'PY' && ok "an error judging the decoded reading keeps the raw deny" || 
 import importlib.util as u, sys; sys.path.insert(0, sys.argv[1])
 s = u.spec_from_file_location("g", sys.argv[1] + "/secret-guard.py"); g = u.module_from_spec(s); s.loader.exec_module(g)
 keep = g.found
-def found(p):
+def found(p, *a):
     if p.endswith("/A"): raise RecursionError(p)
-    return keep(p)
+    return keep(p, *a)
 g.found = found
 assert g.check("echo $'\\x41'; cat .ssh/id_ed25519", sys.argv[2], g.rules())
 PY
@@ -97,3 +97,10 @@ fast "echo \$'/zz$(printf '/\\x3f%.0s' $(seq 1200))'; cat .ssh/id_ed25519" "1200
 fast "echo '$(printf '{,}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 {,} groups"
 fast "echo '$(printf '{a,%.0s' $(seq 23))b$(printf '}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 nested {a, groups"
 fast "echo \$'$(printf '\\x7b,\\x7d%.0s' $(seq 24))'; cat .ssh/id_ed25519" "24 escaped {,} groups"
+echo "a mid-word \$'...' (after /, }, ., a letter) is decoded context-free too (2026-12-21)"
+deny "true # it's"$'\n'"cat ~/\$'\\x2essh'/id_ed25519 # '" "$H"
+deny "echo \"\`cat ~/\$'\\x2essh'/id_ed25519\`\"" "$H"
+deny "echo \"\$(case a in a) cat ~/\$'\\x2essh'/id_ed25519;; esac)\"" "$H"
+deny "true # it's"$'\n'"cat \${HOME}\$'/\\x2essh/id_ed25519' # '" "$H"
+deny "cat <<EOF"$'\n'"it's"$'\n'"EOF"$'\n'"cat ~/\$'\\x2essh'/id_ed25519 # '" "$H"
+deny "true # it's"$'\n'"cat .\$'env' # '"

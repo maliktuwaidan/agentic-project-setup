@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-from secret_guard_shell import CLOSE, OPEN, RESET, cuts  # installed beside this hook
+from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, cuts  # installed beside this hook
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -96,9 +96,10 @@ def matches(name, pat, path):
             or (not GLOB.search(pat) and path.startswith(pat + "/")))  # `Read(~/.ssh)` covers the folder's files
 
 
-def found(path):
-    """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret)."""
-    if GLOB.search(path):  # glob recurses once per wildcard folder: past 64, or on any error, the path as written
+def found(path, lit=False):
+    """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret).
+    lit: the word is a literal path, no glob (the loose() reading, whose dropped quotes would glob a regex)."""
+    if GLOB.search(path) and not lit:  # glob recurses once per wildcard folder: past 64, or on any error, the path as written
         if sum(bool(GLOB.search(c)) for c in path.split("/")) > 64:
             return [path]
         try:
@@ -246,23 +247,24 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    """Each reading cuts() gives, up to a RESET, judged on its own: an error in one is doubt and skips only it."""
-    segs = []
+    """Each reading cuts() gives, up to a RESET, judged on its own: an error in one is doubt and skips only it. From
+    LITERAL on (the last, loose() reading) words are judged as literal paths."""
+    segs, lit = [], False
     for s in cuts(cmd) + [RESET]:
-        if s != RESET:
+        if s not in (RESET, LITERAL):
             segs.append(s)
             continue
         try:
-            why = judge(segs, cwd, rs)
+            why = judge(segs, cwd, rs, lit)
         except Exception:  # the other readings, the raw text first, are judged still
             why = None
         if why:
             return why
-        segs = []
+        segs, lit = [], lit or s == LITERAL
     return None
 
 
-def judge(segs, cwd, rs):
+def judge(segs, cwd, rs, lit=False):
     lister, saved = [], []  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
     for words in segs:
         if words in (OPEN, CLOSE):  # a substitution body runs in a subshell: its cd and find roots stay in it
@@ -294,7 +296,7 @@ def judge(segs, cwd, rs):
         paths = [(w, p, expand(p, cwd)) for w, p in pieces(named, v == "git", prog)]
         if v not in META:
             for w, p, e in paths:
-                for f in found(e):
+                for f in found(e, lit):
                     rule = protected(f, rs)
                     if rule:
                         return f"{said(v, w, p, f)} is protected by {rule}"

@@ -6,6 +6,7 @@ SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
 OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
 RESET = ["\0!"]  # check() starts again from the first folder
+LITERAL = ["\0="]  # a RESET before the loose() reading, the last one: check() judges its words with no glob
 FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
 ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
 ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3}|.)", re.S)
@@ -32,9 +33,8 @@ def plain(m):
 def loose(c):
     """c read with no context, for when ansi() misreads it (a `'` in a comment or here-doc, a `case` `)`): every
     escape that can spell a name decoded, `${x:-w}` as w, quotes dropped, a NUL a word end. Judged on top: may deny
-    more, never less. Only for a `$'` that can start a word: a `)$'` ends a regex (`grep -E '\\(x\\)$'`)."""
-    if not re.search(r"(?:^|[\s;&|(<>=`\"{:+?-])\$'", c):
-        return c
+    more, never less. Every `$'`: bash decodes one mid-word too (`~/$'\\x2essh'`); a regex `)$'` read so names no
+    protected file."""
     return DEFAULT.sub(r" \1 ", NUM.sub(unescape, c.replace("$'", "'"))).translate({0: " ", 34: None, 39: None})
 
 
@@ -80,13 +80,14 @@ def cuts(cmd, a=True):
     An error in either is doubt: the raw text is judged anyway."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
     if a and "$'" in cmd:  # judged as before first, then as bash reads `$'...'`: never looser
-        vs = []
-        for f in (lambda: ansi(cmd) or ANSI.sub(plain, cmd), lambda: loose(cmd)):  # ANSI.sub: on doubt every match
+        vs = {}  # reading -> its marker; the same text as the ansi() reading keeps RESET, judged with globs
+        # ANSI.sub: on doubt every match
+        for f, m in ((lambda: ansi(cmd) or ANSI.sub(plain, cmd), RESET), (lambda: loose(cmd), LITERAL)):
             try:
-                vs.append(f())
+                vs.setdefault(f(), m)
             except Exception:  # doubt: the raw text below is judged in any case; an escape must not fail open
                 pass
-        return cuts(cmd, False) + [s for v in dict.fromkeys(vs) if v and v != cmd for s in [RESET] + cuts(v, False)]
+        return cuts(cmd, False) + [s for v, m in vs.items() if v and v != cmd for s in [m] + cuts(v, False)]
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack
