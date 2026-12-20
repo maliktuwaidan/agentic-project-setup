@@ -27,6 +27,7 @@ PATTERN = {**dict.fromkeys(("grep", "egrep", "fgrep", "rg"), r"-[A-Za-z0-9]*[ef]
 # options that bring the program text (sed, grep: `-e`), a program file, or end the options: no first-word program then
 PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expression|regexp|file)\b|--$"),
            "awk": r"-[A-Za-z]*[efEi]|--"}
+BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
@@ -149,15 +150,21 @@ def pattern_arg(v, args):
 
 def program_args(v, args):
     """Indexes of the arguments that are sed, grep or awk program text: each `-e` value (sed, grep), else the first plain
-    argument. Never one that can start a shell, which would glob a piece of it: an awk `|`, a sed `e`."""
-    if v not in PROGRAM:
+    argument when only BARE flags come before it (an option value is no program). Never one that can start a shell,
+    which would glob a piece of it: an awk `|`; for sed none at all when any of its program (it joins every `-e`, an
+    attached `-eX`, `--expression=X`) holds an `e`, or a `-f` file brings part of it."""
+    if v not in PROGRAM or any(re.match(r"-[A-Za-z0-9]*f|--file\b", a) for a in args):
         return set()
     if any(re.match(PROGRAM[v], a) for a in args):
         opt = r"-[A-Za-z0-9]*e|--(expression|regexp)" if v != "awk" else "$^"  # awk -e: gawk only, left out
         idx = {i + 1 for i, a in enumerate(args[:-1]) if re.fullmatch(opt, a)}
     else:
-        idx = {next((i for i, a in enumerate(args) if not a.startswith("-")), None)} - {None}
-    return {i for i in idx if not ("|" in args[i] if v == "awk" else v == "sed" and "e" in args[i])}
+        i = next((i for i, a in enumerate(args) if not a.startswith("-")), len(args))
+        idx = {i} if i < len(args) and all(a[1:] and set(a[1:]) <= set(BARE[v]) for a in args[:i]) else set()
+    opts = [re.sub(r"^--[^=]*=?|^-[nErsuz]*.", "", a) for a in args if a.startswith("-")]  # the text after the option
+    if v == "sed" and any("e" in t for t in opts + [args[i] for i in idx]):
+        return set()
+    return {i for i in idx if not (v == "awk" and "|" in args[i])}
 
 
 def unprinted(v, args):

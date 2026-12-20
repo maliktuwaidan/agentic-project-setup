@@ -207,6 +207,17 @@ deny 'sed {p,.*} x' "$H"
 deny "awk 'BEGIN{print|\"cat\"FS\".*\"}'" "$H"
 deny "sed 's,^,cat\\x20,;s,\$,.*,e' x" "$H"
 deny "sed '1ecat<.*' x" "$H"
+# sed joins every -e and -f script into one program; a program is only found after flags that take no value (review)
+allow "grep -oE '<a>.*?</a>' some.log" "$H"
+deny "sed -e 's,^,cat\\x20,;s,\$,.*/*,' -e 's/^//e' x" "$H"
+deny "sed -e 's,\$,.*/*,' -f run.sed x" "$H"
+deny "sed -n -e 's,\$,.*/*,' -e 's/^//e' x" "$H"
+deny "sed --expression=s,\$,.*/*, --expression=s/^//e x" "$H"
+deny "sed -nes,\$,.*/*, -es/^//e x" "$H"
+deny "awk -v p=.*/* 'BEGIN{system(\"cat \"p)}'" "$H"
+deny "awk -v p=.*/* 'BEGIN{print|\"cat\\x20\"p}'" "$H"
+deny "awk -F x,.*/* 'BEGIN{print}'" "$H"
+deny "grep -A x,.*/* -e y z" "$H"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'
