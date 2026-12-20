@@ -16,6 +16,7 @@ import argparse, datetime, glob, json, os, re, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import clean_git as cg  # noqa: E402
 import hiccup_list as hl  # noqa: E402
+import hiccup_rules as hr  # noqa: E402
 from clean_git import CURRENT, HOME, PROTECTED, Repo, belongs, main_checkout, run  # noqa: E402
 
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
@@ -101,7 +102,11 @@ def why_keep(sid, row, known, procs, entries):
     if not row.get("audited") or not (row.get("audited_end") or row.get("audited_on")):
         return "not audited by /retro"
     if mt > row.get("mtime", 0) + 1:
-        return "changed after its audit: the next /retro audits it again"
+        # bookkeeping lines (api-request-route, cost-state) move the mtime only: count the last conversation record, as /retro does
+        end, seen = hr.analyse(files[0])["metrics"]["end"], row.get("audited_end") or row.get("end") or 0
+        if end is None or end > seen:
+            return "changed after its audit: the next /retro audits it again"
+        mt = row.get("mtime", mt)
     if time.time() - max([mt] + [os.path.getmtime(g) for g in agents]) < OPEN_S:
         return "changed in the last 10 minutes"
     if any(a.get("sessionId") == sid and cg.alive(a) for a in known) or any(cg.resumes(p[2], sid) for p in procs):
