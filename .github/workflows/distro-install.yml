@@ -91,6 +91,7 @@ jobs:
           bash tests/hiccups-test.sh "$PWD"
           bash tests/retro-scope-test.sh "$PWD"
           bash tests/clean-test.sh "$PWD"
+          bash tests/clean-orphans-test.sh "$PWD"
           bash tests/cpu-gate-test.sh "$PWD"
           bash tests/context-nudge-test.sh "$PWD"
           bash tests/secret-guard-test.sh "$PWD"

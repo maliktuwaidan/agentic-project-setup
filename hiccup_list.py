@@ -42,15 +42,15 @@ def stamp(v):
         return 0
 
 
-def save(text):
-    """Keep the list of the Desktop app. Returns its entries; raises ValueError when it is not one."""
+def save(text, archived=False):
+    """Keep the list of the Desktop app; archived: it was asked with include_archived. Returns its entries; raises ValueError when it is not one."""
     d = json.loads(text)
     d = d.get("sessions") if isinstance(d, dict) else d
     if not isinstance(d, list) or not all(isinstance(e, dict) and isinstance(e.get("isArchived"), bool) and e.get("cwd") for e in d):
         raise ValueError("every entry needs isArchived (true or false) and cwd")
     os.makedirs(os.path.dirname(LIST), exist_ok=True)
     with open(LIST + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"at": time.time(), "sessions": d}, fh)
+        json.dump({"at": time.time(), "archived": archived, "sessions": d}, fh)
     os.replace(LIST + ".tmp", LIST)
     return d
 
@@ -64,9 +64,18 @@ def load():
         return []
 
 
-def state(sid, row, entries):
-    """visible, archived, headless, unmarked or unknown. Entries that fit equally well must agree."""
-    app = row.get("app") or ""
+def has_archived():
+    """True when a fresh list was kept with its archived sessions included."""
+    try:
+        with open(LIST, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d["archived"] is True and time.time() - d["at"] < FRESH_S
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def match(sid, row, entries):
+    """(entries that fit the session best, whether one names its id)."""
     hits = [e for e in entries if sid in (e.get("cliSessionId"), e.get("sessionId"))]
     sure = bool(hits)
     if not hits:
@@ -74,6 +83,13 @@ def state(sid, row, entries):
         near = [e for e in here if abs(stamp(e.get("lastActivityAt")) - (row.get("end") or 0)) <= NEAR_S]
         named = [e for e in here if e.get("title") in row.get("titles", [])]
         hits = [e for e in named if e in near] or named or near
+    return hits, sure
+
+
+def state(sid, row, entries):
+    """visible, archived, headless, unmarked or unknown. Entries that fit equally well must agree."""
+    app = row.get("app") or ""
+    hits, sure = match(sid, row, entries)
     if not sure and (app in ("cli", "claude-vscode") or app and not app.startswith(("claude-desktop", "sdk-"))):
         return "visible"
     if hits and len({e["isArchived"] for e in hits}) == 1:
