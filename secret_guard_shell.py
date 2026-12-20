@@ -9,6 +9,8 @@ RESET = ["\0!"]  # check() starts again from the first folder
 FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
 ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
 ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3}|.)", re.S)
+NUM = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3})", re.S)  # can spell a name
+DEFAULT = re.compile(r"\$\{\w+:?[-=+?]([^{}]*)\}")  # `${x:-word}` and its kin
 CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
 
 
@@ -25,6 +27,15 @@ def unescape(m):
 
 def plain(m):
     return "'" + ESC.sub(unescape, m.group(1)).split("\0")[0].replace("'", "'\\''") + "'"  # bash ends it at a NUL
+
+
+def loose(c):
+    """c read with no context, for when ansi() misreads it (a `'` in a comment or here-doc, a `case` `)`): every
+    escape that can spell a name decoded, `${x:-w}` as w, quotes dropped, a NUL a word end. Judged on top: may deny
+    more, never less. Only for a `$'` that can start a word: a `)$'` ends a regex (`grep -E '\\(x\\)$'`)."""
+    if not re.search(r"(?:^|[\s;&|(<>=`\"{:+?-])\$'", c):
+        return c
+    return DEFAULT.sub(r" \1 ", NUM.sub(unescape, c.replace("$'", "'"))).translate({0: " ", 34: None, 39: None})
 
 
 def ansi(c):
@@ -64,12 +75,13 @@ def cuts(cmd, a=True):
     """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
     command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
     Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
-    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`$'...'` is
-    rewritten by ansi() first, so it is no longer one)."""
+    pairing; each such leak found needs a hiding form the old cut lets through on its own too. `$'...'` is one only
+    where both readers miss it: it is decoded in context by ansi() and once context-free by loose(), each judged too.
+    An error in either is doubt: the raw text is judged anyway."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
     if a and "$'" in cmd:  # judged as bash reads `$'...'`, then as before: never looser
         vs = []
-        for f in (lambda: ansi(cmd) or ANSI.sub(plain, cmd),):  # on doubt every `$'...'` match, quoted or not
+        for f in (lambda: ansi(cmd) or ANSI.sub(plain, cmd), lambda: loose(cmd)):  # ANSI.sub: on doubt every match
             try:
                 vs.append(f())
             except Exception:  # doubt: the raw text below is judged in any case; an escape must not fail open
