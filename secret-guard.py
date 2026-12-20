@@ -24,6 +24,9 @@ EXEC = {"-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batc
 # options that bring the pattern themselves (or mean there is none): the first plain argument is then a file
 PATTERN = {**dict.fromkeys(("grep", "egrep", "fgrep", "rg"), r"-[A-Za-z0-9]*[ef]|--(regexp|file|files|type-list)\b"),
            "jq": r"-[A-Za-z]*f|--from-file\b"}
+# options that bring the program text (sed, grep: `-e`), a program file, or end the options: no first-word program then
+PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expression|regexp|file)\b|--$"),
+           "awk": r"-[A-Za-z]*[efEi]|--"}
 GLOB = re.compile(r"[*?\[]")
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
@@ -144,6 +147,19 @@ def pattern_arg(v, args):
     return None if i is None or " ( " in args[i] else i
 
 
+def program_args(v, args):
+    """Indexes of the arguments that are sed, grep or awk program text: each `-e` value (sed, grep), else the first plain
+    argument. Never one that can start a shell, which would glob a piece of it: an awk `|`, a sed `e`."""
+    if v not in PROGRAM:
+        return set()
+    if any(re.match(PROGRAM[v], a) for a in args):
+        opt = r"-[A-Za-z0-9]*e|--(expression|regexp)" if v != "awk" else "$^"  # awk -e: gawk only, left out
+        idx = {i + 1 for i, a in enumerate(args[:-1]) if re.fullmatch(opt, a)}
+    else:
+        idx = {next((i for i, a in enumerate(args) if not a.startswith("-")), None)} - {None}
+    return {i for i in idx if not ("|" in args[i] if v == "awk" else v == "sed" and "e" in args[i])}
+
+
 def unprinted(v, args):
     """Indexes of the arguments that name a file the command uses without printing it (decision 52): the arguments after
     `git check-ignore|ls-files` (names only), every argument of `openssl x509` (a certificate), the file after `curl --cacert`, and
@@ -169,10 +185,11 @@ def unprinted(v, args):
             | {i for i, a in enumerate(args) if a.split("=", 1)[0] in opts and "=" in a and v != "curl"})
 
 
-def pieces(words, git):
-    """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`)."""
+def pieces(words, git, prog=()):
+    """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`); `prog`: the
+    positions of program words (program_args)."""
     skip = False
-    for w in words:
+    for n, w in enumerate(words):
         if skip or (git and re.match(r"-m.|--message=", w)):  # a commit message is prose, not a path
             skip = False
             continue
@@ -183,6 +200,10 @@ def pieces(words, git):
             # a space, `(` or `)` inside a word: it was quoted, the shell expands no glob in there (`.*` is a regex,
             # not `~/.*`). segments() cuts an unquoted `(` or `)` off as its own word, so `(cat .*)` is still judged.
             quoted = re.search(r"[\s()]", b)
+            if n in prog and not quoted:  # program text is a quoted regex; unquoted, the shell globs the whole word
+                quoted = True
+                if GLOB.search(b):
+                    yield w, b
             for p in WORD.split(b):
                 if quoted and re.fullmatch(r"[.*?+^$/\\]+", p):
                     continue
@@ -249,8 +270,11 @@ def check(cmd, cwd, rs):
         plain = [a for a in args if not a.startswith("-")]
         skip = pattern_arg(v, args)
         drop = unprinted(v, args) | ({skip} if skip is not None else set())
-        named = words[:len(words) - len(args)] + [a for i, a in enumerate(args) if i not in drop]
-        paths = [(w, p, expand(p, cwd)) for w, p in pieces(named, v == "git")]
+        kept = [i for i in range(len(args)) if i not in drop]
+        named = words[:len(words) - len(args)] + [args[i] for i in kept]
+        prog = program_args(v, args)
+        prog = {len(named) - len(kept) + k for k, i in enumerate(kept) if i in prog}
+        paths = [(w, p, expand(p, cwd)) for w, p in pieces(named, v == "git", prog)]
         if v not in META:
             for w, p, e in paths:
                 for f in found(e):
