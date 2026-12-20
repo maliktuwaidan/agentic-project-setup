@@ -24,7 +24,7 @@ def unescape(m):
 
 
 def plain(m):
-    return "'" + ESC.sub(unescape, m.group(1)).replace("'", "'\\''") + "'"
+    return "'" + ESC.sub(unescape, m.group(1)).split("\0")[0].replace("'", "'\\''") + "'"  # bash ends it at a NUL
 
 
 def ansi(c):
