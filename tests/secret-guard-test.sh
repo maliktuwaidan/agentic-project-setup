@@ -175,6 +175,12 @@ deny '(cat .*)' "$H"
 deny 'x=$(cat .*)' "$H"
 deny 'cat $(echo .*)' "$H"
 deny 'cat<.*' "$H"
+deny "cat .* ')'" "$H"
+deny "cat '(' .*" "$H"
+deny 'cat <(cat .*)' "$H"
+deny 'cat `echo .*`' "$H"
+deny 'cat .*$(:)' "$H"
+deny "bash -c '{cat,.*}'" "$H"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'
