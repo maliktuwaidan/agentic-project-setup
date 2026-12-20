@@ -100,6 +100,7 @@ verify() {
   chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
   chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
   chk "ICM.md installed"       test -s "$CLAUDE_DIR/agent-stack/ICM.md"
+  chk "DETAIL.md installed"    test -s "$CLAUDE_DIR/agent-stack/DETAIL.md"
   [ "$WITH_HICCUP_HOOKS" = "1" ] && chk "hiccup hooks (3, async)" jq -e '[.hooks[]?[]?.hooks[]? | select((.command // "") | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3' "$CLAUDE_DIR/settings.json"
   chk "agent-cpu-gate"         grep -q '^cpu: ' <<<"$("$BIN_DIR/agent-cpu-gate" status 2>&1 || true)"
   chk "CPU gate hooks (agents, commands, first message)" jq -e '[.hooks.PreToolUse[]?, .hooks.UserPromptSubmit[]? | select(.hooks[]?.command // "" | contains("bin/agent-cpu-gate")) | .matcher // "prompt"] == ["Agent|Workflow|Bash", "prompt"]' "$CLAUDE_DIR/settings.json"

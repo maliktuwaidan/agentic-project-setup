@@ -52,9 +52,11 @@ grep -q "if: github.event_name == 'schedule' || github.event_name == 'workflow_d
 # the push filter (run the script as lefthook would, from the repo root)
 printf '#!/bin/sh\n[ "$2" = test ] && { echo E2E-RAN; exit "${E2E_RC:-0}"; }\nexit 0\n' > "$T/bin/npx"; chmod +x "$T/bin/npx"
 mkdir -p "$R/web/node_modules/@playwright/test"; echo node_modules >> "$R/.gitignore"
-g() { git -C "$R" "$@"; }
+# LEFTHOOK=0: where lefthook is installed, agent-project-init wired the temp repo's hooks, and this test's own push
+# would run the pre-push e2e with the real npx (no @playwright/test here), be refused and leave no origin/main.
+g() { LEFTHOOK=0 git -C "$R" "$@"; }
 run() { (cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1; true); }
-g add -A >/dev/null; g commit -qm "chore: init"; g push -q -u origin main 2>/dev/null
+g add -A >/dev/null; g commit -qm "chore: init"; g push -q -u origin main 2>/dev/null || no "setup: push of main refused (a git hook in the temp repo?)"
 g remote set-head origin main >/dev/null 2>&1
 change() { mkdir -p "$R/$(dirname "$1")"; echo "/*$RANDOM*/" >> "$R/$1"; g add -A; g commit -qm "feat: x"; }
 g switch -qc b1; change README.md;          grep -q 'skipped' <<<"$(run)" && ok "new branch, docs only: skipped" || no "docs only"
