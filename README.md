@@ -37,6 +37,7 @@ agent-token-usage --project .      # where the tokens went in this repo's sessio
 agent-hiccups pending --project .  # sessions of this repo not audited yet (flagged first); /retro audits every repo's
 agent-lessons status               # lessons and sessions waiting for /retro
 agent-headless-check               # before a test that runs headless claude -p: exit 77 (skip) when not logged in
+agent-mcp-share import ~/.mcp.json # optional: one shared copy of each stdio MCP server for all sessions (status: agent-mcp-share status)
 ```
 
 Secrets (owner, in your own terminal; agents can only use them):
@@ -99,6 +100,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `token-usage.py` | Installed as `agent-token-usage`: reads local session transcripts and shows token hot spots (agents over 40 calls, long contexts, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs); opt-in weekly report (`--token-report`) |
 | `hiccups.py` + `hiccup_rules.py` + `hiccup_more.py` + `hiccup_list.py` | Installed as `agent-hiccups`: finds hiccups in session transcripts (errors, loops, waits, owner corrections), time lost and tokens per hiccup; `record` is the async hook; procedure in `skills/lesson/hiccups.md` |
 | `cpu-gate.sh` | Installed as `agent-cpu-gate`: hooks that queue new agents and commands while the server is over 60% CPU, and new agents on low memory (look and stop commands pass, a new conversation gets a busy note) (`AGENT_CPU_MAX`, `AGENT_MEM_MAX`); `status`; `run -- <cmd>` for heavy runs, one at a time |
+| `mcp-share.sh` | Installed as `agent-mcp-share` (opt-in): one copy of each stdio MCP server per server behind a local bridge with a token, used by every session; `add`, `import FILE`, `rm`, `status` (decision 55) |
 | `clean.py` + `clean_git.py` | Installed as `agent-clean`: after `/retro`, deletes finished audited sessions and removes the merged branches they left (worktree, local, remote); plan only without `--yes`; procedure in `skills/lesson/cleanup.md` |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
 | `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |

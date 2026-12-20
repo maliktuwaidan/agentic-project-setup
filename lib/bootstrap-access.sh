@@ -37,6 +37,9 @@ setup_access() { # setup_access <private on|off|""> <gh-git on|off|"">
   ln -sfn "$ad/repo-access.sh" "$BIN_DIR/agent-repo-access"
   install -m 755 "$HERE/forge.sh" "$BIN_DIR/agent-forge"
   install -m 755 "$HERE/headless-check.sh" "$BIN_DIR/agent-headless-check"
+  install -m 755 "$HERE/mcp-share.sh" "$BIN_DIR/agent-mcp-share"
+  # shared MCP servers (decision 55): only where the owner added one; keeps the bridge at its pin
+  "$BIN_DIR/agent-mcp-share" upgrade || warn "agent-mcp-share upgrade failed: agent-mcp-share status"
 
   server_choice private-repos "$1" "Do projects on this server use private repos, another forge than github.com, or private dependencies?"; priv="$CHOICE"
   if [ "$priv" = on ]; then install_forge; log "private repos: in each such repo run 'agent-repo-access setup' (owner, terminal)"; fi
