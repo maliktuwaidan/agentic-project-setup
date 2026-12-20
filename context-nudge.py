@@ -10,7 +10,8 @@ Only a prompt the owner typed counts: Claude Code also runs this hook for a back
 or /loop turn and a message from another session, whose prompt starts with a tag (<task-notification ...); those
 pass in silence, since a block would drop the report. Status notes the app puts before a typed prompt (<system-reminder>
 blocks) are cut first: what follows them decides. Also wired as PostToolUse on the question tool: the owner's answer
-gets the reminder line, never the block or the goal line. Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+gets the reminder line, never the block or the goal line. As PostToolUse on the session-start tool: one detach line when
+a session started, at any context size, nothing else (AGENT_CONTEXT_NUDGE=0 = off). Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
 import os
 import re
@@ -24,6 +25,10 @@ GOAL_MSG = ('Goal set: before other work, name each done-condition item only the
 NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
 NOTES = re.compile(r"(?s)(?:\s*<system-reminder>.*?</system-reminder>)+")   # app status notes before a typed prompt (linked sessions)
 APP = re.compile(r"</system-reminder>|<(side-sessions-event|task-notification|cross-session-message)\b")   # after the notes: still app text (a note that quotes a closing tag)
+START = "mcp__ccd_session__start_session"
+STARTED = re.compile(r"session_id\W{1,4}local_\w")   # "(session_id: local_<id>"; a proposed or opening session has only a task_id
+DETACH = ("Session started: detach it in this turn (detach_session) unless a named later step in this session needs its result; "
+          "its brief says it reports to the owner (token-cost section 1).")
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
@@ -103,13 +108,18 @@ def reminder(hook, limit, block, answer=False):
     fresh = "offer a fresh session (/clear or a new session reading only the state or plan file)"
     return (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). "
             + (f"If this answer starts build or release work, {fresh} before starting it" if answer
-               else f"If the previous request is wrapped up, {fresh} before taking this one") + " (token-cost section 1).")
+               else f"If the previous request is wrapped up, {fresh} before taking this one")
+            + "; a session started for the next request is detached and reports to the owner (token-cost section 1).")
 
 
 def main():
     limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     hook = json.load(sys.stdin)
     prompt, event = hook.get("prompt"), "PostToolUse" if hook.get("hook_event_name") == "PostToolUse" else "UserPromptSubmit"
+    if event == "PostToolUse" and hook.get("tool_name") == START:   # result shape unknown (text, blocks, object): match its JSON
+        if limit > 0 and STARTED.search(json.dumps(hook.get("tool_response"))):
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": DETACH}}))
+        return
     if event == "PostToolUse":
         prompt = None   # an answer is no prompt: no typed test, no goal line
     if isinstance(prompt, str):
