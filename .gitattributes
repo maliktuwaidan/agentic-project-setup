@@ -1,0 +1,6 @@
+# Append-only log: two branches that each add rows at the end merge with both sets of rows instead of a conflict.
+# Proven for a local `git merge` and `git rebase`. A forge may still report the pull request as conflicting
+# (it need not honour this attribute): then merge the default branch into the PR branch locally and push.
+LESSONS-LOG.md merge=union
+# Left out on purpose: files whose rows are also edited or removed (LESSONS-INBOX.md, skills/token-cost/gotchas.md).
+# Union keeps both sides' lines, so a removed or reworded row can come back next to the new one with no conflict shown.
