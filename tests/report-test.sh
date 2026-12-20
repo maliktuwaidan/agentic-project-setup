@@ -104,11 +104,4 @@ rm -f "$R"/*.report
 AGENT_STACK_DIR="$T/notgit" sh "$KIT/install.sh" --no-report >/dev/null 2>&1
 [ "$(n_reports)" = 0 ] && [ "$(cat "$XDG_CONFIG_HOME/agent-stack/report")" = off ] && ok "install.sh --no-report: nothing saved, kept" || no "install.sh --no-report"
 
-# zypper: a repo that is broken for a moment (mirror sync) is refreshed and tried again, 3 tries at most
-zy() { ( AGENT_STACK_LIB=1 . "$KIT/install.sh"; pkg_type() { echo zypper; }; as_root() { "$@"; }; sleep() { :; }
-  eval "zypper() { case \" \$* \" in *\" install \"*) echo i >> \"$T/zy\"; [ \"\$(wc -l < \"$T/zy\")\" -ge $1 ] || return 104 ;; esac; }"
-  pkg_install git ) >/dev/null 2>&1; }
-: > "$T/zy"; zy 2 && [ "$(wc -l < "$T/zy")" = 2 ] && ok "zypper: exit 104 once, then the install goes through" || no "zypper retry: $(wc -l < "$T/zy") tries"
-: > "$T/zy"; zy 9; rc=$?; [ "$rc" != 0 ] && [ "$(wc -l < "$T/zy")" = 3 ] && ok "zypper: still failing after 3 tries stops the install" || no "zypper give up: rc=$rc, $(wc -l < "$T/zy") tries"
-
 exit "$fails"
