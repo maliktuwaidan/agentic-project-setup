@@ -18,6 +18,9 @@ REG="$DIR/servers.json"; TOK="$DIR/token"; PORTF="$DIR/port"; ENVF="$DIR/path"; 
 SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; UNIT="agent-mcp-share.service"; TAG="# agent-mcp-share"
 SELF="$HOME/.local/bin/agent-mcp-share"
+export PATH="$HOME/.local/bin:$PATH"   # cron and timers start with a short PATH; mcp-proxy and uv live here
+# a timer or cron job has no XDG_RUNTIME_DIR: without it systemctl --user cannot reach a running user session
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then XDG_RUNTIME_DIR="/run/user/$(id -u)"; export XDG_RUNTIME_DIR; fi
 
 die() { echo "agent-mcp-share: $*" >&2; exit 1; }
 say() { echo "agent-mcp-share: $*"; }
@@ -28,14 +31,17 @@ port() { cat "$PORTF" 2>/dev/null || echo 8930; }
 url() { echo "http://127.0.0.1:$(port)/servers/$1/mcp"; }
 entry() { jq -nc --arg u "$(url "$1")" '{type:"http", url:$u, headers:{Authorization:"Bearer ${AGENT_MCP_SHARE_TOKEN}"}}'; }
 valid() { case "$1" in ''|*[!A-Za-z0-9_-]*) die "name '$1': letters, digits, - and _ only" ;; esac; }
-mode() { # how the bridge is kept running: systemd (user), cron, or plain; AGENT_MCP_SHARE_MODE overrides (tests)
+mode() { # how the bridge is kept running: systemd (user), cron, or plain; AGENT_MCP_SHARE_MODE overrides (tests).
+  # What is set up already wins, so a later call from another place (a timer, cron) does not start a second way.
   if [ -n "${AGENT_MCP_SHARE_MODE:-}" ]; then echo "$AGENT_MCP_SHARE_MODE"
+  elif [ -f "$UNIT_DIR/$UNIT" ] && have systemctl; then echo systemd
+  elif have crontab && grep -qF "$TAG" <<<"$(crontab -l 2>/dev/null)"; then echo cron
   elif have systemctl && systemctl --user show-environment >/dev/null 2>&1; then echo systemd
   elif have crontab; then echo cron
   else echo plain; fi
 }
 
-init() { # state folder, token, port, the caller's PATH (a service has a short one), the token in settings.json env
+init() { # state folder, token, port, the token in settings.json env (mode 600: the token is all that guards the bridge)
   have jq || die "jq missing"; have curl || die "curl missing"
   mkdir -p "$DIR"; chmod 700 "$DIR"
   [ -s "$REG" ] || { echo '{"mcpServers":{}}' > "$REG"; chmod 600 "$REG"; }
@@ -44,12 +50,14 @@ init() { # state folder, token, port, the caller's PATH (a service has a short o
     p=8930; while (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; do p=$((p + 1)); [ "$p" -lt 8960 ] || die "no free port from 8930 to 8959"; done
     echo "$p" > "$PORTF"
   fi
-  printf '%s\n' "$PATH" > "$ENVF"
+  [ -s "$ENVF" ] || keep_path
   [ -f "$SETTINGS" ] || { mkdir -p "${SETTINGS%/*}"; echo '{}' > "$SETTINGS"; }
   if [ "$(jq -r '.env.AGENT_MCP_SHARE_TOKEN // ""' "$SETTINGS")" != "$(cat "$TOK")" ]; then
-    jq --arg t "$(cat "$TOK")" '.env = ((.env // {}) + {AGENT_MCP_SHARE_TOKEN: $t})' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    (umask 077; jq --arg t "$(cat "$TOK")" '.env = ((.env // {}) + {AGENT_MCP_SHARE_TOKEN: $t})' "$SETTINGS" > "$SETTINGS.tmp") && mv "$SETTINGS.tmp" "$SETTINGS"
   fi
+  chmod 600 "$SETTINGS"
 }
+keep_path() { printf '%s\n' "$PATH" > "$ENVF"; }   # the owner's PATH at add or import: the service has a short one
 
 bridge_ok() { have mcp-proxy && [ "$(mcp-proxy --version 2>/dev/null | awk '{print $NF}')" = "$PROXY_V" ]; }
 ensure_bridge() {
@@ -129,7 +137,7 @@ case "$cmd" in
     name="${1:-}"; valid "$name"; shift; into=""
     [ "${1:-}" != --into ] || { into="${2:-}"; shift 2; }
     [ "${1:-}" = -- ] && shift && [ $# -gt 0 ] || die "usage: agent-mcp-share add NAME [--into FILE] -- CMD [ARGS...]"
-    init; ensure_bridge
+    init; keep_path; ensure_bridge
     c="$1"; shift; a='[]'   # arguments as a JSON list (jq --args would read one that starts with - as its own option)
     [ $# -eq 0 ] || a="$(printf '%s\0' "$@" | jq -Rsc 'split("\u0000") | .[:-1]')"
     reg_set "$name" "$(jq -nc --arg c "$c" --argjson a "$a" '{command: $c, args: $a}')"
@@ -141,11 +149,16 @@ case "$cmd" in
     say "$name is shared. Entry for a .mcp.json:"; printf '  "%s": %s\n' "$name" "$(entry "$name")"; others ;;
   import)
     file="${1:-}"; [ -f "$file" ] || die "usage: agent-mcp-share import FILE [NAME...]"; shift
-    init; ensure_bridge
-    want="$(jq -r '.mcpServers // {} | to_entries[] | select((.value.type // "stdio") == "stdio" and (.value.command | type) == "string")
-      | select($only == "  " or (.key as $k | $only | contains(" " + $k + " "))) | .key' --arg only " $* " "$file")"
+    init; keep_path; ensure_bridge
+    sel='.mcpServers // {} | to_entries[] | select((.value.type // "stdio") == "stdio" and (.value.command | type) == "string")
+      | select($only == "  " or (.key as $k | $only | contains(" " + $k + " ")))'
+    # Claude Code fills ${VAR} in a .mcp.json itself; the bridge would pass the text as it is
+    skip="$(jq -r "$sel"' | select(.value | tostring | test("\\$\\{")) | .key' --arg only " $* " "$file" | tr '\n' ' ')"
+    [ -z "$skip" ] || say "uses \${VAR}, left as it was (write the value into a wrapper script first): $skip"
+    want="$(jq -r "$sel"' | select(.value | tostring | test("\\$\\{") | not) | .key' --arg only " $* " "$file")"
     [ -n "$want" ] || { say "no stdio server to move in $file"; exit 0; }
-    for n in $want; do valid "$n"; reg_set "$n" "$(jq -c --arg n "$n" '.mcpServers[$n] | {command, args: (.args // []), env: (.env // {})}' "$file")"; done
+    for n in $want; do valid "$n"; done
+    for n in $want; do reg_set "$n" "$(jq -c --arg n "$n" '.mcpServers[$n] | {command, args: (.args // []), env: (.env // {})}' "$file")"; done
     ( restart ) || { for n in $want; do reg_del "$n"; done; restart; die "the bridge did not start with the new servers: nothing was moved"; }
     bad=""; good=""
     for n in $want; do if answers "$n"; then good="$good $n"; else bad="$bad $n"; reg_del "$n"; fi; done
@@ -172,7 +185,7 @@ case "$cmd" in
   start) init; start ;;
   stop) stop ;;
   restart) init; restart ;;
-  upgrade) [ -s "$REG" ] && [ "$(count)" -gt 0 ] || exit 0; bridge_ok || { init; ensure_bridge; restart; } ;;
+  upgrade) [ -s "$REG" ] && [ "$(count)" -gt 0 ] || exit 0; init; bridge_ok || { ensure_bridge; restart; } ;;   # init: settings.json back to 600
   serve) serve ;;
   *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; [ "$cmd" = --help ] || [ "$cmd" = -h ] || exit 2 ;;
 esac

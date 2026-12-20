@@ -79,6 +79,13 @@ ls "$T"/proj.mcp.json.bak-* >/dev/null 2>&1 && jq -e '.mcpServers.one.command ==
 grep -q 'env=fromfile' <<<"$(python3 "$T/call.py" "$("${S[@]}" entry one | jq -r .url)" "$TOK")" && ok "env of the entry reaches the shared copy" || no "env"
 "${S[@]}" status >/dev/null && ok "status after import: all answer" || no "status after import"
 cp "$T/proj.mcp.json" "$T/before"; "${S[@]}" import "$T/proj.mcp.json" one two >/dev/null 2>&1; cmp -s "$T/proj.mcp.json" "$T/before" && ok "import again: nothing to move, file unchanged" || no "second import changed the file"
+jq -n --arg s "$T/srv.py" '{mcpServers: {vars: {command: "python3", args: [$s], env: {STUB_ENV: "${SOME_VAR}"}}}}' > "$T/vars.mcp.json"
+out="$("${S[@]}" import "$T/vars.mcp.json" 2>&1)"
+grep -q 'left as it was.*vars' <<<"$out" && jq -e '.mcpServers.vars.command == "python3"' "$T/vars.mcp.json" >/dev/null && ! grep -qx vars <<<"$("${S[@]}" list)" \
+  && ok "an entry that uses \${VAR} is left as it was, with a note" || no "vars: $out"
+[ "$(stat -c %a "$HOME/.claude/settings.json")" = 600 ] && chmod 644 "$HOME/.claude/settings.json" && "${S[@]}" upgrade && [ "$(stat -c %a "$HOME/.claude/settings.json")" = 600 ] \
+  && ok "settings.json with the token is mode 600, and upgrade puts that back" || no "settings.json mode: $(stat -c %a "$HOME/.claude/settings.json")"
+echo "/somewhere/else" > "$D/path"; "${S[@]}" upgrade; [ "$(cat "$D/path")" = /somewhere/else ] && ok "upgrade keeps the PATH saved at add or import" || no "upgrade changed the saved PATH"
 out="$("${S[@]}" add broken2 -- /nonexistent/cmd 2>&1)"; rc=$?
 [ "$rc" != 0 ] && ! grep -qx broken2 <<<"$("${S[@]}" list)" && "${S[@]}" status >/dev/null && ok "add of a broken command: removed again, the others still answer" || no "add broken: $rc $out"
 "${S[@]}" add 'bad name' -- true >/dev/null 2>&1 && no "a name with a space was taken" || ok "name with a space refused"
@@ -89,5 +96,14 @@ echo "rm and stop"
 [ "$(pgrep -fc "$T/srv.py")" = 0 ] && ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$(cat "$D/port")/status" && ok "last server removed: bridge and backends stopped" || no "still running: $(pgrep -fc "$T/srv.py")"
 grep -q 'no shared MCP server' <<<"$("${S[@]}" status)" && ok "status with no server: says so, exit 0" || no "empty status"
 [ -z "$(crontab -l 2>/dev/null | grep -F agent-mcp-share)" ] && [ ! -e "$XDG_CONFIG_HOME/systemd/user/agent-mcp-share.service" ] && ok "plain mode wrote no unit and no crontab line" || no "service files written"
+
+echo "cron mode (a stub crontab): one @reboot line, gone with the last server"
+mkdir -p "$T/bin"; printf '#!/bin/sh\n[ "$1" = -l ] && { cat "%s/cron" 2>/dev/null; exit 0; }\ncat > "%s/cron"\n' "$T" "$T" > "$T/bin/crontab"; chmod +x "$T/bin/crontab"
+(
+  export PATH="$T/bin:$PATH"; unset AGENT_MCP_SHARE_MODE; systemctl() { return 1; }; export -f systemctl
+  "${S[@]}" add c1 -- python3 "$T/srv.py" >/dev/null 2>&1; "${S[@]}" restart >/dev/null 2>&1
+  [ "$(grep -c '^@reboot .*agent-mcp-share start .*# agent-mcp-share$' "$T/cron")" = 1 ] && grep -q '(cron)' <<<"$("${S[@]}" status)" || exit 1
+  "${S[@]}" rm c1 >/dev/null 2>&1; ! grep -q agent-mcp-share "$T/cron"
+) && ok "cron: one line after add and restart, status says cron, no line after rm" || no "cron: $(cat "$T/cron" 2>/dev/null)"
 "${S[@]}" stop >/dev/null 2>&1; pkill -f "$T/srv.py" 2>/dev/null
 echo "mcp-share-test: $pass passed, $fail failed"; [ "$fail" = 0 ] && rm -rf "$T"; [ "$fail" = 0 ]
