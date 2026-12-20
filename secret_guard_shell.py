@@ -8,15 +8,18 @@ OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check()
 RESET = ["\0!"]  # check() starts again from the first folder
 FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
 ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
-ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.S)
+ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3}|.)", re.S)
 CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
 
 
 def unescape(m):
-    """One `$'...'` escape as bash 5.2 decodes it; a `\\x` with no hex digit stays as written."""
+    """One `$'...'` escape as bash 5.2 decodes it; a `\\x`, `\\u`, `\\U` with no hex digit stays as written."""
     e = m.group(1)
-    if e[0] == "x" and len(e) > 1:
-        return chr(int(e[1:], 16))
+    if e[0] in "xuU" and len(e) > 1:
+        n = int(e[1:], 16)
+        return chr(n) if n < 0x110000 and not 0xD800 <= n < 0xE000 else m.group(0)  # no code point: as written
+    if e[0] == "c" and len(e) > 1:
+        return chr(127 if e[1] == "?" else ord(e[1]) & 31)
     return chr(int(e, 8) & 255) if e[0] in "01234567" else CTRL.get(e, e if e in "\\'\"?" else "\\" + e)
 
 
