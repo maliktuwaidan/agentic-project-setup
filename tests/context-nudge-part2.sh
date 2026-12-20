@@ -5,7 +5,7 @@ runst() { # runst <transcript> <tool_response JSON> [env...]
   out="$(jq -nc --arg t "$1" --argjson r "$2" '{hook_event_name:"PostToolUse",tool_name:"mcp__ccd_session__start_session",transcript_path:$t,session_id:"st",tool_response:$r}' | env "${OLD[@]}" XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
 }
 detach() { jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | contains("detach_session") and (contains("Context is") | not))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ]; }
-S='Started session "Stand-in title" (session_id: local_6e5a12d8-a898-4238-aa27-140e1d103ed5, name: stand-in). It runs on its own; you get a note here when its turn ends.'
+S='Started session "Stand-in title" (session_id: local_00000000-1111-2222-3333-444444444444, name: stand-in). It runs on its own; you get a note here when its turn ends.'
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach && ok "started, string: one detach line" || no "started, string: ($rc) $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "${S/, name: stand-in/}" '[{type:"text",text:$s}]')"; detach && ok "started, block list, no name: detach line" || no "started, blocks: ($rc) $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '{content:[{type:"text",text:$s}]}')"; detach && ok "started, object: detach line" || no "started, object: ($rc) $out"
