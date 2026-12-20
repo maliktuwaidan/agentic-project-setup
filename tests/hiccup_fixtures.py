@@ -42,6 +42,10 @@ def alarms(P, A, B0):
     w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
     w.prompt("test the wait guard: probe that it denies a loop")
     w.call("Bash", {"command": "echo loop"}, "PreToolUse:Bash hook denied: do not wait", True)        # A11: a denial the request asked for
+    w.prompt('<system-reminder>The session "job" you started (local_1) finished a turn. It said: "still broken, wait"</system-reminder>')  # D2: a session note
+    w.prompt("<system-reminder>Linked sessions now: a = local_2 (idle). Wait, again.</system-reminder>")                                # D2: hook text
+    w.prompt('<cross-session-message from="local_3">no, still broken, again</cross-session-message>')                                  # D2: another session
+    w.prompt("Stop hook feedback:\nwait, still failing")                                                                               # D2: hook output
     w.prompt("next: the export button does not work")                                                # D2: a bug report, nothing edited yet
     w.call("Bash", {"command": "npm test -- export"}, "FAIL no test", True)
     w.call("Edit", {"file_path": f"{A}/tests/test_export.py", "old_string": "", "new_string": "t"})  # C3: the TDD red step
@@ -58,5 +62,8 @@ def alarms(P, A, B0):
     x.call("Edit", {"file_path": f"{A}/export.py", "old_string": "a", "new_string": "b"}); x.say("done")
     x.prompt("the export does not work"); x.call("Bash", {"command": "pytest -q"}, "ok")
     x.save(f"{P}/-a/s9.jsonl")
+    y = S("rem1", A, B0 + 4000); y.prompt("go")                                                      # D2: a typed correction after a reminder block still counts
+    y.prompt("<system-reminder>note</system-reminder>\nno, again the other one"); y.say("ok")
+    y.save(f"{P}/-a/rem1.jsonl")
     z = S("probe1", A, B0 + 4000); z.prompt("try the hook"); z.call("Bash", {"command": "cat /root/y"}, "Permission denied", True)
     z.save(f"{P}/-tmp-claude-1000--home-u-0a1b-scratchpad-probe/probe1.jsonl")

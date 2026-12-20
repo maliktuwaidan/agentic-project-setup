@@ -51,6 +51,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-18 | gotcha | worktree deps symlink + `git add -A` commit helper
   What: a `deps` symlink added to a worktree for asset builds showed as untracked because `/deps/` in .gitignore matches directories only, so a sweep-all commit would have committed it.
   Rule: remove such a symlink before every sweep-all commit and recreate it after, or ignore it via the worktree's own exclude.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): project fix (house setup repo PR 71). The worktree start command links the dependency folder itself and writes the path into the repo's `info/exclude`, so the link never shows as untracked.
 - 2026-12-19 | hiccup | A11/E4 house edit guard, subagent briefs (seen again 2026-12-20: 4 more `sed -i` blocks, 3 of them in main sessions)
   What: file-editing subagents used `sed -i` and python file writes, which the house edit guard blocks; 7 blocks in 5 agents, 2 agents stopped on the first block.
   Cost: 876 s, about 18.7M tokens, 1 session (agent-hiccups)
@@ -119,6 +120,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-20 | gotcha | a fresh linked worktree has no built static assets
   What: 73 tests that intern built CSS failed with enoent in a new worktree (built assets are gitignored); the code was fine. A symlink does not satisfy a `/dir/` ignore rule, so it shows as untracked.
   Rule: before a full suite in a new worktree, copy the shared checkout's built asset dir in (a real dir, ignored), or read a failure list by cause before debugging.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): project fix (house setup repo PR 71). The worktree start command copies the shared checkout's built assets in as a real directory and links the dependency folder, both from two optional profile keys; `git status` in the new worktree stays empty.
 - 2026-12-20 | gotcha | tests on a shared live DB that expect an absolute row count
   What: a test asserting a table count of 0 broke once real usage rows existed in the dev DB the sandboxed tests share.
   Rule: in a suite that runs on a live DB, assert a count delta (before/after), never an absolute count.
@@ -189,6 +191,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-20 | gotcha | dev deploy script and linked worktrees (seen again 2026-12-20: the same branch build was replaced 3 times by 3 other sessions; 9 shots retaken, 2 extra deploys, and finding who had deployed took 4 relay rounds because the stamp does not say)
   What: the dev deploy builds the shared checkout only, so a branch that lives in a linked worktree reaches the dev site only by switching the shared checkout to it, and the next deploy from any other branch silently replaces it (a feature "vanished" from the dev site).
   Rule: before deploying to the dev site, read the deploy stamp and say whose branch build it replaces; a worktree branch needs the owner's word for the shared checkout switch, then switch back in the same job.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): project fix (house setup repo PR 71). The deploy stamp records who deployed and the build it replaced, with one line per deploy in a log; the deploy refuses to replace another deployer's branch build younger than 120 minutes unless `--replace` is passed, and names whose build it is. Measured on 7 days: 36 dev deploys, 120 minutes blocks 5, all another session's build (60 minutes misses a 110 minute overwrite). The screenshot tool prints the dev build on its page line.
 - 2026-12-20 | gotcha | kit test scripts need the kit folder as their argument
   What: `tests/context-nudge-test.sh` and `tests/core-rules-test.sh` run bare fail with "can't open file '/context-nudge.py'" or "$1: unbound variable"; three subagents lost a call each on it.
   Rule: run a kit test as `bash tests/<name>-test.sh "$PWD"`; a test that needs an argument prints its usage when the argument is missing.
@@ -212,18 +215,23 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: a session-scoped goal whose text held a judgment only the owner can give ("intuitive") kept waking the session after the work was done; each wake re-read the whole context to write one line. The owner was away for 13.5 hours.
   Cost: 171 wakes, 163 main calls at 221k context each, 36.1M of the session's 55.4M tokens, 1 session (transcript count)
   Rule: at the first turn of a goal, name each item only the owner can judge and ask the owner to restate it as a provable one; when only an owner answer is left, hold the turn open on one owner question instead of ending it (test first that a pending question stops the wake-ups).
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): `token-cost/gotchas.md` section 6, `/goal`, rewritten to this rule, and `context-nudge` adds one goal line to a `/goal` prompt (`AGENT_GOAL_NUDGE`, 0 = off; kit PR 113). Measured: 3 `/goal` prompts in 3 sessions in 7 days; the hook receives the raw line. The hold on a question rests on the log of 1 session (3 questions open 25, 3 and 6 minutes, 0 wake-ups): a headless probe cannot be built, `claude -p` offers no question tool.
 - 2026-12-20 | hiccup | C10 push in the same command chain as a full test run
   What: one command ran format, the full suite, commit and push joined so that the push did not depend on the suite; the suite had 1 failure and the push went out before the output was read. CI went red on the branch.
   Cost: about 6 calls to diagnose, 1 red CI run, 2 follow-up sessions, 1 session (audit agent)
   Rule: a push or commit follows a test run only behind `&&` and a passed-tests count read from the output; the edit guard refuses a chain that joins a suite and a push with `;`.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): project fix (house setup repo PR 71). A Bash guard rule refuses one command that runs a suite and later pushes with anything but `&&` between them (a pipe needs `set -o pipefail`; a push inside a `then` branch passes). Replay of 9,675 commands from 7 days: 4 denied, all four pushed whatever the suite said.
 - 2026-12-20 | hiccup | C10 UI "screenshots done" from a static render and a sample without the real page shell
   What: a UI rebuild was reported done from pages rendered outside the deployed app; the approved HTML sample had been drawn at full width without the app's fixed sidebar. On the real page a panel was off screen at the common laptop width and one block rendered 3 times.
   Cost: 1 fix round (1 commit, 10 extra shots), 2 extra dev deploys, about 10 calls for the render harness, 2 sessions (audit agent)
   Rule: draw a UI sample inside the real shell at the widths of the acceptance check, and call a UI step done only from shots of the deployed build, with the deploy stamp read before and after the shot run.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): the rule is a line in the house memory note on UI design; the screenshot tool prints the dev build on its page line, so a build change shows in a shot run (house setup repo PR 71).
 - 2026-12-20 | hiccup | E2 two unlinked sessions fixed the same red test on the default branch
   What: a session was started to fix one failing test; another session, not linked to it, fixed and released the same test meanwhile. The first session's branch rebased to nothing.
   Cost: 62 calls, 65 min, 7.7M tokens, 1 session (agent-hiccups)
   Rule: before fixing a red test on the default branch, list the open branches and recent default-branch commits that touch the test file; one command for it beats a rule.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"): project fix (house setup repo PR 71). The branch start command prints the open plan branches (name, age, last subject) and, with `--files <paths>`, the open branches and the last 10 default-branch commits that touch those paths. Printing only.
 - 2026-12-20 | detector-gap | agent-hiccups
   What: three hiccups got no ID: a push sent in the same chain as a suite run whose output shows failures; a deploy stamp that changed between two screenshot calls of one session; turns that only relay another session's note. Session notes and peer messages are flagged as D2 owner corrections (3 false hits in 2 sessions).
   Rule: new triggers: push after a failing suite in one command, threshold 1, home GP; relay-only turns, threshold 5, home G; D2 skips records that are session notes, peer messages or hook output.
+  Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"), D2 part only: D2 reads only what the owner typed, with session notes, cross-session messages and hook output cut out first (kit PR 113; sessions with a D2 hit on one day: 6 before, 5 after). The three new triggers stay open until seen a second time.

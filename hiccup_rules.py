@@ -223,7 +223,7 @@ def analyse(main, live=()):
             hit(out, "C8", [(th["msgs"][0]["ts"] if th["msgs"] else None, 1, os.path.basename(th["path"]), f"{len(th['msgs'])} calls")])
     P = lambda p: (p["ts"], p["line"], "main", p["text"])
     hit(out, "D1", [P(p) for p in m["prompts"] if "[Request interrupted by user" in p["text"]])
-    hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(p["text"]) and "[Request interrupted" not in p["text"]
+    hit(out, "D2", [P(p) for p in m["prompts"][1:] if R["D2"].search(hm.typed(p["text"])) and "[Request interrupted" not in p["text"]
                     and not hm.SYSMSG.search(p["text"]) and not hm.bug_report(p, m["calls"], EDIT)])
     hit(out, "D3", [(c["ts"], c["line"], "main", c["cmd"]) for c in m["calls"] if R["D3"].search(c["cmd"])])
     hit(out, "E1", [(None, 0, ",".join(v), f) for f, v in hm.overlaps(threads, EDIT)])
