@@ -180,7 +180,9 @@ def pieces(words, git):
             skip = True
             continue
         for b in braces(w):
-            quoted = re.search(r"\s", b)  # the shell expands no glob in there: `.*` is a regex, not `~/.*`
+            # a space, `(` or `)` inside a word: it was quoted, the shell expands no glob in there (`.*` is a regex,
+            # not `~/.*`). segments() cuts an unquoted `(` or `)` off as its own word, so `(cat .*)` is still judged.
+            quoted = re.search(r"[\s()]", b)
             for p in WORD.split(b):
                 if quoted and re.fullmatch(r"[.*?+^$/\\]+", p):
                     continue

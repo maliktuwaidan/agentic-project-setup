@@ -158,6 +158,23 @@ deny "sed 's/ .*//' ~/.ssh/config"
 deny "awk '{print}' ~/.ssh/config"
 deny "bash -c 'cat ~/.ssh/*'"
 deny "cat .*" "$H"
+echo "a word that holds ( or ) was quoted: a regex piece of it is no glob (2026-12-20)"
+S='s/.*\((.*)\)$/\1/'; R='.*\((.*)\)$'
+allow "sed -E '$S' some.log" "$H"
+allow "grep -E '$R' some.log" "$H"
+allow "grep -E -e '$R' some.log" "$H"
+allow "perl -pe '$S' some.log" "$H"
+allow 'O=/tmp/x/full.out; sed -n 5,40p $O; echo ....; grep -E "^\s+[0-9]+\) test" $O | sed -E '"'$S'"' | sort | uniq -c' "$H"
+deny "sed -n 1p ~/.ssh/id_ed25519" "$H"
+deny "sed -E '$S' ~/.ssh/id_ed25519" "$H"
+deny "sed -f ~/.ssh/config some.log" "$H"
+deny "sed -E '\$r ~/.ssh/id_ed25519' some.log" "$H"
+deny "perl -ne 'print(.*)' .ssh/id_ed25519" "$H"
+deny "cat .*/id_ed25519" "$H"
+deny '(cat .*)' "$H"
+deny 'x=$(cat .*)' "$H"
+deny 'cat $(echo .*)' "$H"
+deny 'cat<.*' "$H"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'
@@ -186,8 +203,8 @@ has() { case "$(why)" in *"$1"*) ok "reason holds $1";; *) no "reason lacks $1 -
 run 'head -n2 ~/.ssh/id_ed25519'
 has '`head` argument `~/.ssh/id_ed25519`'; has "resolves to $H/.ssh/id_ed25519"
 case "$(why)" in *MARKER-not-for-eyes*) no "reason holds file content";; *) ok "reason holds no file content";; esac
-run 'O=/tmp/x/full.out; sed -n 5,40p $O; echo ....; grep -E "^\s+[0-9]+\) test" $O | sed -E '"'"'s/.*\((.*)\)$/\1/'"'"' | sort | uniq -c' "$H"
-has '`sed` argument `s/.*\((.*)\)$/\1/`'
+run 'git show HEAD:.env'
+has '`git` argument `HEAD:.env` (its piece `.env`)'
 run 'grep -rn token ~/.ssh'
 has '`grep` argument `~/.ssh`'
 run 'rg PRIVATE' "$H"
