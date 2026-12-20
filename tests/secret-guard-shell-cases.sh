@@ -52,7 +52,7 @@ import sys; sys.path.insert(0, sys.argv[1]); import secret_guard_shell as s
 def boom(*a): raise ValueError("boom")
 for f in ("ansi", "plain", "unescape", "loose", "subs"):
     keep = getattr(s, f, None); setattr(s, f, boom)
-    try: assert ["cat", ".ssh/id_ed25519"] in s.cuts("cat .ssh/id_ed25519 $'\\x2e'"), f
+    try: assert any(w[:2] == ["cat", ".ssh/id_ed25519"] for w in s.cuts("cat .ssh/id_ed25519 $'\\x2e'")), f
     finally: setattr(s, f, keep)
 PY
 echo "\$'...' decodes \\u, \\U and \\cX as bash 5.2 does (2026-12-21)"

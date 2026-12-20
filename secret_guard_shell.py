@@ -13,9 +13,11 @@ CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
 
 
 def unescape(m):
+    """One `$'...'` escape as bash 5.2 decodes it; a `\\x` with no hex digit stays as written."""
     e = m.group(1)
-    return chr(int(e[1:], 16)) if e[0] == "x" else chr(int(e, 8) & 255) if e[0] in "01234567" else CTRL.get(
-        e, e if e in "\\'\"?" else "\\" + e)
+    if e[0] == "x" and len(e) > 1:
+        return chr(int(e[1:], 16))
+    return chr(int(e, 8) & 255) if e[0] in "01234567" else CTRL.get(e, e if e in "\\'\"?" else "\\" + e)
 
 
 def plain(m):
@@ -62,9 +64,14 @@ def cuts(cmd, a=True):
     pairing; each such leak found needs a hiding form the old cut lets through on its own too (`$'...'` is
     rewritten by ansi() first, so it is no longer one)."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
-    c = a and (ansi(cmd) or ANSI.sub(plain, cmd))  # on doubt every `$'...'` match, quotes around it or not
-    if c and c != cmd:  # judged as bash reads `$'...'`, then as before: never looser
-        return cuts(c, False) + [RESET] + cuts(cmd, False)
+    if a and "$'" in cmd:  # judged as bash reads `$'...'`, then as before: never looser
+        vs = []
+        for f in (lambda: ansi(cmd) or ANSI.sub(plain, cmd),):  # on doubt every `$'...'` match, quoted or not
+            try:
+                vs.append(f())
+            except Exception:  # doubt: the raw text below is judged in any case; an escape must not fail open
+                pass
+        return [s for v in dict.fromkeys(vs) if v and v != cmd for s in cuts(v, False) + [RESET]] + cuts(cmd, False)
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack
