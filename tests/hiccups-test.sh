@@ -18,7 +18,7 @@ H=(python3 "$KIT/hiccups.py")
 
 PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T" <<'EOF'
 import json, os, sys, time
-from hiccup_fixtures import S, alarms, holds
+from hiccup_fixtures import S, alarms, holds, relays
 T = sys.argv[1]; P = os.path.join(T, "home/.claude/projects")
 A, B = os.path.join(T, "repo-a"), os.path.join(T, "repo-b")
 B0 = time.time() - 7200
@@ -126,7 +126,7 @@ for sid, cmd, rc in (("g1", "grep -n foo x", 1), ("g2", "grep -n foo x", 2), ("g
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("p1", T, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-parent/p1.jsonl")   # parent folder of repo-a and repo-b
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
-holds(P, A, B0)
+holds(P, A, B0); relays(P, A, B0)
 for i in range(10):
     r = S(f"r{i}", B, B0 - 50_000 + i * 100); r.prompt("x"); r.say("y"); r.save(f"{P}/-b/r{i}.jsonl")
 EOF
@@ -186,6 +186,8 @@ grep -qE '^A13 .* x2 ' <<<"$s7" && ok "A13: a search for errors does not count" 
 grep -qE '^A14 .* x3 ' <<<"$s7" && ok "A14: only a ;, newline or || before the merge counts" || no "A14 count: $(grep '^A14' <<<"$s7")"
 grep -qE '^C13 .* x3 ' <<<"$s7" && ok "C13: a review with no PR number is no round" || no "C13 count: $(grep '^C13' <<<"$s7")"
 for s in "$s1" "$s5"; do grep -qE '^(A13|A14|B3|C11|C12|C13|E4) ' <<<"$s" && no "new triggers quiet in s1, s5" || ok "new triggers quiet in s1, s5"; done
+for c in "rl1 y" "rl2 y" "rl3 n" "rl4 n" "w1 n A8"; do set -- $c; fired "$("${H[@]}" show "$1" 2>&1)" "${3:-E5}" && r=y || r=n
+  [ $r = "$2" ] && ok "${3:-E5} fires on $1: $2" || no "${3:-E5} fires on $1: want $2"; done
 
 echo "pending"
 p="$("${H[@]}" pending 2>&1)"

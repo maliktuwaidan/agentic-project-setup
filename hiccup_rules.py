@@ -25,7 +25,7 @@ EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
 CODE = re.compile(r"\.(py|sh|js|mjs|ts|tsx|jsx|go|rs|rb|java|kt|php|c|h|cpp|cs|swift|sql|yml|yaml|json|toml)$")
 TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^/]*$")
-OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal")   # A8: the time is the owner's, not a slow command
+OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 EXIT1 = re.compile(r"Exit code 1\b"); QUIET1 = re.compile(r"(^|[|;&(])\s*(rtk\s+)?(e|f|z|ug)?(grep|rg|diff|cmp)\b([^|;&]|>&)*$")   # exit 1 of grep, diff, cmp = no match or a difference, not a failure
 HOST_NOTICE = re.compile(r"Not shown: you are a subagent|hook did not respond before its timeout \(host client may be unreachable\)")   # the host app's, not the agent's
 R = {k: re.compile(v, re.I) for k, v in {
@@ -138,9 +138,9 @@ def read(path):
     return {"calls": calls, "prompts": prompts, "msgs": msgs, "sys": sysev, "cwd": cwd or "", "session": sid, "path": path}
 
 
-def hit(out, tid, ev, note=""):
-    """ev: list of (ts, line, file label, text)."""
-    if not ev or limit(tid) == 0 or len(ev) < limit(tid):
+def hit(out, tid, ev, note="", need=0):
+    """ev: list of (ts, line, file label, text). need: a lower count that also fires (off when the trigger is off)."""
+    if not ev or limit(tid) == 0 or len(ev) < (need or limit(tid)):
         return
     t = [e[0] for e in ev if e[0]]
     out.append({"id": tid, "name": TRIGGERS[tid][2], "home": TRIGGERS[tid][1], "count": len(ev), "note": note,
@@ -170,7 +170,7 @@ def rules(th, label, out):
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"])
+    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"]) and not hm.WAIT.search(c["cmd"])
                     and "CPU gate: waited" not in c["res"]])   # held in the gate's queue, then refused: it never ran
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll

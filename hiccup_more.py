@@ -21,8 +21,11 @@ def session_files(main):
 TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
+    "E5": (5, "G", "relay-only turns (3 over 200k)"),
 }
-START_CAP = 60_000
+START_CAP, RELAY_CTX, RELAY_BIG = 60_000, 200_000, 3
+WAIT = re.compile(r"\btimeout (\d{1,2}|1[0-7]\d) (ba)?sh -c ['\"]\s*until\b")   # A8: the prescribed wait call of a subagent, not a slow command
+RELAY = re.compile(r"<(side-sessions-event|cross-session-message)\b")   # E5: a session note or a message from another session
 SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
 ERRTXT = re.compile(r"(?m)^\s*(error\b|fatal\b|FAIL(ED)?\b|Traceback \(most recent call last\)|\S+: command not found)", re.I)
 CHECKS, MERGE, LOOSE = re.compile(r"\bpr checks\b|--watch\b"), re.compile(r"\bpr (merge|land)\b"), re.compile(r";|\n|\|\|")
@@ -109,6 +112,16 @@ def rules(threads, hit, out):
     s = next((x for x in m["msgs"] if x["ctx"]), None)
     if s and s["ctx"] > START_CAP:
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
+    relay, ends = [], [p["line"] for p in m["prompts"][1:]] + [float("inf")]
+    for p, end in zip(m["prompts"], ends):   # E5: the turn's only input is another session's note, its output is text only
+        turn = [x for x in m["msgs"] if p["line"] < x["line"] < end]
+        if turn and RELAY.search(p["text"]) and not typed(p["text"]) and not any(x["tool"] for x in turn):
+            ctx = max(x["ctx"] for x in turn)
+            relay.append((ctx, (p["ts"], p["line"], "main", f"context {ctx}: {turn[-1].get('text', '')[:60]}")))
+    n = len(out)
+    hit(out, "E5", [e for _, e in relay])
+    if len(out) == n:   # under the threshold: 3 such turns over 200k cost as much
+        hit(out, "E5", [e for ctx, e in relay if ctx > RELAY_CTX], "over 200k", RELAY_BIG)
     asks = [p["line"] for p in m["prompts"] if not SYSMSG.search(p["text"]) and "[Request interrupted" not in p["text"]]
     per = {}
     for c in m["calls"]:   # PRs opened between two owner requests

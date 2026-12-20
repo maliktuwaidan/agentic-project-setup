@@ -38,6 +38,26 @@ def holds(P, A, B0):
     open(f"{P}/-a/raw1.jsonl", "w").write("\n".join(raw)); os.utime(f"{P}/-a/raw1.jsonl", (time.time() - 3600, time.time() - 3600))
 
 
+def relays(P, A, B0):
+    note = ('<system-reminder>The session "job" you started (local_1) ended a turn. It said: "waiting"</system-reminder>\n'
+            "<side-sessions-event>None of the sessions you started is working now.</side-sessions-event>")
+    msg = '<cross-session-message from="local_3">step 2 done</cross-session-message>'
+    # E5: 5 relay-only turns; 3 over 200k; 4 under 200k stay quiet; a turn that runs a tool is no relay
+    for sid, n, ctx, tool in (("rl1", 5, 20_000, False), ("rl2", 3, 210_000, False), ("rl3", 4, 190_000, False), ("rl4", 6, 210_000, True)):
+        v = S(sid, A, B0 + 4000); v.prompt("start the build session"); v.call("Bash", {"command": "pytest -q"}, "3 passed")
+        for i in range(n):
+            v.prompt(note if i % 2 else msg)
+            if tool:
+                v.call("Bash", {"command": f"git log -1 --oneline HEAD~{i}"}, "abc", ctx=ctx)
+            v.say("Noted, the build session is still running.", ctx=ctx)
+        v.prompt("thanks"); v.say("done", ctx=ctx)   # a typed turn is no relay
+        v.save(f"{P}/-a/{sid}.jsonl")
+    w = S("w1", A, B0 + 4000); w.prompt("wait for the gate")   # A8: the prescribed wait call and owner waits are no slow command
+    w.call("Bash", {"command": "timeout 170 sh -c 'until [ -e gate.log.done ]; do sleep 10; done'"}, "", wait=170)
+    w.call("mcp__ccd_session__start_session", {"title": "x"}, "started", wait=377)
+    w.call("AskUserQuestion", {"questions": []}, "a", wait=600); w.save(f"{P}/-a/w1.jsonl")
+
+
 def alarms(P, A, B0):
     w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
     w.prompt("test the wait guard: probe that it denies a loop")

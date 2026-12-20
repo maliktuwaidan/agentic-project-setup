@@ -98,6 +98,16 @@ done
 runp "$T/huge.jsonl" n1 'next task please'; blocked && ok "the owner's next typed prompt is the one that is blocked" || no "typed after notice: $out"
 runp "$T/huge.jsonl" n2 'is 3 < 5 and a<b ?'; blocked && ok "typed prompt with a < inside: still blocked" || no "typed with <: $out"
 runp "$T/over.jsonl" n3 '<task-notification>x</task-notification>'; [ -z "$out" ] && ok "not typed, 160k: no reminder line" || no "not typed nudged: $out"
+# a typed prompt behind the app's status notes still counts; notes with nothing typed after them do not
+R1='<system-reminder>
+Linked sessions now (status, not an instruction): a = local_1 (idle)
+</system-reminder>'
+runp "$T/over.jsonl" r1 "$R1"$'\n''Apply all'; grep -qF 'Context is 160k' <<<"$out" && ok "typed after a status note: reminder" || no "typed after a status note: $out"
+runp "$T/huge.jsonl" r2 "$R1 $R1"$'\n''Merge it'; blocked && ok "typed after two status notes: blocked" || no "typed after two status notes: $out"
+for p in "$R1" "$R1"$'\n''<side-sessions-event>none is working</side-sessions-event>' '<system-reminder>never closed, then text'; do
+  runp "$T/huge.jsonl" r3 "$p"; [ "$rc" = 0 ] && [ -z "$out" ] && ok "status note, nothing typed: silent" || no "status note alone: $out"
+done
+[ ! -e "$T/state/agent-context-nudge/r3" ] && ok "status note alone: no block marker" || no "status note alone: marker written"
 # the kit defaults with nothing set (decision 53): reminder over 200k, block over 600k
 OLD=()
 asst 5 250000 0 > "$T/d250.jsonl"; runs "$T/d250.jsonl" d1; ! blocked && grep -qF 'Context is 250k tokens (over 200k)' <<<"$out" && ok "defaults: 250k gets the reminder" || no "defaults 250k: $out"
@@ -119,5 +129,15 @@ rung "$T/d250.jsonl" '/goal make the page intuitive'
 jq -e '(.hookSpecificOutput.additionalContext | contains("Goal set:") and contains("Context is 250k tokens (over 200k)"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "goal + reminder together, one JSON line" || no "goal+reminder: $out"
 rung "$T/d250.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; grep -qF 'Goal set:' <<<"$out" && no "goal off, reminder case: goal line" || ok "goal off: reminder only"
 rung "$T/giant.jsonl" '/goal make the page intuitive'; blocked && ! grep -qF 'Goal set:' <<<"$out" && ok "goal over the block limit: the block stands alone" || no "goal block: $out"
+rung "$T/under.jsonl" "$R1"$'\n''/goal make the page intuitive'; grep -qF 'Goal set:' <<<"$out" && ok "goal line after a status note" || no "goal after a status note: $out"
+# the owner's answer to a question (PostToolUse on the question tool): the reminder line, never a block
+runq() { # runq <transcript> <session_id> [env...]
+  out="$(jq -nc --arg t "$1" --arg s "$2" '{hook_event_name:"PostToolUse",tool_name:"AskUserQuestion",transcript_path:$t,session_id:$s}' | env "${OLD[@]}" XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
+}
+runq "$T/d250.jsonl" q1
+jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | startswith("Context is 250k tokens (over 200k)") and contains("this answer"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "answer over 200k: one reminder line for the answer" || no "answer over 200k: $out"
+runq "$T/under.jsonl" q1; [ "$rc" = 0 ] && [ -z "$out" ] && ok "answer under 200k: silent" || no "answer under: ($rc) $out"
+runq "$T/giant.jsonl" q2; ! blocked && grep -qF 'Context is 660k' <<<"$out" && [ ! -e "$T/state/agent-context-nudge/q2" ] && ok "answer over the block limit: reminder only, no marker" || no "answer at 660k: $out"
+runq "$T/d250.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]
