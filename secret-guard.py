@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, cuts, within  # installed beside this hook
+from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, within  # installed beside this hook
 
 BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unchecked
 
@@ -33,7 +33,6 @@ PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expr
 BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
-BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 HOME = os.path.expanduser("~")
 
 
@@ -136,19 +135,6 @@ def expand(word, cwd):
     return "/" + p.lstrip("/") if p.startswith("//") else p  # normpath keeps a leading `//`
 
 
-def braces(word):
-    """`a{b,c}d` -> [abd, acd]; nested groups too, at most 64 results."""
-    m = BRACE.search(word)
-    if not m:
-        return [word]
-    out = []
-    for alt in m.group(1).split(","):
-        out += braces(word[:m.start()] + alt + word[m.end():])
-        if len(out) >= 64:  # stop here: walking all 2^k alternatives first passes the hook timeout
-            break
-    return out[:64]
-
-
 def pattern_arg(v, args):
     """Index of the one argument that is search text or a jq program, never a file; None when not sure (it is then
     checked like any word). A `$(...)` inside it still runs, so such an argument counts as not sure."""
@@ -249,8 +235,8 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    """Each reading cuts() gives, up to a RESET, judged on its own: an error in one is doubt and skips only it. From
-    LITERAL on (the last, loose() reading) words are judged as literal paths."""
+    """Each reading cuts() gives, up to a RESET, judged on its own. From LITERAL on (the last, loose() reading) words
+    are judged as literal paths."""
     segs, lit = [], False
     for s in cuts(cmd) + [RESET]:
         if s not in (RESET, LITERAL):
@@ -258,8 +244,8 @@ def check(cmd, cwd, rs):
             continue
         try:
             why = judge(segs, cwd, rs, lit)
-        except Exception:  # the other readings, the raw text first, are judged still
-            why = None
+        except Exception:  # every reading holds the crashing word: skipping it would leave the rest unjudged
+            why = "the guard could not check this command; split or simplify it"
         if why:
             return why
         segs, lit = [], lit or s == LITERAL

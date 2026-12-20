@@ -91,12 +91,16 @@ g.found = found
 assert g.check("echo $'\\x41'; cat .ssh/id_ed25519", sys.argv[2], g.rules())
 PY
 echo "a deep glob or a brace bomb is checked in time, never fails open (2026-12-21)"
-fast() { s=$(date +%s%N); run "$1" "$H"; ms=$(( ($(date +%s%N) - s) / 1000000 )); denied && [ "$ms" -lt 2000 ] && ok "$2 denied in $ms ms" || no "$2: $ms ms -> ($rc) ${out:0:200}"; }
+fast() { s=$(date +%s%N); run "$1" "${3-$H}"; ms=$(( ($(date +%s%N) - s) / 1000000 )); denied && [ "$ms" -lt 2000 ] && ok "$2 denied in $ms ms" || no "$2: $ms ms -> ($rc) ${out:0:200}"; }
 fast "echo '/zz$(printf '/?%.0s' $(seq 1200))'; cat .ssh/id_ed25519" "1200 /? components"
 fast "echo \$'/zz$(printf '/\\x3f%.0s' $(seq 1200))'; cat .ssh/id_ed25519" "1200 escaped /? components"
 fast "echo '$(printf '{,}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 {,} groups"
 fast "echo '$(printf '{a,%.0s' $(seq 23))b$(printf '}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 nested {a, groups"
 fast "echo \$'$(printf '\\x7b,\\x7d%.0s' $(seq 24))'; cat .ssh/id_ed25519" "24 escaped {,} groups"
+echo "1000 brace groups (Python's recursion limit) are judged as written, the command after them still judged (2026-12-21)"
+fast "echo '$(printf '{,}%.0s' $(seq 1000))'; cat .ssh/id_ed25519" "1000 {,} groups"
+fast "echo '$(printf '{,}%.0s' $(seq 1000))'; cat .env" "1000 {,} groups, then .env" ""
+fast "echo \"\$(echo '$(printf '{,}%.0s' $(seq 1000))'; cat .ssh/id_ed25519)\"" "1000 {,} groups inside \"\$(...)\""
 echo "a mid-word \$'...' (after /, }, ., a letter) is decoded context-free too (2026-12-21)"
 deny "true # it's"$'\n'"cat ~/\$'\\x2essh'/id_ed25519 # '" "$H"
 deny "echo \"\`cat ~/\$'\\x2essh'/id_ed25519\`\"" "$H"
@@ -115,4 +119,17 @@ g.main()
 sys.stdout = sys.__stdout__
 o = json.loads(out.getvalue())["hookSpecificOutput"]
 assert o["permissionDecision"] == "deny" and "in time" in o["permissionDecisionReason"] and time.time() - t < 1.9, o
+PY
+echo "an error while judging denies, never skips the rest of the command (2026-12-21)"
+guard <<'PY' && ok "an error judging every reading denies from main()" || no "an error judging every reading did not deny"
+import importlib.util as u, io, json, sys; sys.path.insert(0, sys.argv[1])
+s = u.spec_from_file_location("g", sys.argv[1] + "/secret-guard.py"); g = u.module_from_spec(s); s.loader.exec_module(g)
+def found(*a): raise RecursionError("deep")
+g.found = found
+sys.stdin, out = io.StringIO(json.dumps({"tool_name": "Bash", "tool_input": {"command": "cat x"}, "cwd": "/"})), io.StringIO()
+sys.stdout = out
+g.main()
+sys.stdout = sys.__stdout__
+o = json.loads(out.getvalue())["hookSpecificOutput"]
+assert o["permissionDecision"] == "deny" and "could not check" in o["permissionDecisionReason"], o
 PY

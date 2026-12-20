@@ -20,6 +20,24 @@ def within(s, f, *a):
     finally:
         signal.alarm(0)
 
+
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+
+
+def braces(word):
+    """`a{b,c}d` -> [abd, acd]; nested groups too, at most 64 results."""
+    if word.count("{") > 64:  # each group is one recursion level: 1000 hit Python's limit. Judged as written
+        return [word]
+    m = BRACE.search(word)
+    if not m:
+        return [word]
+    out = []
+    for alt in m.group(1).split(","):
+        out += braces(word[:m.start()] + alt + word[m.end():])
+        if len(out) >= 64:  # stop here: walking all 2^k alternatives first passes the hook timeout
+            break
+    return out[:64]
+
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
 OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
