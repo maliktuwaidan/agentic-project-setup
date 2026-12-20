@@ -40,3 +40,190 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: retry `zypper refresh` with a backoff in the Leap install step (or treat exit 106 as a mirror outage) so a distro mirror outage does not block kit merges.
   Kept 2026-12-16, owner decision: the logs show each failing repo hung 3 to 5 min on a curl timeout (Leap: 3 update repos, about 14 min, then the 30-min job limit; Tumbleweed: OSS repo skipped, exit 104), so a retry adds time and does not fix it. Options: prune the unused openSUSE repos in `tests/distro.sh`, or let the openSUSE jobs not fail `gate`. Every run since 07:19 UTC passed. (seen again 2026-12-16: the Leap job timed out on #80, a re-run passed)
   Promoted 2026-12-16 (owner chose pruning): `tests/distro.sh` keeps only repo-oss on openSUSE; every kit package installed from it alone (Leap 15.6: 87 in 27 s, Tumbleweed: 98 in 16 s) (LESSONS-LOG). A Tumbleweed repo-oss outage can still fail the job.
+
+<!-- from server-b9f5f3, synced 2026-12-20 -->
+- 2026-12-18 | gotcha | multi-app test runner + repo override env
+  What: with a one-checkout override env set, the runner ignored it for a two-app gate but each app's mix wrapper still read it, so the second app's step ran the first app's suite (1405 false failures).
+  Rule: to gate one app's worktree, run that app's lint and test wrappers directly, never the multi-app runner with the override set.
+- 2026-12-18 | gotcha | mix format on .heex
+  What: the formatter turned `<span class="sr-only"> {x}</span>` into `<span class="sr-only">{x}</span>`, so an accessible name lost its space and a test went red after a format-only commit.
+  Rule: keep a needed leading space inside the expression (`{" " <> x}`), and run the tests after formatting, before the commit.
+- 2026-12-18 | gotcha | worktree deps symlink + `git add -A` commit helper
+  What: a `deps` symlink added to a worktree for asset builds showed as untracked because `/deps/` in .gitignore matches directories only, so a sweep-all commit would have committed it.
+  Rule: remove such a symlink before every sweep-all commit and recreate it after, or ignore it via the worktree's own exclude.
+- 2026-12-19 | hiccup | A11/E4 house edit guard, subagent briefs (seen again 2026-12-20: 4 more `sed -i` blocks, 3 of them in main sessions)
+  What: file-editing subagents used `sed -i` and python file writes, which the house edit guard blocks; 7 blocks in 5 agents, 2 agents stopped on the first block.
+  Cost: 876 s, about 18.7M tokens, 1 session (agent-hiccups)
+  Rule: every brief for a file-editing agent says: edit with Edit or Write only; `sed -i`, python file writes and heredoc edits are blocked.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): the `lean-worker` agent file carries the rule, so no brief has to (kit PR 110).
+- 2026-12-19 | hiccup | E4 auto-mode classifier "no verdict", parallel calls (seen again 2026-12-20: 7 more in 4 sessions)
+  What: several Edit or Bash calls sent in one message all failed with "classifier gave no verdict: another call in this response was changed" when a hook rewrote one of them; 4 agents stopped there instead of resending.
+  Cost: 894 s, about 20.2M tokens, 2 sessions (agent-hiccups)
+  Rule: every brief says: on that error, resend each refused call alone, one per message, then go on; never stop the task on it.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): the `lean-worker` agent file carries the rule (kit PR 110).
+- 2026-12-19 | cost | parent session relaying a child after handover (seen again 2026-12-20: 9 relay wakes in the session that released the charges work) (no drop 2026-12-20: a chain three sessions deep, 12 relay-only turns in the middle session, 21 note wakes, 33 calls and 5.9M tokens in the top one)
+  What: after the build moved to a child session, the parent woke on each child note (about 25 times) only to relay it in a line, at 150k to 336k context.
+  Cost: 179 main calls, 43.7M tokens, 1 session (agent-hiccups)
+  Rule: once a task is handed to a child session, tell the owner to follow the child directly and clear or archive the parent; the child reports to the owner itself.
+  Promoted 2026-12-20 (retro, owner: "Do all 10"): `token-cost/gotchas.md` section 6, desktop linked sessions (kit PR 106; LESSONS-LOG).
+- 2026-12-19 | decision | plan-execution rulings that touch an owner decision
+  What: an executing session ruled a new per-user spend share (a quarter of the monthly cap) under "rulings, not stalls", although the owner had chosen one shared cap; it reached the owner only in the final report, after the push.
+  Rule: a ruling that changes a limit, permission or rule the owner chose is a question to the owner before the push, not a ledger ruling.
+- 2026-12-19 | hiccup | B4 per-branch owner guard, no handover
+  What: a branch guard that records one owning session per branch set blocked the session the work was handed to and its subagents (3 agents failed on it); with no handover command, that session edited the guard's state file itself after an owner "do all".
+  Cost: about 1,350 s, about 19.6M tokens, 1 session (agent-hiccups)
+  Rule: give the guard a handover command that records the owner's approval; a session never edits guard state by hand.
+  Promoted 2026-12-20 (retro, owner: "Do all 10"): project fix, a handover command for the branch guard and no owner check in the change set's own worktree (house setup repo PR 64).
+- 2026-12-19 | hiccup | D3 worktree gate and local browser pass
+  What: a worktree with no deps and no built assets could not run about 30 snapshot tests or the asset build, and a browser pass against a dev server started from it failed on setup, not code; a control run on the deployed release was needed to tell.
+  Cost: 1 extra browser run and a control run, 1 session (agent-hiccups)
+  Rule: before a gate or browser pass in a worktree, link the main checkout's deps and build assets, and run browser checks against a deployed release, not a worktree dev server.
+- 2026-12-19 | hiccup | guarded e2e creds and a script that sources them
+  What: a hook blocks agents from reading the e2e admin creds file, but a helper script that sources it inside itself ran unseen; specs passed that way before the controller noticed the guard's intent was sidestepped. A later walk-through agent was blocked outright.
+  Cost: 2 spec runs on a sidestepped guard, 1 blocked agent, 1 session
+  Rule: when a guard blocks a secret file, do not run any script that reads it except the sanctioned wrapper; give agents a creds route (secrets-store entry or wrapper) before delegating a logged-in walk-through.
+  Promoted 2026-12-20 (retro, owner: "Do all 10"): project fix, the e2e scripts take the creds from `agent-secrets run` env first (house setup repo PR 64); store entries handed to the owner.
+- 2026-12-19 | hiccup | release blocked twice after a long-lived branch
+  What: merge stopped on 'N behind master', the rebase pulled in master's changes to a shared test file that then crossed the file-size cap in CI only (local lint does not run validate:file-size).
+  Cost: 2 extra CI runs and merge attempts, 1 session
+  Rule: before merge, run the CI validate step for file size locally after any sync or rebase.
+  Promoted 2026-12-20 (retro, owner: "Do all 10"): project fix, the branch tool runs the file-size check after sync and before merge, warnings only for changed files (house setup repo PR 64).
+- 2026-12-20 | cost | a plugin's MCP server runs in every session with its tools denied
+  What: the settings deny the graph plugin's MCP tools, but the plugin manifest still starts its server (uvx plus python) in each session; nothing can call it. Found while sizing sessions: one session held 14 processes and 840 MB, 630 MB of it MCP servers.
+  Cost: about 150 MB of memory per open session, 0 calls in 14 days; with 5 sessions the server passed the 70% memory limit of the gate
+  Rule: when the kit denies a plugin's MCP tools, also stop the server from starting (disable it in settings or drop it from the pinned plugin), and check per-session memory after adding any MCP server.
+- 2026-12-20 | gotcha | probe output piped through `tail`
+  What: a subagent's long-running probe was piped through `| tail`; it showed nothing until the command was killed, so the timing results arrived late.
+  Rule: write probe output straight to a file (`> file 2>&1`) when the command may run past the tool timeout, then read the file.
+- 2026-12-20 | hiccup | browser check behind an admin login, credentials not reachable
+  What: a subagent asked to click through an admin page could not log in: the browser MCP has no secrets mapping, the test credentials file is read-denied, and no agent-secrets entry holds the admin pair; the check went to the owner as a hand-run script.
+  Cost: 1 agent, about 80k tokens, 1 session
+  Rule: before giving an agent a logged-in browser task, check that an agent-secrets entry or a browser-test scenario can supply the login; if neither exists, write the check as a script for the owner from the start.
+  Promoted 2026-12-20 (retro, owner: "Do all 10"): same fix as the guarded e2e creds entry above.
+- 2026-12-20 | hiccup | an edit agent stopped by the 40-call cap sends no report
+  What: two `lean-worker` agents briefed "stop at 40 tool calls and report" ended at 42 and 41 calls with no hand-back; the cap refused the call that would have carried the report. The parent rebuilt the state from `git status`, file sizes and a test run. A read-only review agent told "stop at 35, your LAST action must be the report" reported at 27.
+  Cost: 2 agents, about 6 extra parent calls at 170k context, 1 session
+  Rule: brief an agent to report at 30 calls (10 under the cap), say the report is its last action, and size the task for 30; the parent checks a silent agent with `git status` plus the acceptance test, never a resume.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): `agent-call-cap` adds a warning line 10 calls before the cap (kit PR 110). The refused call was the hand-back call itself (`SubagentHandback`, 3 tries in each agent); its exemption landed earlier the same day (kit commit ecea6b3), after those two agents ran.
+- 2026-12-20 | gotcha | baselined big files leave no room for a feature
+  What: the file-size gate refuses any growth of a baselined file; three files a feature had to touch had 87 to 880 bytes of headroom. Found only when writing the agent brief, after the plan was approved.
+  Rule: in recon for a plan, run the size check on every file the plan names and write the headroom into the plan; a file with none gets "move X out first" as its own step.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): project fix, the size script has a `--headroom` mode with a test (app repo, plan branch pushed and held for the next code release), and the house plan rule lists headroom per file (house setup repo PR 68). Seen again the same day: the script itself had 3 bytes of room, and a kit PR went red once on two files 100 and 330 bytes over.
+- 2026-12-20 | gotcha | a Bash call that starts with `wc` is rewritten by the output hook
+  What: a subagent's read-only batch starting with `wc` was rewritten by the output-condensing hook, and auto mode then asked for the call again (subagent report).
+  Rule: start a read-only batch with `grep` or `sed`, or budget one extra call.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): folded into `token-cost/gotchas.md` section 6, auto mode and a hook that rewrites the command (kit PR 110).
+- 2026-12-20 | gotcha | the outside-the-repo format check reads the shared checkout, not a linked worktree
+  What: run from a linked worktree, the format-copies script formatted the shared checkout's files (another branch) and said "already formatted"; the app's lint gate then found real drift in the worktree file.
+  Rule: in a linked worktree, check format with the mix wrapper pointed at the worktree (`format --check-formatted`), or the lint gate; never trust the copy script there.
+- 2026-12-20 | gotcha | a fresh linked worktree has no built static assets
+  What: 73 tests that intern built CSS failed with enoent in a new worktree (built assets are gitignored); the code was fine. A symlink does not satisfy a `/dir/` ignore rule, so it shows as untracked.
+  Rule: before a full suite in a new worktree, copy the shared checkout's built asset dir in (a real dir, ignored), or read a failure list by cause before debugging.
+- 2026-12-20 | gotcha | tests on a shared live DB that expect an absolute row count
+  What: a test asserting a table count of 0 broke once real usage rows existed in the dev DB the sandboxed tests share.
+  Rule: in a suite that runs on a live DB, assert a count delta (before/after), never an absolute count.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): project fix, a deterministic check in the release preflight (house setup repo PR 68). Measured first: 0 absolute counts and 12 name-only lookups in 4 of 234 test files; the 12 are its baseline.
+- 2026-12-20 | gotcha | the merge gate's preflight tests the shared checkout, not the change set's worktree
+  What: a worktree change set (CI green, own suite green) was refused at merge because the gate's preflight ran the test suite on the shared checkout, which another session had on its own branch with one red test (2767 tests run vs the change set's 2727). It can equally pass on the wrong tree.
+  Rule: before merging a worktree change set, check which branch the shared checkout is on and whether its tests are green; the merge gate's preflight should read the manifest's worktree path.
+- 2026-12-20 | gotcha | a terse-output env var left in the shell hides PASS lines from a script under test
+  What: a test that greps a script's PASS lines saw none because the shell still had the terse-output switch set (subagent report).
+  Rule: test scripts unset the terse-output switch before running the script under test.
+- 2026-12-20 | gotcha | the vendored engine copy inside a config-repo worktree has no bin links
+  What: in a worktree of the config repo, the vendored engine has no `bin/` links, so the pre-commit hook and engine calls failed (subagent report).
+  Rule: keep the engine env var pointed at the main checkout's vendored engine while working in a worktree.
+- 2026-12-20 | gotcha | hand-made check data in a shared dev database broke the release gate
+  What: tests ran on the live dev tables in a sandbox; a test looked a new row up by name alone, and a check row with the same name, added by hand after the last green gate, gave it two rows. The release preflight refused the merge: 1 extra commit, 1 CI run, 2 full suite runs.
+  Rule: a test on shared live tables looks rows up by its own parent key, never by a name alone; after adding check data to a shared database, run the touched test files once before the release gate.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): same check as the absolute row count entry above (house setup repo PR 68).
+- 2026-12-20 | cost | a release command that needs a terminal ran its whole gate, then refused
+  What: the merge command ran every gate (about 5 min) and only then stopped for "no controlling terminal"; the documented agent flag was in the release doc.
+  Rule: before the first release command of a session, read its usage for the no-terminal flag and pass it on the first run.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): project fix, the merge command refuses a missing terminal right after its arguments, before any gate, and names the flag (house setup repo PR 68; proven by a real call: exit 1 after 0 s).
+- 2026-12-20 | gotcha | a dev deploy builds the shared tree, and another session switched its branch mid-build
+  What: a deploy started on clean master; 6 minutes in, another session checked out its own branch in the same tree. The build picked up that branch's files and the stamp named that branch; that session then redeployed its own build a minute later.
+  Rule: deploy from the shared tree only after saying which session holds it, and compare the deploy stamp's branch and commit with what you meant to ship before reporting the deploy.
+- 2026-12-20 | hiccup | B3 startup context over 60k in every session
+  What: sessions start at 75k to 82k tokens before the first reply (always-loaded rules, the skill listing with superseded and duplicate entries, MCP server instructions); the trigger fired in 164 scanned sessions.
+  Cost: about 77k tokens re-read on every call; a 200-call session reads about 15M for it, 16 sessions audited (agent-hiccups)
+  Rule: measure the startup load by part once, remove superseded skills and unused plugin listings, and keep it under 60k.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): measured by part and handed to the owner as a ranked list with the exact line or command per row (a report file in the home folder). Median 77.3k of 10 sessions; 52k of it is the system prompt and tool schemas, the skill listing is 8.1k. Every removal that counts is owner-only (app settings, account skills, plugin switches), so nothing was applied; all rows together give about 63.5k, under 60k only by starting sessions outside the desktop app.
+- 2026-12-20 | hiccup | B1 sessions run to 240k to 430k context before a compaction (seen again 2026-12-20: a side session took 8 unrelated owner requests from 77k to 355k, a release included, 37.0M tokens; a fork of a long session started a new task at 213k, 45 calls, 10.6M)
+  What: 9 audited sessions kept taking requests past 220k; compactions came at 243k to 433k. One session read 46.7M tokens in 227 main calls, 185 of them over 150k, after a release, two follow-up releases and a retro in the same session.
+  Cost: compaction groups alone 31.3M and 9.0M tokens in two sessions; 9 sessions (agent-hiccups, agent-token-usage)
+  Rule: at a task boundary over 200k, start the next request in a fresh session that reads the state file; a release or a retro asked after a build is a boundary.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): `agent-context-nudge` reminds from 200k (was 300k); `MAIN.md` section 7 and `token-cost` section 1 name a release and a `/retro` as task boundaries (kit PR 110). Measured: at 200k the line reaches 120 of 245 typed prompts in 7 days, at 300k it reached 38.
+- 2026-12-20 | hiccup | A11 secret guard blocks a read of a scratch file and does not name what matched
+  What: `sed -n`/`grep` on a scratch log, and a grep started from the home folder, were refused as reaching a protected secret path that the command did not name; the retry was a guess. One refused chain held a format, suite and push that had to run again.
+  Cost: 559 s, about 5.1M tokens, 2 sessions (agent-hiccups)
+  Rule: the guard prints the argument that matched; until then, grep named files only, never from a folder root.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): the deny message names the command word, the argument as written and the resolved path (kit PR 110; 1,500 replayed commands, 0 decision changes). Cause of the scratch file refusal, not fixed: a `sed` script holding `(.*)` is cut into the piece `.*`, which globs to a protected dot folder when the working folder is the home folder.
+- 2026-12-20 | hiccup | A8 a foreground command ran into the 600 s ceiling
+  What: a `find` from the home root at depth 4 and a CI status call without its watch flag each ran 601 s in the foreground and ended on the timeout, not on a result.
+  Cost: 1,202 s, 2 sessions (agent-hiccups)
+  Rule: scope `find` to one repo folder; read CI state with the watch flag in the background.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): corrected, then a `gotchas.md` line and a detector fix instead of a guard (kit PR 110). The four 600 s calls never started: each result is "CPU gate: waited 600 s in the queue" (2% to 11% CPU, 71% to 78% memory), and decision 54 has since stopped low memory from holding shell commands. The proposed `find` guard matched 2 of 151 foreground `find` calls in 7 days, both under 10 s, none of the four; `agent-hiccups` A8 now skips a queue hold.
+- 2026-12-20 | hiccup | A1 artifact publish refused: the latest version was not viewed
+  What: a publish call made without reading the artifact first was refused; two parallel subagents hit the same refusal on their first publish.
+  Cost: 3,260 s, about 19.5M tokens, 1 session (agent-hiccups)
+  Rule: read the artifact in the same turn before a publish, and say so in every brief for an agent that publishes.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): `token-cost/gotchas.md` section 6, artifact publish or republish, with a trigger in `SKILL.md` section 6 (kit PR 110).
+- 2026-12-20 | decision | a relayed owner approval was refused by the child that held the branch
+  What: one rule says the session that holds a branch releases it and the parent only relays the owner's word; another says an approval relayed by a peer is not the owner's word. The child asked the owner again; the parent then ran both releases itself and told the child to stand down.
+  Cost: 1 relay round, 5 parent wakes at about 250k context, the owner asked twice, 3 sessions
+  Rule: the session where the owner typed the approval runs the release and tells the holder to stand down first; no approval is relayed.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): `token-cost/gotchas.md` section 6, linked sessions: an owner approval is never relayed (kit PR 110); the same line is in the house memory note on relayed decisions.
+- 2026-12-20 | cost | a release gate failed on tests without naming the test
+  What: the merge gate printed "mix test failed:" with nothing under it, so a second full suite run was needed to find the one failing test.
+  Cost: 1 extra suite run (about 2 min) and 1 parent wake, 1 session
+  Rule: a gate that runs a suite prints the failing test names, or the path of the log that holds them.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): project fix (house setup repo PR 68). The preflight already printed the names and the log path; the merge gate kept only lines starting with FAIL and dropped them. Now at most 20 names and the log path reach the merge output.
+- 2026-12-20 | gotcha | a background chain that ends in `echo rc=$?` reports exit 0
+  What: three background jobs written as `cmd > log; echo "rc=$?" >> log` were reported as "exit code 0" although the command had failed; the failure was found only by reading the log.
+  Rule: let a background command end on its own exit code; write the marker with `|| echo FAILED`.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): `token-cost/gotchas.md` section 6, background chain (kit PR 110).
+- 2026-12-20 | detector-gap | agent-hiccups
+  What: the `main:N` evidence numbers from `show` are off by one or more against the raw transcript lines, so a single-line read returns a neighbouring record (3 audit agents reported it).
+  Rule: `show` prints the record type and tool name beside each evidence line, or the exact raw line number.
+  Promoted 2026-12-20 (retro, owner: "do all recommended"): evidence whose text is a tool result now carries the result record's line, not the call's (kit PR 110); stored details keep the old numbers until the next scan.
+- 2026-12-20 | gotcha | dev deploy script and linked worktrees (seen again 2026-12-20: the same branch build was replaced 3 times by 3 other sessions; 9 shots retaken, 2 extra deploys, and finding who had deployed took 4 relay rounds because the stamp does not say)
+  What: the dev deploy builds the shared checkout only, so a branch that lives in a linked worktree reaches the dev site only by switching the shared checkout to it, and the next deploy from any other branch silently replaces it (a feature "vanished" from the dev site).
+  Rule: before deploying to the dev site, read the deploy stamp and say whose branch build it replaces; a worktree branch needs the owner's word for the shared checkout switch, then switch back in the same job.
+- 2026-12-20 | gotcha | kit test scripts need the kit folder as their argument
+  What: `tests/context-nudge-test.sh` and `tests/core-rules-test.sh` run bare fail with "can't open file '/context-nudge.py'" or "$1: unbound variable"; three subagents lost a call each on it.
+  Rule: run a kit test as `bash tests/<name>-test.sh "$PWD"`; a test that needs an argument prints its usage when the argument is missing.
+- 2026-12-20 | gotcha | a commit-message hook refuses a double-quoted `-m`
+  What: four subagents were given `git commit -m "..."` in their brief; a house commit hook refused the double-quoted form and each spent a call on the retry, one of them its 40th.
+  Rule: a brief gives the commit as single-quoted `-m` or `-F <file>`.
+- 2026-12-20 | gotcha | a caller that filters a tool's output
+  What: a preflight printed the failing test names; its caller kept only lines starting with FAIL, so the names never reached the operator, and the preflight's own tests were green.
+  Rule: when a caller filters a tool's output, test the caller's output, not only the tool's.
+- 2026-12-20 | detector-gap | agent-token-audit
+  What: its "descriptions" budget line showed 3,481 tok while the real skill listing of a session was about 8,100 tok: built-in, desktop app and account skills are not counted.
+  Rule: measure the listing from the `skill_listing` record of a transcript, or add those sources to the audit.
+- 2026-12-20 | cost | linked worktrees of a repo with skills, under the session's folder
+  What: each worktree of a repo that carries a `.claude/skills/` folder added its skills again under a scoped name (6 entries, about 1,600 tok) the moment the session touched a file in it; three worktrees and the main checkout added 19 entries in one session.
+  Cost: about 5,000 tok re-read on every later call of that session, 1 session
+  Rule: keep such worktrees few, and remove each as soon as its PR is merged.
+- 2026-12-20 | gotcha | the kit's MCP share step and a config file that is a link into a tracked repo
+  What: the update rewrote the project MCP file; here that file is a link into a tracked config repo, so the repo stayed dirty with a change nobody committed, and that repo's direct-commit path refused the next rule edit (it went through a PR instead).
+  Rule: after a kit update, run `git status` in the repo a linked config file points into, and commit or hand over what the update changed.
+- 2026-12-20 | cost | goal wake-ups while only the owner's answer is left (no drop 2026-12-20: the `token-cost` goal rule was followed, each wake answered in one line)
+  What: a session-scoped goal whose text held a judgment only the owner can give ("intuitive") kept waking the session after the work was done; each wake re-read the whole context to write one line. The owner was away for 13.5 hours.
+  Cost: 171 wakes, 163 main calls at 221k context each, 36.1M of the session's 55.4M tokens, 1 session (transcript count)
+  Rule: at the first turn of a goal, name each item only the owner can judge and ask the owner to restate it as a provable one; when only an owner answer is left, hold the turn open on one owner question instead of ending it (test first that a pending question stops the wake-ups).
+- 2026-12-20 | hiccup | C10 push in the same command chain as a full test run
+  What: one command ran format, the full suite, commit and push joined so that the push did not depend on the suite; the suite had 1 failure and the push went out before the output was read. CI went red on the branch.
+  Cost: about 6 calls to diagnose, 1 red CI run, 2 follow-up sessions, 1 session (audit agent)
+  Rule: a push or commit follows a test run only behind `&&` and a passed-tests count read from the output; the edit guard refuses a chain that joins a suite and a push with `;`.
+- 2026-12-20 | hiccup | C10 UI "screenshots done" from a static render and a sample without the real page shell
+  What: a UI rebuild was reported done from pages rendered outside the deployed app; the approved HTML sample had been drawn at full width without the app's fixed sidebar. On the real page a panel was off screen at the common laptop width and one block rendered 3 times.
+  Cost: 1 fix round (1 commit, 10 extra shots), 2 extra dev deploys, about 10 calls for the render harness, 2 sessions (audit agent)
+  Rule: draw a UI sample inside the real shell at the widths of the acceptance check, and call a UI step done only from shots of the deployed build, with the deploy stamp read before and after the shot run.
+- 2026-12-20 | hiccup | E2 two unlinked sessions fixed the same red test on the default branch
+  What: a session was started to fix one failing test; another session, not linked to it, fixed and released the same test meanwhile. The first session's branch rebased to nothing.
+  Cost: 62 calls, 65 min, 7.7M tokens, 1 session (agent-hiccups)
+  Rule: before fixing a red test on the default branch, list the open branches and recent default-branch commits that touch the test file; one command for it beats a rule.
+- 2026-12-20 | detector-gap | agent-hiccups
+  What: three hiccups got no ID: a push sent in the same chain as a suite run whose output shows failures; a deploy stamp that changed between two screenshot calls of one session; turns that only relay another session's note. Session notes and peer messages are flagged as D2 owner corrections (3 false hits in 2 sessions).
+  Rule: new triggers: push after a failing suite in one command, threshold 1, home GP; relay-only turns, threshold 5, home G; D2 skips records that are session notes, peer messages or hook output.
