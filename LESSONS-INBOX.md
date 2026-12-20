@@ -289,3 +289,78 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: a review timed a PreToolUse Bash guard at 5.7 s for a 7.2 KB multi-segment command and 12 s for 14.4 KB, before any new rule; a hook that passes its timeout lets the command through, so every rule goes silent on long commands. One new rule added 2 to 3 forks per segment until it was limited to segments that hold its words.
   Cost: 1 review finding, 1 fix round, 1 session (reviewer agent, timed runs)
   Rule: time a guard on a 200-segment command before shipping a rule, and call a helper that forks only for segments that hold the rule's words.
+
+<!-- from server-b9f5f3, synced 2026-12-20 -->
+- 2026-12-20 | cost | shell, a Phoenix app's digested static assets folder
+  What: `ls -la priv/static/assets/*.css` to check one built file listed about 100 digested copies.
+  Cost: 1 call, about 6k tokens of file names that stayed in context for the rest of the session.
+  Rule: test the one file by name (`ls priv/static/assets/app.css`), never a glob in a folder that keeps digested builds.
+- 2026-12-20 | gotcha | a wait recipe in a skill that names its log through a shell variable
+  What: a skill line told a subagent to wait with `timeout 170 sh -c 'until [ -e "$L.done" ]; do sleep 10; done'`; inside single quotes the inner `sh` has no `$L`, and a variable set in one Bash call is gone in the next, so every wait would have run to its timeout. A reviewer caught it by running the line with the marker present (exit 124).
+  Cost: 1 review finding, 1 fix round, 1 session
+  Rule: a wait or log recipe in a skill writes one literal absolute path in every call, never a shell variable.
+- 2026-12-20 | cost | an edit brief for scripts under a size gate, with no headroom figures
+  What: a parent briefed an edit agent to add about 1.5 KB to two scripts that a commit gate holds at a byte ceiling (4 and 265 bytes of headroom). The agent's work passed its tests; the commit was refused, and the parent moved the new code into part files and ran the real build proof a second time.
+  Cost: 1 refused commit, about 14 main calls at over 250k context, 1 repeated 10 minute build, 1 session
+  Rule: before a brief, read the size headroom of every file it names; a file with less room than the change gets "new code goes in a part file" in the brief.
+- 2026-12-20 | gotcha | agent-clean and sessions the Desktop app still holds open
+  What: the retro clean up could delete no finished session of a family. While the app held their processes, `agent-clean` kept all 7 as "still open"; after the owner approved the app's own delete card (5 of 6 deleted, 1 refused for a live Remote Control client), the transcripts stayed on disk on the remote host and `agent-clean` kept them as "no match in a session list", because another session had registered a newer list. 65 MB in 6 transcripts are left with no session in the app.
+  Cost: 2 clean-up passes, 1 background wait of 10 min, about 8 main calls, 1 owner card, 1 session
+  Rule: `agent-clean sessions` takes the ids the app's delete result names (`--app-deleted`), or treats a session present in the previous list and absent from the new one as deleted in the app; `cleanup.md` says which comes first for a session the app holds open.
+- 2026-12-20 | cost | E5 session-start tool: nothing fires in the turn that starts a session (seen again 2026-12-20 for "turn-end notes of a started session wake a large parent": third session family of the day)
+  What: in one family of 7 sessions on 3 levels, 5 sessions were started and 0 detached. 31 of 56 child turn ends were interim ("waiting on" own background agents, as the reply rule prescribes), and each one woke the session above. A note from the third level cost two wakes: its starter at 281k to 442k, then the top session at 190k to 224k. The top session had read the linked-sessions row minutes before its first start; the 200k reminder was followed by starting a nested session, which kept the large session in the loop for 11 more wakes.
+  Cost: top session after its first audit: 18 note wakes, 29 calls at 171k to 224k, about 5.7M tokens (14 text-only wakes 2.8M); two middle sessions: 5 wakes, 6 calls, about 2.0M; 3 sessions (transcript count by message id; `agent-hiccups` E5 x20, 25.9M for the whole top session)
+  Rule: `agent-context-nudge` runs as PostToolUse on the session-start tool and adds one line: detach the new session in this turn unless a named later step here needs its result; the 200k reminder text says a session started for the next request is detached and reports to the owner.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): `agent-context-nudge` runs as PostToolUse on the session-start tool and adds the detach line when the result holds a started session id; the 200k text says a session started for the next request is detached and reports to the owner; the `token-cost` rows point at the hook (kit PR 118).
+- 2026-12-20 | cost | reading what the owner typed in a session another session started
+  What: a parent had to confirm that a child's production release was approved by the owner in the child. The session events tool returned fragments and no typed prompt in 4 calls; the parent fell back to git checks and could not confirm the words. Later the parent's hand-over described two children as waiting on the owner although both had been answered 20 and 66 minutes earlier. One `jq` line over the transcripts (`origin.kind == "human"`, text after the last status note) printed every typed prompt of 5 sessions with its time.
+  Cost: 10 parent calls at 188k to 196k, about 1.9M tokens, 3 wrong states in one hand-over, 2 sessions (transcript count)
+  Rule: `agent-hiccups said <title words or id>` prints the owner-typed prompts, question answers and permission grants of a session with their times; a parent confirms an approval or a waiting state with that one call, never with the events tool.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): `agent-hiccups said <title words or id>` and a `token-cost/gotchas.md` row for linked sessions (kit PR 120). A grant saved as a permanent rule and a prompt the app sent for the owner are not printed.
+- 2026-12-20 | cost | applying a retro's approved rows in one session (seen again 2026-12-20 for "B1 sessions run to 240k to 430k context before a compaction")
+  What: one fresh session applied 13 rows in 3 repos: 9 row agents handed their reports back into the main context (81k to 294k), the main session landed 5 PRs at 294k to 416k and then took a production release at 424k. No compaction, no fresh-session offer; the typed release prompt carried no reminder line (it stood behind an app status note; fixed later the same day).
+  Cost: 138 main calls, 122 over 150k, median 301k, peak 451k, 40.5M main tokens of 52.5M, 75 min, 1 session (`agent-token-usage --session`)
+  Rule: lesson skill part 4, apply step: more than 5 rows or more than one repo gets one detached apply session per repo, and each row agent lands its own PR and reports one line.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): lesson skill part 4, apply step (kit PR 117).
+- 2026-12-20 | hiccup | A11 secret guard: a regex inside a quoted program is still read as a glob (seen again 2026-12-20, after the fix for a word that holds a parenthesis)
+  What: with the paren fix installed, a `jq` program that held `gsub("<tag>.*?</tag>";"")` was refused: the piece `.*?` was resolved as a glob to a protected folder. The message says not to work around it, so the count or filter is dropped or rewritten without a regex. Earlier the same day the same false match on a `sed` script dropped a test count and started a side session for the fix.
+  Cost: 3 refused calls in 3 sessions, 1 dropped check, 1 side session of 32 min and 6.2M tokens (`agent-hiccups`, `agent-token-usage --session`)
+  Rule: the guard reads a glob only in a word the shell would expand: a piece inside single or double quotes that is an argument of `jq`, `sed -E`, `grep -E` or `awk` is a program, never a path.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): in part. A regex piece of a `sed`, `awk` or `grep -e` program word is no glob (kit PR 119; security review in two passes, the first found 3 deny to allow and they were fixed; replay of 9,824 commands: 1 deny to allow, a false denial, 0 allow to deny). The reported `jq` command has another cause and is the next entry.
+- 2026-12-20 | hiccup | A11 secret guard: a substitution inside a double-quoted string flips the quote pairing
+  What: the reported `jq` denial did not come from the program rule. The command echoed a double-quoted string that held a substitution whose inner command had single quotes around a double quote; the tokenizer replaced the substitution without closing the string, the pairing flipped for the rest of the line, and the `jq` program after it was cut into pieces. A build agent briefed from the retro's description could not reproduce it in a fake home; the replay of real commands found the shape. A first fix was held back: with it two crafted commands went from deny to allow.
+  Cost: 1 of 31 denials in 7 days of commands (replay), 1 extra build round of 26 calls, 1 fix parked on a local branch
+  Rule: a guard fix starts from the real refused command, replayed through the guard, before the build brief is written; the pairing fix gets its own PR with its own review and replay.
+- 2026-12-20 | gotcha | a commit-message hook refuses a double-quoted `-m` (seen again 2026-12-20: 7 edit agents in one session)
+  What: 7 `lean-worker` agents of one session each lost a call to the refusal; one retry was the agent's 41st call, so it handed back "nothing is committed" and the main session committed for it at about 300k context.
+  Cost: 7 refused calls, 1 capped agent, about 3 main calls at 300k, 1 session (`agent-hiccups`)
+  Rule: `lean-worker` says it once: write the commit message to a file with Write and commit with `-F <file>`.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): one line in the `lean-worker` agent (kit PR 117).
+- 2026-12-20 | gotcha | `gh pr merge --match-head-commit` with a short sha
+  What: a background land chain passed its check watch, then the merge failed on "Could not coerce value to GitObjectID" because the head was given as 8 characters; the retry listed the checks and chained the merge with `;`.
+  Cost: 1 extra wake, 1 extra call at 184k, 25 s, 1 session (`agent-hiccups`)
+  Rule: `--match-head-commit` takes the full sha from `git rev-parse`, and the merge stays behind `&&` after the check watch.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): `token-cost/gotchas.md` section 6 (kit PR 117).
+- 2026-12-20 | detector-gap | agent-hiccups
+  What: A8 counted waits that are no slow command: 312 s for an auto mode verdict on a call that never ran, and 3 holds in the CPU queue. A6 counted the same two classifier denials a second time. Not caught at all: a forge command that prints "this repo is not set up" with exit 0 and is sent twice; a production release command sent by a main session over 200k context (seen at 233k and 424k).
+  Rule: A8 takes the time from the command's own start, skipping queue and verdict waits; A6 merges with the A1 of the same call; new trigger: release or land command in a main call over 200k, threshold 1, home G.
+  Promoted 2026-12-20 (retro, owner: "All, fresh sessions"): A8 times a command from its own start record (48% of recent calls carry one) and skips a verdict or queue wait without it; A6 drops the denial event that A1 already counted; new trigger B5, release sent over 200k context, threshold 1, home G (kit PR 120). Not done: the forge command that prints "not set up" with exit 0 and is sent twice.
+- 2026-12-20 | gotcha | `agent-forge` in a repo with no repo-access setup, named as the ship tool in a brief
+  What: three build agents were briefed to open their PR with `agent-forge pr create` in a repo where the owner had not run the repo-access setup. Each stopped at that step with the work pushed and no PR; the main session opened and landed the PRs with the `gh` fallback.
+  Cost: 3 agent stops, 3 PR creates and 3 land chains in the main session at about 120k to 170k context, 1 session
+  Rule: before a brief that ships, run `agent-forge pr list` once in that repo; not set up: the brief names the `gh` tail, and the owner gets one line about the missing setup.
+- 2026-12-20 | gotcha | a wired value checked in a second place (post-install check)
+  What: a hook matcher was changed in the installer and in the settings merge test; the post-install check still looked for the old value, so 12 distro install jobs failed and the land chain stopped.
+  Cost: 1 failed CI run, 1 extra commit, about 6 main calls, 20 min, 1 session
+  Rule: a brief that changes a wired value lists every place the old value is read (`grep -rn '<old value>' lib tests`), not only the files the task names.
+- 2026-12-20 | cost | a build agent that also lands its PR under the 40 call cap
+  What: an agent that built three trigger changes and then waited for a 12 minute check run had 2 wait calls left when it started the land (call 38 of 40).
+  Cost: 0 lost work this time, 1 agent at the cap, 1 session
+  Rule: a brief that ends in a land says "start the land by call 30", or the main session lands with one background chain.
+- 2026-12-20 | cost | a release gate added by reading one diff took three review rounds
+  What: a gate that refuses a release without a reviewer verdict was built as one diff check. Three reviewers in a row each blocked it on a different input that decides which commits the push carries: the branch moving after the gates, the local default branch being ahead of the remote, and a stale remote-tracking ref after a fetch whose exit status was thrown away. Each fix was a few lines; each round cost a full review.
+  Cost: 3 review agents (about 420k agent tokens, about 30 min), 3 fix commits, 1 session, PR still not merged
+  Rule: before building a gate on "what a release changes", list every input the release command itself reads to choose the pushed commits (branch ref, local base, remote ref, fetch result) and gate on that same list, each with a test; give the reviewer that list.
+- 2026-12-20 | gotcha | a fail-closed test whose broken state also trips a later gate has no teeth
+  What: a test deleted the local default branch to make one gate's diff fail; a mutant that turned that failure into a pass stayed green because later gates refused the same state (reviewer agent, mutation run).
+  Rule: a fail-closed test breaks only the one command under test, then asserts the outcome (nothing released), not the message.
