@@ -277,22 +277,3 @@ install_config() {
   ln -sfn "$pi/project-init.sh" "$BIN_DIR/agent-project-init"
   log "template -> $CLAUDE_DIR/templates/product-brand-project, initializer -> $BIN_DIR/agent-project-init"
 }
-
-# ---------- auto-update: opt-in, the owner's choice is kept on later runs ----------
-setup_auto_update() { # setup_auto_update <on|off|"">
-  case "$1" in
-    on)  if [ "$PUSH_KEY" = "1" ]; then "$BIN_DIR/agent-stack-update" --enable
-         else "$BIN_DIR/agent-stack-update" --enable --no-push-key; fi || warn "auto-update not turned on: see message above" ;;
-    off) "$BIN_DIR/agent-stack-update" --disable ;;
-    *)   "$BIN_DIR/agent-stack-update" --refresh ;;
-  esac
-}
-
-# ---------- weekly token report: opt-in, the owner's choice is kept on later runs ----------
-setup_token_report() { # setup_token_report <on|off|"">
-  case "$1" in
-    on)  "$BIN_DIR/agent-token-usage" --enable || warn "token report not turned on: see message above" ;;
-    off) "$BIN_DIR/agent-token-usage" --disable ;;
-    *)   "$BIN_DIR/agent-token-usage" --refresh ;;
-  esac
-}

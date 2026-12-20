@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent-stack bootstrap part: private repos and other forges (decision 33). Server questions with saved
-# answers, the pinned forge CLI (only when private repos are on), agent-repo-access and agent-forge; GitHub access (gh login, kit deploy key).
+# answers, the pinned forge CLI (only when private repos are on), agent-repo-access and agent-forge; GitHub access (gh login, kit deploy key). Also the two opt-in schedules (auto-update, weekly token report).
 # Sourced by bootstrap.sh; not run on its own.
 # shellcheck shell=bash disable=SC2034,SC2154  # shared variables live in bootstrap.sh and the other parts
 
@@ -80,5 +80,25 @@ setup_github() {
     0) ;;
     3) warn "add the deploy key shown above, then run: agent-lessons check-push" ;;
     *) warn "deploy key step failed (rc=$rc): see output above" ;;
+  esac
+}
+
+# Moved here from bootstrap-config.sh for the file size limit (decision 56 needed the room).
+# ---------- auto-update: opt-in, the owner's choice is kept on later runs ----------
+setup_auto_update() { # setup_auto_update <on|off|"">
+  case "$1" in
+    on)  if [ "$PUSH_KEY" = "1" ]; then "$BIN_DIR/agent-stack-update" --enable
+         else "$BIN_DIR/agent-stack-update" --enable --no-push-key; fi || warn "auto-update not turned on: see message above" ;;
+    off) "$BIN_DIR/agent-stack-update" --disable ;;
+    *)   "$BIN_DIR/agent-stack-update" --refresh ;;
+  esac
+}
+
+# ---------- weekly token report: opt-in, the owner's choice is kept on later runs ----------
+setup_token_report() { # setup_token_report <on|off|"">
+  case "$1" in
+    on)  "$BIN_DIR/agent-token-usage" --enable || warn "token report not turned on: see message above" ;;
+    off) "$BIN_DIR/agent-token-usage" --disable ;;
+    *)   "$BIN_DIR/agent-token-usage" --refresh ;;
   esac
 }
