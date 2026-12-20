@@ -19,6 +19,7 @@ PERM_DENY='[
   "Read(~/.config/gh/**)",
   "Read(~/.config/fnox/**)",
   "Read(~/.config/agent-stack/secrets/**)",
+  "Read(~/.config/agent-stack/mcp-share/**)",
   "Read(~/.claude/.credentials.json)",
   "Read(~/.config/forge/**)",
   "Edit(~/.config/forge/**)",

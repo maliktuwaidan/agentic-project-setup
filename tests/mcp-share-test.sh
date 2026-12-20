@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# agent-mcp-share: one copy of a stdio MCP server behind the bridge, token check, import of a .mcp.json, rollback, rm.
+# Runs the real mcp-proxy at the pin of mcp-share.sh (CI installs it); without it the test is skipped, or fails with
+# MCP_SHARE_TEST_NEEDS_BRIDGE=1. Temp HOME, plain mode: no systemd unit and no crontab line is written.
+# usage: tests/mcp-share-test.sh <kit dir>
+set -uo pipefail
+KIT="${1:?usage: mcp-share-test.sh <kit dir>}"; [ -f "$KIT/mcp-share.sh" ] || { echo "not a kit dir: $KIT" >&2; exit 2; }
+V="$(sed -n 's/^PROXY_V="\([^"]*\)".*/\1/p' "$KIT/mcp-share.sh")"
+if ! command -v mcp-proxy >/dev/null 2>&1 || [ "$(mcp-proxy --version 2>/dev/null | awk '{print $NF}')" != "$V" ]; then
+  [ "${MCP_SHARE_TEST_NEEDS_BRIDGE:-0}" = 1 ] && { echo "mcp-share-test: mcp-proxy $V is not on PATH" >&2; exit 1; }
+  echo "mcp-share-test: SKIP, mcp-proxy $V is not on PATH"; exit 0
+fi
+T=/tmp/mcp-share-test; rm -rf "$T"; mkdir -p "$T/home"
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" AGENT_MCP_SHARE_MODE=plain; unset CLAUDE_CONFIG_DIR
+S=(bash "$KIT/mcp-share.sh"); D="$XDG_CONFIG_HOME/agent-stack/mcp-share"
+pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
+
+cat > "$T/srv.py" <<'PY'   # a stdio MCP server with the standard library only: one tool that returns its pid
+import json, os, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    m = json.loads(line); mid = m.get("id"); meth = m.get("method")
+    if mid is None:
+        continue
+    if meth == "initialize":
+        r = {"protocolVersion": m["params"].get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
+             "serverInfo": {"name": "stub", "version": "1"}}
+    elif meth == "tools/list":
+        r = {"tools": [{"name": "whoami", "description": "backend pid", "inputSchema": {"type": "object", "properties": {}}}]}
+    elif meth == "tools/call":
+        r = {"content": [{"type": "text", "text": "pid=%d env=%s" % (os.getpid(), os.environ.get("STUB_ENV", "-"))}]}
+    else:
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": r}), flush=True)
+PY
+cat > "$T/call.py" <<'PY'   # one MCP client session over streamable HTTP: initialize, then call the tool; prints its text
+import json, re, sys, urllib.request
+url, tok = sys.argv[1], sys.argv[2]
+def post(body, sid=None):
+    h = {"Authorization": "Bearer " + tok, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if sid:
+        h["Mcp-Session-Id"] = sid
+    with urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h), timeout=30) as r:
+        return r.headers.get("mcp-session-id"), r.read().decode()
+sid, _ = post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                                           "clientInfo": {"name": "test", "version": "1"}}})
+post({"jsonrpc": "2.0", "method": "notifications/initialized"}, sid)
+_, body = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}}, sid)
+print(re.search(r"pid=\d+ env=[\w-]+", body).group(0))
+PY
+code() { curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "$1" -H 'Content-Type: application/json' "${@:2}" -d '{}'; }
+
+echo "add: one shared copy, token wanted"
+out="$("${S[@]}" add demo -- python3 "$T/srv.py" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -qF '"Authorization":"Bearer ${AGENT_MCP_SHARE_TOKEN}"' <<<"$out" && ok "add prints the entry with the token variable" || no "add: $rc $out"
+U="$("${S[@]}" entry demo | jq -r .url)"; TOK="$(cat "$D/token")"
+[ "$(code "$U")" = 401 ] && ok "no token: 401" || no "no token: $(code "$U")"
+[ "$(code "$U" -H 'Authorization: Bearer wrong')" = 401 ] && ok "wrong token: 401" || no "wrong token"
+case "$U" in http://127.0.0.1:*/servers/demo/mcp) ok "URL is on 127.0.0.1" ;; *) no "url: $U" ;; esac
+a="$(python3 "$T/call.py" "$U" "$TOK")"; b="$(python3 "$T/call.py" "$U" "$TOK" & python3 "$T/call.py" "$U" "$TOK"; wait)"
+[ -n "$a" ] && [ "$(printf '%s\n%s\n' "$a" "$b" | sort -u | wc -l)" = 1 ] && ok "3 client sessions, 2 at once: the same backend pid" || no "pids: $a / $b"
+[ "$(pgrep -fc "$T/srv.py")" = 1 ] && ok "one backend process" || no "backends: $(pgrep -fc "$T/srv.py")"
+[ "$(stat -c %a "$D/token")" = 600 ] && [ "$(stat -c %a "$D/servers.json")" = 600 ] && [ "$(stat -c %a "$D")" = 700 ] && ok "token and registry are private" || no "modes"
+[ "$(jq -r .env.AGENT_MCP_SHARE_TOKEN "$HOME/.claude/settings.json")" = "$TOK" ] && ok "token is in settings.json env" || no "settings env"
+"${S[@]}" status >/dev/null && ok "status: ok" || no "status"
+
+echo "import: stdio servers move, the rest stays, a broken one is left as it was"
+jq -n --arg s "$T/srv.py" '{mcpServers: {one: {command: "python3", args: [$s], env: {STUB_ENV: "fromfile"}}, two: {type: "stdio", command: "python3", args: [$s]},
+  remote: {type: "http", url: "https://example.test/mcp"}, broken: {command: "/nonexistent/cmd", args: ["--x"]}}, other: 1}' > "$T/proj.mcp.json"
+out="$("${S[@]}" import "$T/proj.mcp.json" 2>&1)"; rc=$?
+[ "$rc" != 0 ] && grep -q 'left as they were: broken' <<<"$out" && ok "import reports the broken server and exits 1" || no "import: $rc $out"
+jq -e '.mcpServers.one.type == "http" and .mcpServers.two.type == "http" and (.mcpServers.one.url | test("/servers/one/mcp$"))
+  and .mcpServers.remote.url == "https://example.test/mcp" and .mcpServers.broken.command == "/nonexistent/cmd" and .other == 1' "$T/proj.mcp.json" >/dev/null \
+  && ok "file: one and two are URLs, remote and broken untouched, other keys kept" || no "file: $(cat "$T/proj.mcp.json")"
+ls "$T"/proj.mcp.json.bak-* >/dev/null 2>&1 && jq -e '.mcpServers.one.command == "python3"' "$T"/proj.mcp.json.bak-* >/dev/null && ok "backup holds the old entries" || no "backup"
+[ "$("${S[@]}" list | tr '\n' ' ')" = "demo one two " ] && ok "registry: demo one two" || no "list: $("${S[@]}" list | tr '\n' ' ')"
+grep -q 'env=fromfile' <<<"$(python3 "$T/call.py" "$("${S[@]}" entry one | jq -r .url)" "$TOK")" && ok "env of the entry reaches the shared copy" || no "env"
+"${S[@]}" status >/dev/null && ok "status after import: all answer" || no "status after import"
+cp "$T/proj.mcp.json" "$T/before"; "${S[@]}" import "$T/proj.mcp.json" one two >/dev/null 2>&1; cmp -s "$T/proj.mcp.json" "$T/before" && ok "import again: nothing to move, file unchanged" || no "second import changed the file"
+out="$("${S[@]}" add broken2 -- /nonexistent/cmd 2>&1)"; rc=$?
+[ "$rc" != 0 ] && ! grep -qx broken2 <<<"$("${S[@]}" list)" && "${S[@]}" status >/dev/null && ok "add of a broken command: removed again, the others still answer" || no "add broken: $rc $out"
+"${S[@]}" add 'bad name' -- true >/dev/null 2>&1 && no "a name with a space was taken" || ok "name with a space refused"
+
+echo "rm and stop"
+"${S[@]}" rm two >/dev/null && [ "$(code "$("${S[@]}" entry two | jq -r .url)" -H "Authorization: Bearer $TOK")" != 200 ] && "${S[@]}" status >/dev/null && ok "rm: two is gone, the rest answers" || no "rm"
+"${S[@]}" rm one >/dev/null; "${S[@]}" rm demo >/dev/null
+[ "$(pgrep -fc "$T/srv.py")" = 0 ] && ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$(cat "$D/port")/status" && ok "last server removed: bridge and backends stopped" || no "still running: $(pgrep -fc "$T/srv.py")"
+grep -q 'no shared MCP server' <<<"$("${S[@]}" status)" && ok "status with no server: says so, exit 0" || no "empty status"
+[ -z "$(crontab -l 2>/dev/null | grep -F agent-mcp-share)" ] && [ ! -e "$XDG_CONFIG_HOME/systemd/user/agent-mcp-share.service" ] && ok "plain mode wrote no unit and no crontab line" || no "service files written"
+"${S[@]}" stop >/dev/null 2>&1; pkill -f "$T/srv.py" 2>/dev/null
+echo "mcp-share-test: $pass passed, $fail failed"; [ "$fail" = 0 ] && rm -rf "$T"; [ "$fail" = 0 ]

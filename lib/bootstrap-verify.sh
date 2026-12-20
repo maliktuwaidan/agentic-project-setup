@@ -89,6 +89,9 @@ verify() {
   chk "stack lessons inbox"    test -f "$CLAUDE_DIR/agent-stack/lessons-inbox.md"
   chk "agent-token-usage"      test -x "$BIN_DIR/agent-token-usage"
   chk "agent-headless-check"   test -x "$BIN_DIR/agent-headless-check"
+  chk "agent-mcp-share"        test -x "$BIN_DIR/agent-mcp-share"
+  # shared MCP servers (decision 55): prints nothing and passes when none was added
+  chk "shared MCP servers answer" "$BIN_DIR/agent-mcp-share" status
   chk "agent lean-worker"      test -f "$CLAUDE_DIR/agents/lean-worker.md"
   chk "agent-hiccups"          "$BIN_DIR/agent-hiccups" triggers
   chk "agent-clean"            "$BIN_DIR/agent-clean" --help
