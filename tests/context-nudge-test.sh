@@ -111,7 +111,7 @@ rung() { # rung <transcript> <prompt> [env...]
 rung "$T/under.jsonl" '/goal make the page intuitive'
 jq -e '.hookSpecificOutput.additionalContext | startswith("Goal set: before other work") and contains("question tool")' <<<"$out" >/dev/null && ok "goal: line added at small context" || no "goal: $out"
 rung "$T/nope.jsonl" '  /goal make the page intuitive'; grep -qF 'Goal set:' <<<"$out" && ok "goal: line added when the transcript is unreadable" || no "goal, no transcript: $out"
-for p in '/goal clear' '/goal' '/goals are fine' 'please set a /goal later' 'hello'; do
+for p in '/goal clear' '/goal CLEAR' '/goal clear all' '/goal' '/goals are fine' 'please set a /goal later' 'hello'; do
   rung "$T/under.jsonl" "$p"; [ -z "$out" ] && ok "no goal line: $p" || no "goal line for '$p': $out"
 done
 rung "$T/under.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; [ -z "$out" ] && ok "goal switch 0: silent" || no "goal off: $out"

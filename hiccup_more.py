@@ -76,7 +76,7 @@ def guard_test(c, prompts):
 WRAP = re.compile(r"(?s)<system-reminder>.*?</system-reminder>|<(cross-session-message|user-prompt-submit-hook|side-sessions-event)\b.*?</\1>|^\s*Stop hook feedback:.*")
 def typed(text):
     """What the owner typed: the text without app and hook wrappers; empty when nothing was typed."""
-    return WRAP.sub("", text).strip()
+    return WRAP.sub("", text[:20000]).strip()   # capped: many unclosed tags cost quadratic time
 
 
 def bug_report(p, calls, edit):

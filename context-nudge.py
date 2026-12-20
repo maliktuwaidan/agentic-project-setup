@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
-any problem. Context = last assistant usage in the transcript tail (input + cache read + cache creation).
+any problem. A typed `/goal <condition>` prompt gets one line on owner-only items, at any context size
+(AGENT_GOAL_NUDGE=0 = off). Context = last assistant usage in the transcript tail (input + cache read + cache creation).
 Over AGENT_CONTEXT_BLOCK (default 600000, 0 = off; decision 53) the first prompt of a session (session_id) is blocked once,
 and once more after each compaction, with a reason to start fresh or resend; a marker file under
 $XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
@@ -14,7 +15,7 @@ import re
 import sys
 
 TAIL = 256 * 1024
-GOAL = re.compile(r"\s*/goal[ \t]+(?!clear\s*$)\S")   # a typed /goal with a condition; AGENT_GOAL_NUDGE=0 turns the line off
+GOAL = re.compile(r"(?i)\s*/goal[ \t]+(?!clear\b)\S")   # a typed /goal with a condition; AGENT_GOAL_NUDGE=0 turns the line off
 GOAL_MSG = ('Goal set: before other work, name each done-condition item only the owner can judge (their own look, a word like '
             '"intuitive") and ask the owner to restate it as one the session can prove. When only an owner answer is left, '
             'ask it with the question tool and keep the turn open (token-cost gotchas, /goal).')
