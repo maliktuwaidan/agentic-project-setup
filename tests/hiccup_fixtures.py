@@ -15,10 +15,12 @@ class S:
         s.n += 1
         s.rec(dict({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "text", "text": text}],
                "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}}, **kw))
-    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000):
+    def call(s, name, inp, res="ok", err=False, wait=10, ctx=20_000, start=None):
         s.n += 1; tid = f"t{s.sid}{s.n}"
         s.rec({"type": "assistant", "message": {"id": f"m{s.sid}{s.n}", "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}],
                "usage": {"input_tokens": 10, "cache_read_input_tokens": ctx}}})
+        if start is not None:   # the app's call-started record: the command itself began this many seconds after the call
+            s.rec({"type": "call-started", "toolUseId": tid, "name": name}, start)
         s.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": res, "is_error": err}]}}, wait)
     def sys(s, **kw):
         s.rec(dict({"type": "system"}, **kw))
@@ -62,6 +64,29 @@ def relays(P, A, B0):
     w.call("AskUserQuestion", {"questions": []}, "a", wait=600); w.save(f"{P}/-a/w1.jsonl")
 
 
+def timing(P, A, B0, live):
+    """A8 from the command's own start, a hook denial inside A1 counted once, B5 release over 200k context (invented text)."""
+    deny = "Permission for this action has been denied by the auto mode classifier. Reason: not asked for."
+    for sid, res, err, start, wait in (("t8a", deny, True, None, 312), ("t8b", "CPU gate: waited 600 s in the queue, then ran.\nbuilt", False, None, 640),
+                                       ("t8c", "built", False, 300, 5), ("t8d", "built", False, 5, 130)):
+        v = S(sid, A, B0); v.prompt("build it"); v.call("Bash", {"command": "make all"}, res, err, wait=wait, start=start); v.save(f"{P}/-a/{sid}.jsonl")
+    os.makedirs(live, exist_ok=True)
+    for sid, n in (("da1", 2), ("da2", 1)):   # da1: 2 classifier denials and 1 more error fire A1; da2: 1 denial, A6 alone
+        v, rows = S(sid, A, B0), []; v.prompt("clean up")
+        for i in range(n):
+            v.call("Bash", {"command": f"rm -r out{i}"}, deny, True)
+            rows.append({"hook_event_name": "PermissionDenied", "tool_name": "Bash", "reason": "not asked for", "ts": v.t - 1})
+        if n == 2:
+            v.call("Read", {"file_path": f"{A}/gone.md"}, "File does not exist.", True)
+        v.save(f"{P}/-a/{sid}.jsonl"); open(f"{live}/{sid}.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+    for sid, cmd, ctx in (("rel1", "gh pr checks 7 --watch && gh pr merge 7 --squash", 250_000), ("rel2", "gh pr merge 7 --squash", 150_000),
+                          ("rel3", "gh pr view 7; ./deploy.sh --dry-run", 250_000), ("rel4", "git status", 250_000),
+                          ("rel5", "git push -u origin main", 233_000), ("rel6", "make deploy", 424_000), ("rel7", "git push origin feat/main-fix", 250_000)):
+        v = S(sid, A, B0); v.prompt("ship it"); v.call("Bash", {"command": cmd}, "done", ctx=ctx); v.save(f"{P}/-a/{sid}.jsonl")
+    g = S("rel4a", A, B0); g.prompt("land it"); g.call("Bash", {"command": "gh pr merge 7 --squash"}, "merged", ctx=250_000)
+    g.save(f"{P}/-a/rel4/subagents/agent-a.jsonl")   # a subagent thread: no B5
+
+
 def alarms(P, A, B0):
     w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
     w.prompt("test the wait guard: probe that it denies a loop")
@@ -91,3 +116,21 @@ def alarms(P, A, B0):
     y.save(f"{P}/-a/rem1.jsonl")
     z = S("probe1", A, B0 + 4000); z.prompt("try the hook"); z.call("Bash", {"command": "cat /root/y"}, "Permission denied", True)
     z.save(f"{P}/-tmp-claude-1000--home-u-0a1b-scratchpad-probe/probe1.jsonl")
+
+
+def said(P, A, B0):
+    """agent-hiccups said: typed prompts (one behind a status note), an app-only message, a question answer, a grant."""
+    s = S("e5a1d0c2-said", A, B0)
+    s.rec({"type": "custom-title", "customTitle": "Tidy the widget cache"})
+    human = lambda text: s.rec({"type": "user", "message": {"role": "user", "content": text}, "origin": {"kind": "human"}})
+    human("rename the widget helper")
+    human("<system-reminder>status note words</system-reminder>\nmove the cache to disk")
+    human("<system-reminder>only app words here</system-reminder>")
+    s.rec({"type": "user", "message": {"role": "user", "content": "background job finished"}, "origin": {"kind": "task-notification"}})
+    s.call("AskUserQuestion", {"questions": [{"question": "Which store?", "header": "Store"}]}, 'answered: "Which store?"="Disk"')
+    s.lines[-1]["toolUseResult"] = {"questions": [{"question": "Which store?", "header": "Store"}], "answers": {"Which store?": "Disk"}}
+    s.call("Bash", {"command": "make tidy"}, "done")
+    s.lines[-1]["permissionDecision"] = {"decision": "accept", "source": "user_temporary", "grantScope": "once"}
+    s.call("Bash", {"command": "make quiet"}, "done")
+    s.lines[-1]["permissionDecision"] = {"decision": "accept", "source": "config", "reasonType": "mode"}
+    s.save(f"{P}/-x/e5a1d0c2-said.jsonl")
