@@ -90,7 +90,14 @@ pkg_install() { # pkg_install <package>...: install with the distro package mana
             as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
     dnf)    as_root dnf install -y "$@" ;;
     yum)    as_root yum install -y "$@" ;;
-    zypper) _z=0; as_root zypper --non-interactive install --no-recommends "$@" || _z=$?
+    zypper) _n=0   # a mirror in the middle of a sync gives a broken repo (seen: exit 104, nothing provides git): refresh, try again
+            while :; do
+              _z=0; as_root zypper --non-interactive install --no-recommends "$@" || _z=$?
+              case "$_z" in 0|106) break ;; esac
+              _n=$((_n + 1)); [ "$_n" -lt 3 ] || break
+              log "zypper exit $_z: refreshing the repos, next try in 30 s ($_n of 2)"
+              sleep 30; as_root zypper --non-interactive refresh --force >/dev/null 2>&1 || :
+            done
             # 106: some repos could not refresh (mirror outage) and were skipped; the install itself was done
             case "$_z" in 0) ;; 106) log "zypper exit 106: some repos could not refresh, packages installed from the others" ;;
               *) die "zypper failed (exit $_z)" ;; esac ;;
