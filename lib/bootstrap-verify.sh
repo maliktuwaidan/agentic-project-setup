@@ -118,7 +118,7 @@ verify() {
   chk "call cap lets the report call pass" test -z "$(d="$(mktemp -d)"; for t in Read SubagentHandback; do printf '{"agent_id":"verify","tool_name":"%s"}' "$t" | XDG_STATE_HOME="$d" AGENT_CALL_CAP=1 "$BIN_DIR/agent-call-cap"; done 2>&1; rm -rf "$d")"
   chk "secret guard denies ~/.ssh" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"cat ~/.ssh"}}' | AGENT_SECRET_GUARD=1 "$BIN_DIR/agent-secret-guard" 2>&1)"
   chk "context nudge hook once" jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
-  chk "context nudge on question answers" jq -e '[.hooks.PostToolUse[]? | select(.matcher == "AskUserQuestion") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "context nudge on question answers and session starts" jq -e '[.hooks.PostToolUse[]? | select(.matcher == "AskUserQuestion|mcp__ccd_session__start_session") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "MAIN.md hook once"     jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
   chk "CLAUDE.md imports RTK.md" grep -q "^@RTK.md" "$CLAUDE_DIR/CLAUDE.md"
