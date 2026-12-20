@@ -235,3 +235,48 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: three hiccups got no ID: a push sent in the same chain as a suite run whose output shows failures; a deploy stamp that changed between two screenshot calls of one session; turns that only relay another session's note. Session notes and peer messages are flagged as D2 owner corrections (3 false hits in 2 sessions).
   Rule: new triggers: push after a failing suite in one command, threshold 1, home GP; relay-only turns, threshold 5, home G; D2 skips records that are session notes, peer messages or hook output.
   Promoted 2026-12-20 (retro, owner: "Apply all (Recommended)"), D2 part only: D2 reads only what the owner typed, with session notes, cross-session messages and hook output cut out first (kit PR 113; sessions with a D2 hit on one day: 6 before, 5 after). The three new triggers stay open until seen a second time.
+
+<!-- from server-b9f5f3, synced 2026-12-20 -->
+- 2026-12-20 | cost | resuming a subagent that stopped at the call cap
+  What: an edit agent stopped at the 40-call cap (under 80k context) was resumed with its own done-and-left list; the cap hook kept its count and refused the first new call, so the resume returned only a second report.
+  Cost: 1 wasted resume, 2 parent wakes at about 270k context, about 9 min, 1 session
+  Rule: after a cap stop, start a fresh agent from the report; resume only an agent that stopped under the cap.
+- 2026-12-20 | hiccup | B1 new work arrives as the answer to a question, past the 200k reminder (no drop 2026-12-20 for "sessions run to 240k to 430k context before a compaction")
+  What: a session at 296k closed a retro with two owner questions; the answers started a second build round and a release in the same session, which ended at 377k. The 200k reminder is added to typed prompts only: it reached neither the answers nor one prompt typed while a turn was running, and fired first on the next slash command at 371k, where the session did offer a fresh one.
+  Cost: 52 main calls at 296k to 377k, 17.9M tokens, 78 min, 1 session (transcript count by message id)
+  Rule: over 200k, a question whose answer can start build or release work offers "in a fresh session" as its first option; the reminder hook also adds its line to the answer of a question and to a queued prompt.
+- 2026-12-20 | cost | goal wake-ups while only the owner's answer is left (seen again 2026-12-20: with the hold on a question in use, 5 questions stayed open 25, 3, 6, 2 and 2 minutes with 0 wake-ups; 4 goal wakes in 78 minutes against 171 before)
+  What: the goal's judge refused an owner answer whose option label joined the verdict with a second decision ("yes" plus a release go-ahead); a second question that carried the verdict alone closed the goal.
+  Cost: 4 goal wakes and 1 repeated owner question, 6 main calls at 298k to 372k, about 2.1M tokens, 1 session (transcript count)
+  Rule: the question that closes a goal has one option whose label repeats the goal's own judgment words and holds no second decision.
+- 2026-12-20 | cost | turn-end notes of a started session wake a large parent (seen again 2026-12-20: the detach rule for linked sessions exists and was applied only after the 4th note)
+  What: a parent at 342k started a long-running session whose result it did not need; each time that session ended a turn to wait for its own agents, a note woke the parent for one line. Detaching it to top level stopped the notes. An earlier parent in the same family wrote 9 relay-only turns at 175k to 190k.
+  Cost: 12 relay-only turns and 1 detach turn, about 3.8M tokens, 22 min until the detach, 2 sessions (transcript count)
+  Rule: a parent that needs no result back detaches a session in the same turn that starts it; the brief of such a session says it reports to the owner.
+- 2026-12-20 | gotcha | a session start is refused in a turn a hook began, even after the owner's answer to a question
+  What: the owner chose "apply all in a fresh session" in a question dialog; the turn had been started by a stop-hook message, so the app refused the start ("only on the user's own words"). The session went out as a card and started only when the owner typed the same answer again.
+  Cost: 2 extra calls at 297k context, 12 min until the work started, 1 owner answer given twice, 1 session
+  Rule: in a turn begun by a hook, a notification or another session, propose the session card first and let the question say "click the card to start"; never plan on starting it from the answer.
+- 2026-12-20 | cost | one edit agent for 8 files reached the call cap before its first green run (no drop 2026-12-20 for the warning 10 calls before the cap: it fired at call 30 in both agents, one still ended with nothing committed)
+  What: a parent sent one edit agent a change over 2 code files, 5 test files and 1 doc. The agent wrote the tests first, was warned at call 30 before any code edit, ran the tests against the new code first at call 40 and stopped with the output unread. The run held a compile error (a deleted helper still had a caller), found by the next agent.
+  Cost: 2 agents (42 and 36 tool calls), 3.1M agent tokens, 16 min, 1 refused resume, 1 session (transcript count)
+  Rule: split by files before dispatch as the size rule says (over about 4 files: two agents), and an edit brief says "compile after the last code edit, before the test files".
+- 2026-12-20 | hiccup | a deploy skill's "run in the background, wait for the notification" line, followed by a subagent (seen again 2026-12-20 for "dev deploy script and linked worktrees": the agent again switched the shared checkout to build a branch that lives in a linked worktree, while other sessions were open on the box)
+  What: a deploy subagent followed the house deploy skill, started the deploy in the background and ended its turn on "waiting for the notification"; that interim notice woke its parent at 354k for one line. The deploy command still has no way to build a named worktree.
+  Cost: 1 text-only parent call at 354k, 0.35M tokens per deploy by a subagent, 1 session (transcript count)
+  Rule: a deploy skill says who waits how (main session: background and notice; subagent: one wait call per 170 s on an end marker), and the dev deploy command takes the worktree to build, so the shared checkout is never switched.
+- 2026-12-20 | gotcha | xtrace on a job that runs a script which sources an app env file
+  What: a deploy subagent put `set -x` in front of a job that ran the deploy script; the house Bash guard refused it (xtrace would print every secret the script loads). The same job without it passed.
+  Cost: 1 refused call, 1 session (subagent lesson candidate)
+  Rule: never put xtrace around a script that sources an env file; tee its own output to a log.
+- 2026-12-20 | detector-gap | agent-hiccups
+  What: relay-only turns seen in a second and third session (9 turns at 175k to 190k; 3 turns at 342k to 352k): still no ID. A8 slow command fired 6 times in one session and all were intended: a prescribed 170 s wait call, 3 test runs of 126 to 151 s, a screenshot run, and a session-offer card that waited 377 s for the owner (that one is an owner wait, D8).
+  Rule: new trigger: relay-only turns (a turn whose only input is a session note or a cross-session message and whose output is text), threshold 5, or 3 when context is over 200k, home G. A8 skips a `timeout 170 sh -c 'until ...'` wait and calls to the session-start and question tools.
+- 2026-12-20 | gotcha | a headless probe that needs its own hook settings
+  What: a probe agent's redirect to a relative `.claude/settings.json` was refused by a deny rule even after `cd` into a scratch folder, and `jq --arg` inside a shell `for` loop printed jq's usage text.
+  Cost: 2 refused or failed calls, 1 session (subagent lesson candidate)
+  Rule: write a probe's hook settings with the Write tool and an absolute path, and put a multi-file jq selection in a script file.
+- 2026-12-20 | gotcha | a guard's 10 s hook timeout and long commands
+  What: a review timed a PreToolUse Bash guard at 5.7 s for a 7.2 KB multi-segment command and 12 s for 14.4 KB, before any new rule; a hook that passes its timeout lets the command through, so every rule goes silent on long commands. One new rule added 2 to 3 forks per segment until it was limited to segments that hold its words.
+  Cost: 1 review finding, 1 fix round, 1 session (reviewer agent, timed runs)
+  Rule: time a guard on a 200-segment command before shipping a rule, and call a helper that forks only for segments that hold the rule's words.
