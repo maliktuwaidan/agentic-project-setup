@@ -294,7 +294,7 @@ def check(cmd, cwd, rs):
                 rule = above(r, rs)
                 if rule:
                     return f"{said(v, a, a, r)} reaches a path protected by {rule}"
-        lister = roots if v in ("find", "fd") else []
+        lister = roots if v in ("find", "fd") else lister if v == "<" else []  # `<`: a read redirect (simple())
     return None
 
 

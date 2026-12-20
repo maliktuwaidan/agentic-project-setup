@@ -6,7 +6,7 @@ SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
 OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
 RESET = ["\0!"]  # check() starts again from the first folder
-FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])\d+(?=[<>])""")  # quoted text, or the N of `N>`
+FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
 ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
 ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.S)
 CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
@@ -59,7 +59,8 @@ def cuts(cmd, a=True):
     """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
     command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
     Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
-    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`ls $'\\''`)."""
+    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`$'...'` is
+    rewritten by ansi() first, so it is no longer one)."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
     c = a and (ansi(cmd) or ANSI.sub(plain, cmd))  # on doubt every `$'...'` match, quotes around it or not
     if c and c != cmd:  # judged as bash reads `$'...'`, then as before: never looser
@@ -167,7 +168,7 @@ def simple(s):
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
         return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
-    segs, cur, wr = [], [], False
+    segs, cur, wr, rd, reads = [], [], False, False, []
     for t in toks:
         if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
             wr = False
@@ -175,11 +176,16 @@ def simple(s):
             if m:
                 cur.append("\0" * len(m))
             continue
+        if rd:  # the word after `<` is read but is no argument (`grep -r x </dev/null` searches the folder)
+            rd = False
+            reads.append(["<", t])
+            continue
         if t and set(t) <= set(";&|()<>"):
             if any(c in ";|()" for c in t) or t in ("&", "&&"):
-                segs.append(cur)
-                cur = []
+                segs += [cur] + reads
+                cur, reads = [], []
             wr = ">" in t and "(" not in t
-            continue  # a `<` redirection: the next word is still a path
+            rd = "<" in t and not wr and "(" not in t  # judged as a path, in a segment of its own after the command
+            continue
         cur.append(t)
-    return segs + [cur]
+    return segs + [cur] + reads

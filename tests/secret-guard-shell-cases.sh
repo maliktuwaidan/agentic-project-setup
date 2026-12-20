@@ -14,6 +14,13 @@ deny 'tar czf /tmp/h.tgz . 2>/dev/null' "$H"
 allow 'grep -rn TODO 2>/dev/null'
 allow 'grep -r TODO ./app 2>/dev/null'
 allow 'rg PRIVATE src 2>&1 | head'
+deny 'grep -r BEGIN {e}>/dev/null' "$H"
+deny 'grep -r BEGIN </dev/null' "$H"
+deny 'grep -r BEGIN <<< x' "$H"
+deny 'rg PRIVATE < /dev/null' "$H"
+deny 'grep < .ssh/id_ed25519 BEGIN' "$H"
+deny 'find . -name id_ed25519 </dev/null | xargs cat' "$H"
+allow 'grep -r TODO ./app </dev/null'
 echo "ANSI-C quoting \$'...' is one word, its escapes decoded (2026-12-21)"
 deny "ls \$'\\'' ; cat .ssh/id_ed25519" "$H"
 deny "ls \$'\\'' ; cat .ssh/id_ed25519 ; echo \\'' '" "$H"
