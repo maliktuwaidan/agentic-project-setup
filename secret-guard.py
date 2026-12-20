@@ -11,8 +11,9 @@ import glob
 import json
 import os
 import re
-import shlex
 import sys
+
+from secret_guard_shell import CLOSE, OPEN, RESET, cuts  # installed beside this hook
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -29,7 +30,6 @@ PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expr
            "awk": r"-[A-Za-z]*[efEi]|--"}
 BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
-SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 HOME = os.path.expanduser("~")
@@ -220,37 +220,13 @@ def pieces(words, git, prog=()):
                     yield w, p
 
 
-def segments(cmd):
-    """Word lists, one per simple command, quotes respected; `$(`, backticks and new lines start a new one."""
-    s = cmd.replace("$(", " ( ").replace("`", " ( ").replace("\n", " ; ")
-    try:
-        lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
-        lx.whitespace_split = True
-        lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
-        toks = list(lx)
-    except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
-        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(cmd)]
-    segs, cur, wr = [], [], False
-    for t in toks:
-        if wr:
-            wr = False
-            continue  # the word after `>` is a write target, not a read
-        if t and set(t) <= set(";&|()<>"):
-            if any(c in ";|()" for c in t) or t in ("&", "&&"):
-                segs.append(cur)
-                cur = []
-            wr = ">" in t and "(" not in t
-            continue  # a `<` redirection: the next word is still a path
-        cur.append(t)
-    return segs + [cur]
-
-
 def verb(words):
     i = 0
     while i < len(words) and (re.fullmatch(r"\w+=.*", words[i]) or words[i] in WRAP or
                               (i and words[i - 1] in WRAP and words[i].startswith("-"))):
         i += 1
-    return (os.path.basename(words[i]) if i < len(words) else ""), words[i + 1:]
+    # an empty command word (`"$(echo cat)" f`) is still a command, judged by its arguments
+    return ((os.path.basename(words[i]) or '""') if i < len(words) else ""), words[i + 1:]
 
 
 def said(v, w, piece, path):
@@ -263,9 +239,17 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    lister = []  # roots of a `find`/`fd` whose names may be piped into `xargs`
-    segs = segments(cmd)
+    lister, saved, top = [], [], cwd  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
+    segs = cuts(cmd)
     for words in segs:
+        if words in (OPEN, CLOSE, RESET):  # a substitution body runs in a subshell: its cd and find roots stay in it
+            if words == OPEN:
+                saved.append((cwd, lister))
+            elif saved:
+                cwd, lister = saved.pop()
+            if words == RESET:
+                lister, saved, cwd = [], [], top
+            continue
         v, args = verb(words)
         if not v:
             continue
@@ -318,7 +302,7 @@ def main():
     cmd = (ev.get("tool_input") or {}).get("command") or ""
     rs = rules()
     # a long scan would pass the hook timeout and the command would run unchecked
-    why = ("a command over 512 KB cannot be checked" if len(cmd) > 512 * 1024
+    why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
            else check(cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

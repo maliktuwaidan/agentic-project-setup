@@ -1,0 +1,135 @@
+"""secret_guard_shell: cut a Bash command into simple commands for agent-secret-guard (decision 45). Imported by it."""
+import re
+import shlex
+
+SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
+TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
+OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
+RESET = ["\0!"]  # check() starts again from the first folder
+
+
+def cuts(cmd):
+    """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
+    command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
+    Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
+    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`ls $'\\''`)."""
+    cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
+    try:
+        r = subs(cmd)
+    except Exception:  # nested past Python's stack
+        r = None
+    old = r[2] if r else cmd
+    return segments(cmd, 0, r) + [RESET] + simple(old.replace("$(", " ( ").replace("`", " ( "))
+
+
+def end(c, i):
+    """Index of the `)` or backtick that ends the substitution opened at c[i]; None on doubt (no end)."""
+    if c[i] == "`":
+        m = TICK.match(c, i + 1)
+        return m and m.end() - 1
+    d, q, i = 1, False, i + 2
+    while i < len(c):
+        k = c[i]
+        if k == "\\":
+            i += 1
+        elif c.startswith("$(", i) or k == "`":
+            i = end(c, i)
+            if i is None:
+                return None
+        elif k == '"':
+            q = not q
+        elif q:
+            pass
+        elif k == "'":
+            i = c.find("'", i + 1)
+            if i < 0:
+                return None
+        elif k == "#" and c[i - 1] in " \t\n;&|(":  # a comment, which can hide a `)`, runs to the line end
+            i = c.find("\n", i)
+            if i < 0:
+                return None
+        elif k in "()":
+            d += 1 if k == "(" else -1
+            if not d:
+                return i
+        i += 1
+    return None
+
+
+def subs(c):
+    """(c with each `$(...)` and backtick cut out, quotes respected, [their bodies], today's text); None on doubt. In
+    its place a marker: \\1 inside double quotes (the word stays), else \\0 (segments() drops a word it leaves empty).
+    Today's text is c with the `"` inside a double-quoted substitution blanked, so its quote pairing holds."""
+    out, old, bodies, q, i = [], [], [], False, 0
+    while i < len(c):
+        k, n, m, o = c[i], 1, None, None
+        if k == "\\":
+            n = 2
+        elif c.startswith("$(", i) or k == "`":
+            j = end(c, i)
+            if j is None:
+                return None
+            bodies.append(c[i + 1 + (k == "$"):j])
+            n, m = j + 1 - i, "\1" if q else "\0"
+            o = c[i:j + 1].replace('"', " ") if q else None
+        elif k == '"':
+            q = not q
+            if c.startswith('""', i) and q:  # an empty word: \2 keeps it when a substitution follows (`""$(x)`)
+                n, m, q = 2, "\2", False
+        elif k == "'" and not q:
+            n = c.find("'", i + 1) + 1 - i
+            if n < 1:
+                return None
+            m = "\2" if n == 2 else None
+        elif k == "#" and not q and (not i or c[i - 1] in " \t\n;&|("):  # kept as words, as before; no quotes in it
+            n = (c.find("\n", i) + 1 or len(c) + 1) - 1 - i
+        out.append(c[i:i + n] if m is None else m)
+        old.append(c[i:i + n] if o is None else o)
+        i += n
+    return None if q or re.search("[\0-\2]", c) else ("".join(out), bodies, "".join(old))
+
+
+def segments(cmd, n=0, r=()):
+    """Word lists, one per simple command; new lines start a new one. A `$(...)` or backtick body is a command of its
+    own, judged before the one it sits in, which keeps its words across it (`grep -e $(x) -r .`). Never raises. `r`:
+    subs(cmd) when the caller has it."""
+    try:
+        r = (n < 4 and subs(cmd)) if r == () else r  # deeper: the doubt path, which is faster on a long command
+    except Exception:  # nested past Python's stack
+        r = None
+    if not r:  # doubt: cut at every `$(` and `)` as before, and judge the words joined across them too
+        return simple(cmd.replace("$(", " ( ").replace("`", " ( ")) + simple(re.sub(r"\$\(|[`()]", " ", cmd))
+    out, bodies = [], iter(r[1])
+    for ws in simple(r[0]):
+        for _ in re.findall("[\0\1]", "".join(ws)):  # each marker in order: a body runs before its command
+            out += [OPEN] + segments(next(bodies, ""), n + 1) + [CLOSE]
+        out.append([re.sub("[\0-\2]", "", w) for w in ws if w.strip("\0") or not w])
+    return out + [s for b in bodies for s in [OPEN] + segments(b, n + 1) + [CLOSE]]  # none unless simple() lost one
+
+
+def simple(s):
+    """Word lists, one per simple command, quotes respected; `(`, `)` and new lines start a new one."""
+    s = s.replace("\n", " ; ")
+    try:
+        lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
+        lx.whitespace_split = True
+        lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
+        toks = list(lx)
+    except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
+        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
+    segs, cur, wr = [], [], False
+    for t in toks:
+        if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
+            wr = False
+            m = re.sub("[^\0\1]", "", t)
+            if m:
+                cur.append("\0" * len(m))
+            continue
+        if t and set(t) <= set(";&|()<>"):
+            if any(c in ";|()" for c in t) or t in ("&", "&&"):
+                segs.append(cur)
+                cur = []
+            wr = ">" in t and "(" not in t
+            continue  # a `<` redirection: the next word is still a path
+        cur.append(t)
+    return segs + [cur]
