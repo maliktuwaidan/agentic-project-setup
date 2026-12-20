@@ -279,6 +279,10 @@ deny "cd app; cd ''\$(true) && cat ../.env"
 deny 'cd /usr | echo $( cd ~ )'$'\n''head -n1 .ssh/*' "$H"
 deny 'x=1 cd .claude <(true) cd .. $(true) echo $(cat .ssh/id_ed25519 >&2)' "$H"
 deny 'grep -r "$("`cd .claude`")"$("`cd .claude`") k .ssh/id_ed25519' "$H"
+deny "cd .ssh ; \"$(printf '\001')!\" ; cat id_ed25519" "$H"
+out="$(printf '{"tool_name":"Bash","tool_input":{"command":"cd .ssh ; \\"\\u0000!\\" ; cat id_ed25519"},"cwd":"%s"}' "$H" \
+  | env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" "${G[@]}" 2>&1)"; rc=$?
+denied && ok "deny: a NUL byte cannot fake a marker" || no "NUL marker spoof -> ($rc) $out"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'

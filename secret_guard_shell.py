@@ -10,7 +10,10 @@ RESET = ["\0!"]  # check() starts again from the first folder
 
 def cuts(cmd):
     """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
-    command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`)."""
+    command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
+    Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
+    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`ls $'\\''`)."""
+    cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack
