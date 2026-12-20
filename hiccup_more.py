@@ -73,6 +73,12 @@ def guard_test(c, prompts):
     return bool(GUARD.search(c["cmd"]) or re.search(r"\bguard\b", ask, re.I) and re.search(r"\b(test|probe|deny|denied|selftest)\b", ask, re.I))
 
 
+WRAP = re.compile(r"(?s)<system-reminder>.*?</system-reminder>|<(cross-session-message|user-prompt-submit-hook|side-sessions-event)\b.*?</\1>|^\s*Stop hook feedback:.*")
+def typed(text):
+    """What the owner typed: the text without app and hook wrappers; empty when nothing was typed."""
+    return WRAP.sub("", text).strip()
+
+
 def bug_report(p, calls, edit):
     """"X does not work" with nothing edited before it is the task, not a correction."""
     return bool(BUG.search(p["text"])) and not any(c["name"] in edit and c["line"] < p["line"] for c in calls)
