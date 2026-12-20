@@ -38,11 +38,8 @@ PERM_DENY='[
   "Edit(**/.claude/settings.local.json)",
   "Edit(**/.mcp.json)",
   "Edit(**/.file-size-baseline)",
-  "Edit(~/.local/share/agent-stack/**)",
-  "mcp__plugin_graphify_graphify"
+  "Edit(~/.local/share/agent-stack/**)"
 ]'
-# mcp__plugin_graphify_graphify: the plugin starts graphify MCP, but agents use the graphify CLI (core rule 2):
-# MCP ignores .graphifyrc (budget 2000, depth 3) and has no def/callers/chain. Measured 2026-12-06.
 PERM_ALLOW='["Bash"]'
 
 # ---------- retired by decision 31: removed once from settings.json on update ----------
@@ -107,6 +104,8 @@ GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
 # agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
 CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
+# graphify reminders (decision 56): the 3 hooks its plugin had, run by the pinned CLI. The plugin's MCP deny rule goes with it.
+GFY_HOOK_CMD='"$HOME/.local/bin/graphify" hook-guard'
 
 # ---------- settings merge (keeps the user's own entries) ----------
 merge_settings() { # merge_settings <settings.json>
@@ -118,9 +117,10 @@ merge_settings() { # merge_settings <settings.json>
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
-     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" '
+     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" '
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
+    def gfy($m; $k): {"matcher":$m,"hooks":[{"type":"command","command":($gfy + " " + $k),"timeout":10}]};
     def prune: if type == "object" then (map_values(prune) | with_entries(select(.value != [] and .value != {}))) else . end;
     # one-time migration (decision 31): the run that adds "Bash" to allow removes the retired rules and the
     # kit sandbox values; a rule or sandbox entry you add back later stays
@@ -128,16 +128,17 @@ merge_settings() { # merge_settings <settings.json>
     | {"type":"command","command":$cpu,"timeout":3600,"statusMessage":"Checking CPU and memory, or waiting in the start queue"} as $gate
     | .env = ($ENV_ADD + (.env // {}))
     | .hooks = (.hooks // {})
-    | .hooks.SessionStart = (nohook(.hooks.SessionStart; "agent-stack/MAIN.md")
-        + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}])
+    | .hooks.SessionStart = (nohook(nohook(.hooks.SessionStart; "agent-stack/MAIN.md"); "graphify\" hook-guard")
+        + [{"matcher":"startup|clear|compact","hooks":[{"type":"command","command":$main}]}, gfy("compact"; "compact")])
     | reduce (["Notification", "permission_prompt|idle_prompt"], ["StopFailure", ""], ["PermissionDenied", ""]) as $e (.;
         .hooks[$e[0]] = (nohook(.hooks[$e[0]]; "bin/agent-hiccups")
           + (if $hon == "1" then [{"matcher": $e[1], "hooks": [{"type": "command", "command": $hk, "async": true, "timeout": 10}]}] else [] end))
         | if .hooks[$e[0]] == [] then del(.hooks[$e[0]]) else . end)
-    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard"); "bin/agent-call-cap")
+    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard"); "bin/agent-call-cap"); "graphify\" hook-guard")
         + [{"matcher":"Agent|Workflow|Bash","hooks":[$gate]},
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
-           {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]}])
+           {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
+           gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read")])
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
@@ -157,7 +158,7 @@ merge_settings() { # merge_settings <settings.json>
           | if .sandbox == {} then del(.sandbox) else . end
           else . end
       else . end
-    | .permissions.deny  = ounion(.permissions.deny  // []; $deny)
+    | .permissions.deny  = (ounion(.permissions.deny  // []; $deny) - ["mcp__plugin_graphify_graphify"])
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
     # auto mode for the other tools: no prompts for routine work. Only when you set none (yours wins).
     | .permissions.defaultMode = (.permissions.defaultMode // "auto")
@@ -276,23 +277,4 @@ install_config() {
   install -m 644 "$HERE"/lib/init-*.sh "$pi/lib/"
   ln -sfn "$pi/project-init.sh" "$BIN_DIR/agent-project-init"
   log "template -> $CLAUDE_DIR/templates/product-brand-project, initializer -> $BIN_DIR/agent-project-init"
-}
-
-# ---------- auto-update: opt-in, the owner's choice is kept on later runs ----------
-setup_auto_update() { # setup_auto_update <on|off|"">
-  case "$1" in
-    on)  if [ "$PUSH_KEY" = "1" ]; then "$BIN_DIR/agent-stack-update" --enable
-         else "$BIN_DIR/agent-stack-update" --enable --no-push-key; fi || warn "auto-update not turned on: see message above" ;;
-    off) "$BIN_DIR/agent-stack-update" --disable ;;
-    *)   "$BIN_DIR/agent-stack-update" --refresh ;;
-  esac
-}
-
-# ---------- weekly token report: opt-in, the owner's choice is kept on later runs ----------
-setup_token_report() { # setup_token_report <on|off|"">
-  case "$1" in
-    on)  "$BIN_DIR/agent-token-usage" --enable || warn "token report not turned on: see message above" ;;
-    off) "$BIN_DIR/agent-token-usage" --disable ;;
-    *)   "$BIN_DIR/agent-token-usage" --refresh ;;
-  esac
 }

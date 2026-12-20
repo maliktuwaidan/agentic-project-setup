@@ -37,8 +37,8 @@ set -euo pipefail
 # ---------- pinned versions (reviewed 2026-12-19) ----------
 SUPERPOWERS_REF="v7.1.0"   # 2026-12-11; brainstorming headings that MAIN.md 2.5 names are unchanged
 PONYTAIL_REF="v5.4.0"      # 2026-12-12
-GRAPHIFY_REF="v0.9.130"   # upstream also has a stray old tag v1.0.0 (2026-04): never bump to it
-GRAPHIFY_PY="0.9.130"      # 2026-12-13 (0.9.131 of 2026-12-18 waits for the 3-day rule); the plugin hooks pin the same PyPI version
+GRAPHIFY_REF="v0.9.130"   # the copied /graphify skill; keep it at GRAPHIFY_PY. A stray old tag v1.0.0 (2026-04) exists: never bump to it
+GRAPHIFY_PY="0.9.130"      # 2026-12-13 (0.9.131 of 2026-12-18 waits for the 3-day rule); the CLI, also run by the 3 hooks
 ADHD_REF="v0.5.0"        # hook flag lookup only vs v0.4.1; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 DIAGRAM_REF="bba73a8115d619bf7b48256b1bf81d5351f26463"  # cathrynlavery/diagram-design: no tags upstream, pinned by commit SHA; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no tags upstream, pinned by commit SHA

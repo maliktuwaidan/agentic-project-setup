@@ -66,9 +66,17 @@ install_plugins() {
   grep -q "superpowers@claude-plugins-official" <<<"$list" && die "superpowers@claude-plugins-official is installed. Remove it first: it would load twice."
   grep -qE "(static-analysis|gh-cli|semgrep-rule-creator)@trailofbits" <<<"$list" && \
     die "Trail of Bits static-analysis / gh-cli / semgrep-rule-creator overlap with this stack (see 06-components.md). Uninstall them."
+  # decision 56: graphify is the CLI, a copied skill and 3 hooks in settings.json. Its plugin also started an MCP
+  # server in every session (tools denied since decision 24), so the plugin and its marketplace go.
+  if grep -q "graphify@graphify" <<<"$list"; then
+    log "removing the graphify plugin (decision 56): its CLI, skill and hooks stay"
+    claude plugin uninstall graphify@graphify >/dev/null 2>&1 || warn "could not uninstall graphify@graphify"
+  fi
+  if grep -qw -- graphify <<<"$(claude plugin marketplace list 2>/dev/null || true)"; then
+    claude plugin marketplace remove graphify >/dev/null 2>&1 || warn "could not remove the graphify marketplace"
+  fi
   add_plugin "obra/superpowers#${SUPERPOWERS_REF}"          superpowers-dev superpowers
   add_plugin "DietrichGebert/ponytail#${PONYTAIL_REF}"       ponytail        ponytail
-  add_plugin "Graphify-Labs/graphify#${GRAPHIFY_REF}"        graphify        graphify
   add_plugin "ayghri/i-have-adhd#${ADHD_REF}"                i-have-adhd     i-have-adhd
   add_plugin "cathrynlavery/diagram-design${DIAGRAM_REF:+#$DIAGRAM_REF}" diagram-design diagram-design
   if [ "$WITH_TOB" = "1" ]; then
@@ -140,6 +148,8 @@ install_skills() {
   fi
   copy_skill "$HERE/skills/lesson"                 "agent-stack"
   copy_skill "$HERE/skills/token-cost"             "agent-stack"
+  fetch_src Graphify-Labs/graphify "$GRAPHIFY_REF" graphify   # /graphify (first build, docs): same files the plugin had
+  copy_skill "$SRC_DIR/graphify/skills/graphify" "Graphify-Labs/graphify@$GRAPHIFY_REF"
   fetch_src affaan-m/ECC "$ECC_REF" ecc
   copy_skill "$SRC_DIR/ecc/skills/deployment-patterns" "affaan-m/ECC@$ECC_REF"
   copy_skill "$SRC_DIR/ecc/skills/canary-watch"        "affaan-m/ECC@$ECC_REF"

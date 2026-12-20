@@ -53,9 +53,11 @@ grep -qx 'msg=x ~/y' "$r" && grep -q '^kit=[0-9a-f]\{7,\} ' "$r" || { echo "[dis
 rm -f "$r"
 agent-stack-report status | grep -qx 'failure reports: off' || { echo "[distro-test] agent-stack-report status"; exit 1; }
 
-# graphify plugin hooks run plain uvx with uv's default Python: it must resolve without a compiler
+# decision 56: the graphify reminders are the pinned CLI (no plugin, no uvx). The hook must run and exit 0 with no graph.
 v="$(sed -n 's/^GRAPHIFY_PY="\([^"]*\)".*/\1/p' "$HOME/agent-stack/bootstrap.sh")"
-uvx -q --from "graphifyy[sql,mcp]==$v" graphify --help >/dev/null
+"$HOME/.local/bin/graphify" --help >/dev/null && uv tool list | grep -qx "graphifyy v$v" || { echo "[distro-test] graphify CLI is not $v"; exit 1; }
+echo '{"hook_event_name":"PreToolUse","tool_name":"Grep","tool_input":{"pattern":"x"}}' | (cd "$HOME" && "$HOME/.local/bin/graphify" hook-guard search) \
+  || { echo "[distro-test] graphify hook-guard failed"; exit 1; }
 # decision 40: Chromium for web e2e is on every glibc server, finds its libraries and starts
 if ! ls /lib/ld-musl-* >/dev/null 2>&1; then
   b=""; for f in "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/*/headless_shell; do [ -f "$f" ] && b="$f"; done

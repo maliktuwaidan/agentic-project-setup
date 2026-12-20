@@ -111,8 +111,8 @@ Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their 
 | Kind | How it is pinned | Who updates it |
 |---|---|---|
 | Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
-| Plugins with tags (superpowers, ponytail, graphify, i-have-adhd) | Tag | You; bootstrap re-pins the marketplace on servers |
+| Plugins with tags (superpowers, ponytail, i-have-adhd) | Tag | You; bootstrap re-pins the marketplace on servers |
 | Plugins and skills without tags (diagram-design, Trail of Bits, icm-architect) | Full 40-char commit SHA | You, by hand |
-| Copied skills (mattpocock, ECC) | Tag | You |
+| Copied skills (mattpocock, ECC, graphify: `GRAPHIFY_REF`, same version as `GRAPHIFY_PY`) | Tag | You |
 | Repo tools (`project-init.sh`) | Version | You for new repos; Renovate inside repos |
 | GitHub Actions | Commit SHA | Renovate |

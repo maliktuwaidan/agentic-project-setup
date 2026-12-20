@@ -58,12 +58,12 @@ verify() {
   log "verify"
   plugins="$(claude plugin list 2>/dev/null || true)"
   chk "claude runs" claude --version
-  local want=(superpowers@superpowers-dev ponytail@ponytail graphify@graphify i-have-adhd@i-have-adhd diagram-design@diagram-design)
+  local want=(superpowers@superpowers-dev ponytail@ponytail i-have-adhd@i-have-adhd diagram-design@diagram-design)
   [ "$WITH_TOB" = "1" ] && want+=(differential-review@trailofbits insecure-defaults@trailofbits supply-chain-risk-auditor@trailofbits)
   for p in "${want[@]}"; do
     if grep -q "$p" <<<"$plugins"; then ok "plugin $p"; else bad "plugin $p"; fi
   done
-  local m pins=("superpowers-dev=$SUPERPOWERS_REF" "ponytail=$PONYTAIL_REF" "graphify=$GRAPHIFY_REF" "i-have-adhd=$ADHD_REF" "diagram-design=$DIAGRAM_REF")
+  local m pins=("superpowers-dev=$SUPERPOWERS_REF" "ponytail=$PONYTAIL_REF" "i-have-adhd=$ADHD_REF" "diagram-design=$DIAGRAM_REF")
   [ "$WITH_TOB" = "1" ] && pins+=("trailofbits=$TOB_REF")
   for m in "${pins[@]}"; do
     case "$(market_ref "${m%%=*}")" in
@@ -72,11 +72,14 @@ verify() {
       *) bad "marketplace ${m%%=*} not at pin ${m#*=}: rerun $HERE/install.sh" ;;
     esac
   done
-  for p in "ecc@" "mattpocock-skills@" "superpowers@claude-plugins-official" "static-analysis@trailofbits" "gh-cli@trailofbits"; do
+  for p in "graphify@graphify" "ecc@" "mattpocock-skills@" "superpowers@claude-plugins-official" "static-analysis@trailofbits" "gh-cli@trailofbits"; do
     if grep -q "$p" <<<"$plugins"; then bad "must NOT be installed: $p"; else ok "absent: $p"; fi
   done
   chk "rtk works (rtk gain)"   rtk gain
   chk "graphify CLI"           graphify --help
+  chk "graphify skill $GRAPHIFY_REF" grep -qx "Graphify-Labs/graphify@$GRAPHIFY_REF" "$CLAUDE_DIR/skills/graphify/.agent-stack"
+  chk "graphify hooks: 3, no MCP rule" jq -e '([.hooks[][].hooks[] | (.command // "") | select(contains("graphify\" hook-guard"))] | length == 3)
+    and ((.permissions.deny | index("mcp__plugin_graphify_graphify")) == null)' "$CLAUDE_DIR/settings.json"
   chk "gitleaks $GITLEAKS_V"   tool_is gitleaks "$GITLEAKS_V"
   chk "osv-scanner $OSV_V"     tool_is osv-scanner "$OSV_V" --version
   chk "opengrep $OPENGREP_V"   tool_is opengrep "$OPENGREP_V" --version

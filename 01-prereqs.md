@@ -21,7 +21,7 @@
 | python3 | 3.8+ | `agent-token-audit` | distro package; if it is older (Leap 15: 3.6), the uv Python is used |
 | GitHub CLI `gh` | `2.108.0` (pinned, sha256) | superpowers opens PRs; release flow | release tarball to `~/.local/bin/gh`; `--install-prereqs` replaces an older one there |
 | Node.js | 20+ (installs `24.23.0` LTS, pinned, sha256; `--install-prereqs` also moves the kit's own older Node to it) | ponytail and i-have-adhd hooks | glibc: nodejs.org tarball to `~/.local/share/agent-stack/`; musl: distro `nodejs npm` |
-| uv | any | graphify CLI and its plugin hooks (uvx) | astral.sh installer |
+| uv | any | graphify CLI (its hooks run that CLI), the bridge of `agent-mcp-share` | astral.sh installer |
 | Python for graphify | 3.11.5 to 3.14 | tree-sitter wheels stop at 3.14 | uv picks one or downloads it; pins uv's global default only when the default is outside the range |
 | Chromium for Playwright | Playwright `1.66.0` build and the Playwright MCP `0.0.87` build (same revision today, v1259), plus their Linux libraries | web repos run e2e before push (decision 40); Playwright MCP runs with `--browser chromium` (decision 41), so no Google Chrome. Required on glibc servers (decision 42): a failed download, missing libraries or a browser that does not start fail the install; `--no-chromium` (kept) only on a server with no web repos | browser: `npx playwright install chromium` and `npx -p @playwright/mcp playwright install chromium` to `~/.cache/ms-playwright` on every install and update (no root); Linux libraries: distro packages (apt, dnf, zypper, pacman). Not on musl. |
 | Claude Code | 2.1.285+ | the agent (tested minimum; older: warning) | claude.ai installer (Alpine: needs `bash`, `libgcc`, `libstdc++`, installed as base packages) |
