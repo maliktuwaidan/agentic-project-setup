@@ -6,14 +6,64 @@ SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
 OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
 RESET = ["\0!"]  # check() starts again from the first folder
+FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])\d+(?=[<>])""")  # quoted text, or the N of `N>`
+ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
+ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.S)
+CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
 
 
-def cuts(cmd):
+def unescape(m):
+    e = m.group(1)
+    return chr(int(e[1:], 16)) if e[0] == "x" else chr(int(e, 8) & 255) if e[0] in "01234567" else CTRL.get(
+        e, e if e in "\\'\"?" else "\\" + e)
+
+
+def plain(m):
+    return "'" + ESC.sub(unescape, m.group(1)).replace("'", "'\\''") + "'"
+
+
+def ansi(c):
+    """c with each `$'...'` (ANSI-C quoting) written as a plain '...' word, its escapes decoded; None on doubt. Skips
+    quoted text; inside double quotes only a `$(` body is plain shell again."""
+    out, st, i = [], [""], 0  # st: open contexts, "" plain, '"' double quotes, "(" a paren
+    while i < len(c):
+        k, n, w = c[i], 1, None
+        if k == "\\":
+            n = 2
+        elif c.startswith("$(", i):
+            n = 2
+            st.append("(")
+        elif st[-1] == '"':
+            if k == '"':
+                st.pop()
+        elif k in "\"(":
+            st.append(k)
+        elif k == ")":
+            if len(st) > 1:
+                st.pop()
+        elif k == "'":
+            n = c.find("'", i + 1) + 1 - i
+            if n < 1:
+                return None
+        elif c.startswith("$'", i):
+            m = ANSI.match(c, i)
+            if not m:
+                return None
+            w, n = plain(m), m.end() - i
+        out.append(c[i:i + n] if w is None else w)
+        i += n
+    return "".join(out)
+
+
+def cuts(cmd, a=True):
     """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
     command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
     Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
     pairing; each such leak found needs a hiding form the old cut lets through on its own too (`ls $'\\''`)."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
+    c = a and (ansi(cmd) or ANSI.sub(plain, cmd))  # on doubt every `$'...'` match, quotes around it or not
+    if c and c != cmd:  # judged as bash reads `$'...'`, then as before: never looser
+        return cuts(c, False) + [RESET] + cuts(cmd, False)
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack
@@ -109,7 +159,7 @@ def segments(cmd, n=0, r=()):
 
 def simple(s):
     """Word lists, one per simple command, quotes respected; `(`, `)` and new lines start a new one."""
-    s = s.replace("\n", " ; ")
+    s = FD.sub(lambda m: m.group(1) or "", s.replace("\n", " ; "))  # `2>x`: the 2 is no word
     try:
         lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
         lx.whitespace_split = True

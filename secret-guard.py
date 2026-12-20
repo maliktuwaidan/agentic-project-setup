@@ -253,11 +253,16 @@ def check(cmd, cwd, rs):
         v, args = verb(words)
         if not v:
             continue
-        if v == "ssh":  # the words after the host run remotely: judge them as a command of their own
-            i = 0
-            while i < len(args) and args[i].startswith("-"):
-                i += 2 if args[i] in SSH_VAL else 1
-            segs.append(args[i + 1:])
+        rest = args
+        while v == "ssh":  # the words after the host run remotely: judge them as a command of their own, once for
+            i = 0          # a chain (`ssh h ssh h cmd`): this command judges all of its words, rejudging is quadratic
+            while i < len(rest) and rest[i].startswith("-"):
+                i += 2 if rest[i] in SSH_VAL else 1
+            rest = rest[i + 1:]
+            if verb(rest)[0] != "ssh":
+                segs.append(rest)
+                break
+            rest = verb(rest)[1]
         plain = [a for a in args if not a.startswith("-")]
         skip = pattern_arg(v, args)
         drop = unprinted(v, args) | ({skip} if skip is not None else set())
