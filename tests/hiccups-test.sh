@@ -232,5 +232,6 @@ n="$(ls "$XDG_STATE_HOME"/agent-stack/hiccups/repo-b-*/r*.json 2>/dev/null | wc 
 [ "$n" = 8 ] && ok "audited details: newest 8 kept" || no "audited details kept: $n"
 r0="$("${H[@]}" show r0)"; grep -q "no details" <<<"$r0" && ok "pruned detail says so" || no "pruned detail message"
 
+. "$KIT/tests/hiccups-part2.sh"
 echo "hiccups-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

@@ -6,6 +6,7 @@
   agent-hiccups listed FILE|-               keep the Desktop app's session list (JSON), so archived sessions are left out
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines to read
   agent-hiccups done SESSION... [--fp A9,C7]   mark audited; --fp: triggers that fired on intended work
+  agent-hiccups said SESSION|TITLE WORDS [--full]   one session: typed prompts, question answers, permission clicks, with times
   agent-hiccups triggers                    each trigger: threshold, sessions hit, false alarms, NOISY or DEAD
   agent-hiccups record                      hook mode: read one hook event on stdin, append it (no output)
 
@@ -274,7 +275,7 @@ def triggers():
 
 def main():
     ap = argparse.ArgumentParser(prog="agent-hiccups", description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=["scan", "pending", "listed", "show", "done", "triggers", "record"])
+    ap.add_argument("cmd", choices=["scan", "pending", "listed", "show", "done", "triggers", "record", "said"])
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--days", help="only sessions changed in the last N days (default AGENT_RETRO_DAYS, else all)")
     ap.add_argument("--limit", help="pending: at most N sessions (default AGENT_RETRO_SESSIONS, else all)")
@@ -282,9 +283,12 @@ def main():
     ap.add_argument("--count", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--fp", default="")
+    ap.add_argument("--full", action="store_true", help="said: whole prompts, not the first 300 characters")
     o = ap.parse_args()
     if o.cmd == "record":
         return record()
+    if o.cmd == "said":
+        return hl.said(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")), " ".join(o.ids), o.full) if o.ids else ap.error("said needs SESSION or title words")
     proj = os.path.realpath(o.project) if o.project else None
     if o.cmd == "scan":
         for s, idx in scan(scope(o.days, "AGENT_RETRO_DAYS"), proj).items():

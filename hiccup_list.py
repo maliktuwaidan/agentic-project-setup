@@ -79,3 +79,60 @@ def state(sid, row, entries):
     if hits and len({e["isArchived"] for e in hits}) == 1:
         return "archived" if hits[0]["isArchived"] else "visible"
     return "headless" if app.startswith("sdk-") and not hits else "unknown" if app else "unmarked"
+
+
+def records(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                yield d
+
+
+def pick(files, q):
+    """Transcripts named by an id or id prefix, or whose title holds every word of q (any case). An exact id wins."""
+    sid = lambda f: os.path.basename(f)[:-6]
+    if exact := [f for f in files if sid(f) == q]:
+        return exact
+    words = q.lower().split()
+    if not words:
+        return []
+    # an id prefix can also be a title word ("add", "cafe"): both kinds are candidates, the owner picks
+    return [f for f in files if sid(f).startswith(q) or any(all(w in t.lower() for w in words) for t in facts(f)["titles"])]
+
+
+def said(files, q, full=False):
+    """What the owner typed, answered in the question tool and allowed at a permission prompt, oldest first."""
+    from hiccup_more import typed   # here, not at the top: agent-clean imports this module too
+    hits, name = pick(files, q), lambda f: f"{os.path.basename(f)[:-6]}  {' | '.join(facts(f)['titles']) or '(no title)'}"
+    if len(hits) != 1:
+        print(f"agent-hiccups said: {len(hits) or 'no'} sessions match {q!r}" + "".join("\n  " + name(f) for f in hits))
+        return 1
+    tools, out = {}, []
+    for d in records(hits[0]):
+        c, at = (d.get("message") or {}).get("content"), stamp(d.get("timestamp"))
+        blocks = [b for b in c if isinstance(b, dict)] if isinstance(c, list) else []
+        if d.get("type") == "assistant":
+            tools.update((b.get("id"), (b.get("name"), b.get("input") or {})) for b in blocks if b.get("type") == "tool_use")
+        if d.get("type") != "user":
+            continue
+        if (d.get("origin") or {}).get("kind") == "human":
+            text = typed(c if isinstance(c, str) else "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text"))
+            out += [(at, "prompt", text)] if text else []
+            continue
+        tool, inp = tools.get(next((b.get("tool_use_id") for b in blocks if b.get("tool_use_id")), None), ("?", {}))
+        res, pd = d.get("toolUseResult"), d.get("permissionDecision") or {}
+        if tool == "AskUserQuestion" and isinstance(res, dict) and isinstance(res.get("answers"), dict):
+            heads = {x.get("question"): x.get("header") for x in res.get("questions") or [] if isinstance(x, dict)}
+            out += [(at, "answer", f"{heads.get(k) or k}: {v}") for k, v in res["answers"].items()]
+        elif pd.get("source") in ("user_temporary", "user_reject") and isinstance(inp, dict):   # the owner clicked at a permission prompt
+            what = inp.get("command") or inp.get("file_path") or json.dumps(inp)
+            out.append((at, "allowed " + str(pd.get("grantScope") or "") if pd.get("decision") == "accept" else "denied", f"{tool}: {what}"))
+    print(name(hits[0]))
+    for at, kind, text in sorted(out, key=lambda x: x[0]):
+        text = " ".join(str(text).split())
+        print(f"{datetime.datetime.fromtimestamp(at).strftime('%Y-%m-%d %H:%M') if at else '?'}  {kind}  {text if full or len(text) <= 300 else text[:300] + '...'}")
+    return 0

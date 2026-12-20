@@ -91,3 +91,21 @@ def alarms(P, A, B0):
     y.save(f"{P}/-a/rem1.jsonl")
     z = S("probe1", A, B0 + 4000); z.prompt("try the hook"); z.call("Bash", {"command": "cat /root/y"}, "Permission denied", True)
     z.save(f"{P}/-tmp-claude-1000--home-u-0a1b-scratchpad-probe/probe1.jsonl")
+
+
+def said(P, A, B0):
+    """agent-hiccups said: typed prompts (one behind a status note), an app-only message, a question answer, a grant."""
+    s = S("e5a1d0c2-said", A, B0)
+    s.rec({"type": "custom-title", "customTitle": "Tidy the widget cache"})
+    human = lambda text: s.rec({"type": "user", "message": {"role": "user", "content": text}, "origin": {"kind": "human"}})
+    human("rename the widget helper")
+    human("<system-reminder>status note words</system-reminder>\nmove the cache to disk")
+    human("<system-reminder>only app words here</system-reminder>")
+    s.rec({"type": "user", "message": {"role": "user", "content": "background job finished"}, "origin": {"kind": "task-notification"}})
+    s.call("AskUserQuestion", {"questions": [{"question": "Which store?", "header": "Store"}]}, 'answered: "Which store?"="Disk"')
+    s.lines[-1]["toolUseResult"] = {"questions": [{"question": "Which store?", "header": "Store"}], "answers": {"Which store?": "Disk"}}
+    s.call("Bash", {"command": "make tidy"}, "done")
+    s.lines[-1]["permissionDecision"] = {"decision": "accept", "source": "user_temporary", "grantScope": "once"}
+    s.call("Bash", {"command": "make quiet"}, "done")
+    s.lines[-1]["permissionDecision"] = {"decision": "accept", "source": "config", "reasonType": "mode"}
+    s.save(f"{P}/-x/e5a1d0c2-said.jsonl")
