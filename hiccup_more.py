@@ -85,7 +85,7 @@ def rules(threads, hit, out):
                          and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"])])
         hit(out, "A14", [(c["ts"], c["line"], label, c["cmd"][:90]) for c in th["calls"] if c["name"] == "Bash"
                          and merge_after_wait(str(c["input"].get("command", "")))])   # raw: "cmd" has its newlines folded
-        hit(out, "C11", [(x["ts"], x["line"], label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
+        hit(out, "C11", [(x["ts"], x.get("tline", x["line"]), label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
     s = next((x for x in m["msgs"] if x["ctx"]), None)
     if s and s["ctx"] > START_CAP:
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
