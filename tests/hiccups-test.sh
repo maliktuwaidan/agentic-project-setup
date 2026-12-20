@@ -18,7 +18,7 @@ H=(python3 "$KIT/hiccups.py")
 
 PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T" <<'EOF'
 import json, os, sys, time
-from hiccup_fixtures import S, alarms
+from hiccup_fixtures import S, alarms, holds
 T = sys.argv[1]; P = os.path.join(T, "home/.claude/projects")
 A, B = os.path.join(T, "repo-a"), os.path.join(T, "repo-b")
 B0 = time.time() - 7200
@@ -126,6 +126,7 @@ for sid, cmd, rc in (("g1", "grep -n foo x", 1), ("g2", "grep -n foo x", 2), ("g
 o = S("s3", B, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-b/s3.jsonl")
 o = S("p1", T, B0); o.prompt("hi"); o.say("hello"); o.save(f"{P}/-parent/p1.jsonl")   # parent folder of repo-a and repo-b
 o = S("s4", A, B0); o.prompt("open"); o.say("still running"); o.save(f"{P}/-a/s4.jsonl", age=10)  # open: not pending yet
+holds(P, A, B0)
 for i in range(10):
     r = S(f"r{i}", B, B0 - 50_000 + i * 100); r.prompt("x"); r.say("y"); r.save(f"{P}/-b/r{i}.jsonl")
 EOF
@@ -168,6 +169,12 @@ g1="$("${H[@]}" show g1 2>&1)"; g2="$("${H[@]}" show g2 2>&1)"; g3="$("${H[@]}" 
 if fired "$g1" A1 || fired "$g1" C2; then no "grep exit 1 is no A1 or C2"; else ok "grep exit 1 is no A1 or C2"; fi
 if fired "$g2" A1; then ok "grep exit 2 still A1"; else no "grep exit 2 still A1"; fi
 if fired "$g3" C2; then ok "pytest exit 1 still C2"; else no "pytest exit 1 still C2"; fi
+if fired "$("${H[@]}" show hold1 2>&1)" A8; then no "a CPU gate queue hold is no A8"; else ok "a CPU gate queue hold is no A8"; fi
+if fired "$("${H[@]}" show hold2 2>&1)" A8; then ok "a 600 s run is still A8"; else no "a 600 s run is still A8"; fi
+f12="$T/home/.claude/projects/-a/raw1.jsonl"; n12="$(grep -n 'no force push' "$f12" | cut -d: -f1)"
+ev12="$("${H[@]}" show raw1 2>&1 | grep -A1 '^A11 ' | tail -1)"
+has "$ev12" "main:$n12 " "evidence number is the raw line of the record holding its text (line $n12)"
+grep -qF 'no force push' <<<"$(sed -n "${n12}p" "$f12")" && ok "sed -n Np shows the evidence record" || no "sed -n Np shows the evidence record"
 s6="$("${H[@]}" show s6 2>&1)"
 has "$s6" "no trigger fired" "fork: shared prefix not counted again"
 s7="$("${H[@]}" show s7 2>&1)"

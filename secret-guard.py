@@ -187,7 +187,7 @@ def pieces(words, git):
                 if re.fullmatch(r"-[A-Za-z].+", p):
                     p = p[2:]
                 if p and not p.startswith("-"):
-                    yield p
+                    yield w, p
 
 
 def segments(cmd):
@@ -223,6 +223,15 @@ def verb(words):
     return (os.path.basename(words[i]) if i < len(words) else ""), words[i + 1:]
 
 
+def said(v, w, piece, path):
+    """`v` argument `w` (as written, cut), the piece of it that names a path, and the path it resolves to: command text
+    and file names only, never file content."""
+    cut = lambda s, n=80: s if len(s) <= n else s[:n - 3] + "..."
+    via = f" (its piece `{cut(piece)}`)" if piece != w else ""
+    to = f" (resolves to {cut(path, 200)})" if path != w else ""
+    return f"`{v}` argument `{cut(w)}`{via}{to}"
+
+
 def check(cmd, cwd, rs):
     lister = []  # roots of a `find`/`fd` whose names may be piped into `xargs`
     segs = segments(cmd)
@@ -239,29 +248,30 @@ def check(cmd, cwd, rs):
         skip = pattern_arg(v, args)
         drop = unprinted(v, args) | ({skip} if skip is not None else set())
         named = words[:len(words) - len(args)] + [a for i, a in enumerate(args) if i not in drop]
-        paths = [expand(p, cwd) for p in pieces(named, v == "git")]
+        paths = [(w, p, expand(p, cwd)) for w, p in pieces(named, v == "git")]
         if v not in META:
-            for p in paths:
-                for f in found(p):
+            for w, p, e in paths:
+                for f in found(e):
                     rule = protected(f, rs)
                     if rule:
-                        return f"{f} is protected by {rule}"
+                        return f"{said(v, w, p, f)} is protected by {rule}"
         if v == "cd":  # later segments run in the new folder (`cd repo && grep -r x .`)
             cwd = expand(plain[0], cwd) if plain and plain[0] != "-" else HOME
         # whole arguments only: a piece of a pattern (`'a\|claude -p "/'`) is not a folder
         pat = v in SEARCH and len(plain) > 1 and not any(re.fullmatch(r"-\w*[ef]\w*|--(regexp|file)(=.*)?", a) for a in args)
-        roots = [expand(a, cwd) for a in plain[pat:]]  # the first plain argument is then the pattern
+        roots = [(a, expand(a, cwd)) for a in plain[pat:]]  # the first plain argument is then the pattern
         flat = " ".join(args)
         rec = (v in ALWAYS_REC or (v in FLAG_REC and (any(re.fullmatch(r"-\w*[rRa]\w*|--recursive", a) for a in args)
                                                       or "-d recurse" in flat or "--directories=recurse" in flat))
                or (v in ("find", "fd") and any(a in EXEC for a in args))
                or (words[0] == "xargs" and lister))
         if rec:
-            roots += ([cwd] if v in SEARCH and len(plain) < 2 else []) + (lister if words[0] == "xargs" else [])
-            for r in roots:
+            roots += (([("(none: the working folder)", cwd)] if v in SEARCH and len(plain) < 2 else [])
+                      + ([(f"{a} (a find/fd root piped in)", r) for a, r in lister] if words[0] == "xargs" else []))
+            for a, r in roots:
                 rule = above(r, rs)
                 if rule:
-                    return f"`{v}` over {r} reaches a path protected by {rule}"
+                    return f"{said(v, a, a, r)} reaches a path protected by {rule}"
         lister = roots if v in ("find", "fd") else []
     return None
 

@@ -9,7 +9,7 @@ pass=0; fail=0
 ok() { pass=$((pass + 1)); echo "  PASS $*"; }
 no() { fail=$((fail + 1)); echo "  FAIL $*"; }
 N=(python3 "$KIT/context-nudge.py")
-OLD=(AGENT_CONTEXT_NUDGE=150k AGENT_CONTEXT_BLOCK=300k)   # most cases use these small limits; the kit defaults (300k, 600k) are tested at the end
+OLD=(AGENT_CONTEXT_NUDGE=150k AGENT_CONTEXT_BLOCK=300k)   # most cases use these small limits; the kit defaults (200k, 600k) are tested at the end
 asst() { printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":%s,"output_tokens":9}}}\n' "$1" "$2" "$3"; }
 run() { # run <transcript> [env...]; sets out, rc
   out="$(printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s"}' "$1" | env "${OLD[@]}" "${@:2}" "${N[@]}" 2>&1)"; rc=$?
@@ -67,7 +67,7 @@ runs "$T/huge.jsonl" v4 AGENT_CONTEXT_BLOCK=0.5M; blocked && no "block 0.5M: blo
 runs "$T/below.jsonl" v5 AGENT_CONTEXT_BLOCK=250; blocked && ok "block 250: means thousands" || no "block 250: $out"
 runs "$T/over.jsonl" v6 AGENT_CONTEXT_BLOCK=200_000; blocked && no "block 200_000: blocked at 160k" || ok "block 200_000: read as 200000"
 asst 5 660000 0 > "$T/giant.jsonl"
-runs "$T/huge.jsonl" v7 AGENT_CONTEXT_NUDGE=abc AGENT_CONTEXT_BLOCK=0; grep -qF 'Context is 330k tokens (over 300k)' <<<"$out" && ok "bad nudge value: kit default 300k" || no "bad nudge: $out"
+runs "$T/huge.jsonl" v7 AGENT_CONTEXT_NUDGE=abc AGENT_CONTEXT_BLOCK=0; grep -qF 'Context is 330k tokens (over 200k)' <<<"$out" && ok "bad nudge value: kit default 200k" || no "bad nudge: $out"
 runs "$T/giant.jsonl" v8 AGENT_CONTEXT_BLOCK=abc; blocked && grep -qF 'over 600k' <<<"$out" && ok "bad block value: kit default 600k" || no "bad block: $out"
 runs "$T/huge.jsonl" v9 AGENT_CONTEXT_BLOCK=abc; blocked && no "330k blocked at the kit default" || ok "bad block value: 330k is under the kit default"
 # each switch alone
@@ -98,11 +98,11 @@ done
 runp "$T/huge.jsonl" n1 'next task please'; blocked && ok "the owner's next typed prompt is the one that is blocked" || no "typed after notice: $out"
 runp "$T/huge.jsonl" n2 'is 3 < 5 and a<b ?'; blocked && ok "typed prompt with a < inside: still blocked" || no "typed with <: $out"
 runp "$T/over.jsonl" n3 '<task-notification>x</task-notification>'; [ -z "$out" ] && ok "not typed, 160k: no reminder line" || no "not typed nudged: $out"
-# the kit defaults with nothing set (decision 53): reminder over 300k, block over 600k
+# the kit defaults with nothing set (decision 53): reminder over 200k, block over 600k
 OLD=()
-asst 5 250000 0 > "$T/d250.jsonl"; runs "$T/d250.jsonl" d1; [ -z "$out" ] && ok "defaults: 250k is silent" || no "defaults 250k: $out"
-runs "$T/huge.jsonl" d2; ! blocked && grep -qF 'Context is 330k tokens (over 300k)' <<<"$out" && ok "defaults: 330k gets the reminder, no block" || no "defaults 330k: $out"
+asst 5 250000 0 > "$T/d250.jsonl"; runs "$T/d250.jsonl" d1; ! blocked && grep -qF 'Context is 250k tokens (over 200k)' <<<"$out" && ok "defaults: 250k gets the reminder" || no "defaults 250k: $out"
+runs "$T/huge.jsonl" d2; ! blocked && grep -qF 'Context is 330k tokens (over 200k)' <<<"$out" && ok "defaults: 330k gets the reminder, no block" || no "defaults 330k: $out"
 runs "$T/giant.jsonl" d3; blocked && grep -qF 'Context is 660k tokens (over 600k)' <<<"$out" && ok "defaults: 660k is blocked once" || no "defaults 660k: $out"
-runs "$T/giant.jsonl" d3; ! blocked && grep -qF 'over 300k' <<<"$out" && ok "defaults: then only the reminder" || no "defaults again: $out"
+runs "$T/giant.jsonl" d3; ! blocked && grep -qF 'over 200k' <<<"$out" && ok "defaults: then only the reminder" || no "defaults again: $out"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

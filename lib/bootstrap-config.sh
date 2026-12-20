@@ -96,7 +96,7 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
-# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 300000). Not async: its stdout must reach the model.
+# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'

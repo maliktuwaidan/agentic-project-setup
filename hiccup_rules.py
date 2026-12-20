@@ -3,7 +3,7 @@
 Imported by agent-hiccups. Catalogue and review-only types: ~/.claude/skills/lesson/hiccups.md.
 A trigger fires when its count reaches its threshold; override with AGENT_HICCUP_<ID>=<n> (0 turns it off).
 """
-import datetime, glob, hashlib, json, os, re
+import hashlib, json, os, re
 import hiccup_more as hm
 
 # id: (default threshold, home G=General P=Specific GP=either, short name)
@@ -51,11 +51,7 @@ def clean(s, n=120):
     return s[:n]
 
 
-def ts(v):
-    try:
-        return datetime.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return None
+ts = hm.ts
 
 
 def text(c):
@@ -103,6 +99,7 @@ def read(path):
                     msgs[-1]["tool"] = True
                 tx = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"]) if isinstance(content, list) else ""
                 if tx:
+                    msgs[-1].setdefault("tline", n)   # one message spans records: point at the first one holding its text
                     msgs[-1]["text"] = (msgs[-1].get("text", "") + " " + tx)[:500]
                 if d.get("isApiErrorMessage"):
                     sysev.append({"kind": "api_error", "ts": t, "line": n, "text": clean(text(content))})
@@ -119,7 +116,7 @@ def read(path):
                         c = by_id.get(b.get("tool_use_id")) if isinstance(b, dict) else None
                         if c:
                             body = text(b.get("content"))
-                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, res=body[:2000],
+                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
                                      rhash=hashlib.sha1(body.encode(errors="replace")).hexdigest()[:12])
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
@@ -141,12 +138,6 @@ def read(path):
     return {"calls": calls, "prompts": prompts, "msgs": msgs, "sys": sysev, "cwd": cwd or "", "session": sid, "path": path}
 
 
-def session_files(main):
-    """Main transcript + its subagent transcripts (<session>/subagents/agent-*.jsonl)."""
-    base = main[:-6]
-    return [main] + sorted(glob.glob(os.path.join(base, "subagents", "**", "agent-*.jsonl"), recursive=True))
-
-
 def hit(out, tid, ev, note=""):
     """ev: list of (ts, line, file label, text)."""
     if not ev or limit(tid) == 0 or len(ev) < limit(tid):
@@ -159,10 +150,11 @@ def hit(out, tid, ev, note=""):
 
 def rules(th, label, out):
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
+    ER = lambda c: (c["ts"], c.get("rline") or c["line"], label, c["res"])   # result text: the line of the result record
     errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])]   # intended waits and host notices
-    hit(out, "A1", [E(c, c["res"]) for c in errs])
+    hit(out, "A1", [ER(c) for c in errs])
     for k in {c["key"] for c in errs}:
-        hit(out, "A2", [E(c, c["res"]) for c in errs if c["key"] == k])
+        hit(out, "A2", [ER(c) for c in errs if c["key"] == k])
     pairs = {}
     for c in cs:
         if c.get("rhash") and "CPU gate: " not in c["res"]:   # sent again by design (decision 51)
@@ -176,9 +168,10 @@ def rules(th, label, out):
         if run + 2 == limit("A4"):
             hit(out, "A4", [E(c) for c in cs[i - run - 1:i + 1]])
     for tid in ("A5", "A6", "A10", "A11", "A12"):
-        hit(out, tid, [E(c, c["res"]) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
+        hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"])])
+    hit(out, "A8", [E(c, f"{int(c['rts'] - c['ts'])} s {c['cmd'][:80]}") for c in cs if c["ts"] and c["rts"] and c["rts"] - c["ts"] >= SLOW_S and not OWNER_WAIT.search(c["name"])
+                    and "CPU gate: waited" not in c["res"]])   # held in the gate's queue, then refused: it never ran
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
         if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]) and not c["input"].get("run_in_background"):
@@ -221,7 +214,7 @@ def rules(th, label, out):
 
 def analyse(main, live=()):
     """All triggers and metrics for one session. live: hook events (dicts) for this session."""
-    out, files = [], session_files(main)
+    out, files = [], hm.session_files(main)
     threads = [read(f) for f in files]
     m = threads[0]
     for i, th in enumerate(threads):

@@ -28,6 +28,16 @@ class S:
         os.utime(path, (time.time() - age, time.time() - age))
 
 
+def holds(P, A, B0):
+    for sid, res, err in (("hold1", "PreToolUse:Bash hook error: CPU gate: waited 600 s in the queue, the server is still over a limit.", True),
+                          ("hold2", "built", False)):   # A8: a call the CPU gate held, then refused, never ran
+        v = S(sid, A, B0 + 4000); v.prompt("build it"); v.call("Bash", {"command": "make slow"}, res, err, wait=600); v.save(f"{P}/-a/{sid}.jsonl")
+    v = S("raw1", A, B0 + 4000); v.prompt("push it")   # evidence numbers: a blank and an unparsable line come before the flagged record
+    v.call("Bash", {"command": "git push -f"}, "PreToolUse:Bash hook denied: no force push", True); v.save(f"{P}/-a/raw1.jsonl")
+    raw = open(f"{P}/-a/raw1.jsonl").read().split("\n"); raw[1:1] = ["", "{not json"]
+    open(f"{P}/-a/raw1.jsonl", "w").write("\n".join(raw)); os.utime(f"{P}/-a/raw1.jsonl", (time.time() - 3600, time.time() - 3600))
+
+
 def alarms(P, A, B0):
     w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
     w.prompt("test the wait guard: probe that it denies a loop")

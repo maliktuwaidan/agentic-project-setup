@@ -2,7 +2,21 @@
 
 rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS rows join hiccup_rules.TRIGGERS.
 """
-import json, os, re
+import datetime, glob, json, os, re
+
+
+def ts(v):
+    try:
+        return datetime.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def session_files(main):
+    """Main transcript + its subagent transcripts (<session>/subagents/agent-*.jsonl)."""
+    base = main[:-6]
+    return [main] + sorted(glob.glob(os.path.join(base, "subagents", "**", "agent-*.jsonl"), recursive=True))
+
 
 TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
@@ -85,7 +99,7 @@ def rules(threads, hit, out):
                          and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"])])
         hit(out, "A14", [(c["ts"], c["line"], label, c["cmd"][:90]) for c in th["calls"] if c["name"] == "Bash"
                          and merge_after_wait(str(c["input"].get("command", "")))])   # raw: "cmd" has its newlines folded
-        hit(out, "C11", [(x["ts"], x["line"], label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
+        hit(out, "C11", [(x["ts"], x.get("tline", x["line"]), label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
     s = next((x for x in m["msgs"] if x["ctx"]), None)
     if s and s["ctx"] > START_CAP:
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])

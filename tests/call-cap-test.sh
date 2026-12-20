@@ -39,6 +39,18 @@ run a2; silent && ok "other agent: own count" || no "other agent: ($rc) $out"
 run a3 AGENT_CALL_CAP=5; grep -qF '5 tool calls' <<<"$out" && ok "reason names the set cap" || no "set cap reason: $out"
 [ "$(calls 3 a4 AGENT_CALL_CAP=0)" = 0 ] && [ ! -e "$D/a4" ] && ok "AGENT_CALL_CAP=0: off, nothing counted" || no "cap 0"
 [ "$(calls 41 a5 AGENT_CALL_CAP=abc)" = 1 ] && ok "bad cap value: default 40 kept" || no "bad cap value"
+# warning 10 calls before the cap: allowed, one context line, no decision
+warned() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and (has("permissionDecision") | not)
+  and (.additionalContext | contains("10 left") and contains("SubagentHandback"))' <<<"$out" >/dev/null; }
+run w1 AGENT_CALL_CAP=12; silent && ok "cap 12: call 1 silent" || no "cap 12 call 1: ($rc) $out"
+TOOL=SubagentHandback run w1 AGENT_CALL_CAP=12; silent && ok "hand-back at the warning count: silent, not counted" || no "hand-back at warn: ($rc) $out"
+run w1 AGENT_CALL_CAP=12; warned && ok "cap 12: call 2 warns, no decision" || no "cap 12 call 2: ($rc) $out"
+grep -qF '2 of 12' <<<"$out" && ok "warning names the count and the cap" || no "warning text: $out"
+run w1 AGENT_CALL_CAP=12; silent && ok "cap 12: call 3 silent" || no "cap 12 call 3: ($rc) $out"
+[ "$(calls 9 w1 AGENT_CALL_CAP=12)" = 0 ] && ok "cap 12: calls 4-12 pass" || no "cap 12: a call under the cap was denied"
+run w1 AGENT_CALL_CAP=12; denied && ok "cap 12: call 13 denied" || no "cap 12 call 13: ($rc) $out"
+w=0; for ((i = 0; i < 11; i++)); do run w2 AGENT_CALL_CAP=10; [ -n "$out" ] && ! denied && w=$((w + 1)); done
+[ "$w" = 0 ] && denied && ok "cap 10: no warning, call 11 denied" || no "cap 10: $w warnings, last ($rc) $out"
 # fails open
 rm -f "$D/a1"; run a1; silent && ok "state file gone: allowed, count starts again" || no "state gone: ($rc) $out"
 : > "$T/file"; run b1 XDG_STATE_HOME="$T/file"; silent && ok "state dir unusable: allowed" || no "unusable dir: ($rc) $out"

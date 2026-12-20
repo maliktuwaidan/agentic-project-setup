@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 300000, 0 = off) of
+"""agent-context-nudge: UserPromptSubmit hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. Context = last assistant usage in the transcript tail (input + cache read + cache creation).
 Over AGENT_CONTEXT_BLOCK (default 600000, 0 = off; decision 53) the first prompt of a session (session_id) is blocked once,
@@ -77,7 +77,7 @@ def block_now(sid, path):
 
 
 def main():
-    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 300000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
+    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
     if limit <= 0 and block <= 0:
         return
     hook = json.load(sys.stdin)

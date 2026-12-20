@@ -179,6 +179,21 @@ deny 'git diff --no-index /dev/null .env'
 deny 'git check-ignore -q .env && cat .env'
 deny 'git -c core.pager="cat .env" -p ls-files'
 deny 'git -C .env.d -c include.path=.env ls-files'
+echo "the reason names the command word and the argument as written, never file content"
+printf 'MARKER-not-for-eyes-7f3a\n' > "$H/.ssh/id_ed25519"
+why() { jq -r '.hookSpecificOutput.permissionDecisionReason // ""' <<<"$out"; }
+has() { case "$(why)" in *"$1"*) ok "reason holds $1";; *) no "reason lacks $1 -> $(why)";; esac; }
+run 'head -n2 ~/.ssh/id_ed25519'
+has '`head` argument `~/.ssh/id_ed25519`'; has "resolves to $H/.ssh/id_ed25519"
+case "$(why)" in *MARKER-not-for-eyes*) no "reason holds file content";; *) ok "reason holds no file content";; esac
+run 'O=/tmp/x/full.out; sed -n 5,40p $O; echo ....; grep -E "^\s+[0-9]+\) test" $O | sed -E '"'"'s/.*\((.*)\)$/\1/'"'"' | sort | uniq -c' "$H"
+has '`sed` argument `s/.*\((.*)\)$/\1/`'
+run 'grep -rn token ~/.ssh'
+has '`grep` argument `~/.ssh`'
+run 'rg PRIVATE' "$H"
+has 'the working folder'
+run 'find ~ -type f | xargs grep BEGIN'
+has '(a find/fd root piped in)'
 echo "off switch and fail-open"
 allow 'cat ~/.ssh/id_ed25519' "$PR" AGENT_SECRET_GUARD=0
 out="$(echo 'not json' | env HOME="$H" "${G[@]}" 2>&1)"; rc=$?
