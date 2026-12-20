@@ -164,6 +164,7 @@ done
 for id in A11 D2; do
   if fired "$s9" "$id"; then ok "real $id still fires"; else no "real $id still fires"; fi
 done
+if fired "$("${H[@]}" show rem1 2>&1)" D2; then ok "D2 fires on a typed line after a reminder block"; else no "D2 fires on a typed line after a reminder block"; fi
 hasnt "$("${H[@]}" pending 2>&1)" "probe1" "a scratchpad probe session is not scanned"
 g1="$("${H[@]}" show g1 2>&1)"; g2="$("${H[@]}" show g2 2>&1)"; g3="$("${H[@]}" show g3 2>&1)"
 if fired "$g1" A1 || fired "$g1" C2; then no "grep exit 1 is no A1 or C2"; else ok "grep exit 1 is no A1 or C2"; fi
