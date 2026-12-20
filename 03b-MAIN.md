@@ -44,7 +44,7 @@ No Mermaid, ASCII or PlantUML unless asked. Before drawing or saving one: `DETAI
 
 1. Concise, simple English, technical terms kept. Before sending: cut preamble, recap, filler, closers, sidebars, empty hedges; first and last line: what happened, what next.
 2. While working: no progress lines or narration; notify only RESULT, PROBLEM or DECISION. No command text unless the user must run it or asked.
-3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only.
+3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only. Open security follow-ups at a session's end: file each (issue or inbox entry) before the final report, which links them.
 4. Todos, next actions, recommendations: a ranked table: # (number only), Todo, Description (one short statement), Class, Action (one short statement). Class: one cell, each value on its own line (`<br>`), in this order: Main, Follow-up or Recommendation; severity; Mandatory or Optional; Decision, Approval, Access, Action or Check. Decision: options in Action as `A. ...`, `B. ...`, one per line. No colors or icons. Comparisons: options as rows. Other lists, not `COMPLETED`/`FINDING`: at most 5 items, never drop relevant ones.
 5. Multi-step work: numbered steps, one bounded action each.
 6. After a deploy or rollback: the server table (`DETAIL` 6.6).
