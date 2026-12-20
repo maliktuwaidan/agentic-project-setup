@@ -39,3 +39,42 @@ deny 'ls <<EOF'$'\n''a # $(cat .ssh/id_ed25519)'$'\n''EOF' "$H"
 echo "a long ssh h ssh h ... chain is checked in time (2026-12-21)"
 c="$(printf 'ssh h %.0s' $(seq 1370))cat .ssh/id_ed25519"; s=$(date +%s%N); run "$c" "$H"; ms=$(( ($(date +%s%N) - s) / 1000000 ))
 denied && [ "$ms" -lt 2000 ] && ok "ssh chain of ${#c} bytes denied in $ms ms" || no "ssh chain of ${#c} bytes: $ms ms -> ($rc) ${out:0:200}"
+echo "a malformed \$'...' escape never crashes the guard into an allow (2026-12-21)"
+deny "cat .ssh/id_ed25519 \$'\\x'" "$H"
+deny "cat .ssh/id_ed25519; echo \$'\\xZZ'" "$H"
+deny "cat .env \$'a\\x'"
+deny "cat .ssh/id_ed25519 # \$'\\x'" "$H"
+deny "cat .ssh/id_ed25519 \$'\\u' \$'\\U' \$'\\c'" "$H"
+deny "cat .ssh/id_ed25519 \$'\\U110000' \$'\\uD800'" "$H"
+allow "printf \$'\\x' \$'\\xZZ' \$'\\u' \$'\\U110000'"
+python3 - "$KIT" <<'PY' && ok "an exception in the \$'...' rewrite keeps the old cut" || no "an exception in the \$'...' rewrite escapes cuts()"
+import sys; sys.path.insert(0, sys.argv[1]); import secret_guard_shell as s
+def boom(*a): raise ValueError("boom")
+for f in ("ansi", "plain", "unescape", "loose", "subs"):
+    keep = getattr(s, f, None); setattr(s, f, boom)
+    try: assert ["cat", ".ssh/id_ed25519"] in s.cuts("cat .ssh/id_ed25519 $'\\x2e'"), f
+    finally: setattr(s, f, keep)
+PY
+echo "\$'...' decodes \\u, \\U and \\cX as bash 5.2 does (2026-12-21)"
+deny "cat \$'\\u002essh/id_ed25519'" "$H"
+deny "cat \$'\\U0000002essh/id_ed25519'" "$H"
+python3 - "$KIT" <<'PY' && ok "\\u, \\U, \\cX and a lone \\x decode as in bash" || no "\\u, \\U, \\cX or a lone \\x decode unlike bash"
+import sys; sys.path.insert(0, sys.argv[1]); import secret_guard_shell as s
+r = s.ANSI.sub(s.plain, r"$'\u002e\U0000002e\cA\c?\x\xZZ\u'")
+assert r == "'..\x01\x7f\\x\\xZZ\\u'", r
+PY
+echo "a NUL decoded in \$'...' ends the word, as in bash (2026-12-21)"
+deny "cat \$'\\x2essh/id_ed25519\\0junk'" "$H"
+deny "cat \$'.ssh/id_ed25519\\x00junk'" "$H"
+deny "cat \$'.ssh/id_ed25519\\c@junk'" "$H"
+deny "cat \$'.ssh/id_ed25519\\u0000junk'" "$H"
+echo "\$'...' is decoded where ansi() loses the context too (2026-12-21)"
+deny "true # it's"$'\n'"cat \$'\\x2essh/id_ed25519' # '" "$H"
+deny "cat <<EOF"$'\n'"it's"$'\n'"EOF"$'\n'"cat \$'\\x2essh/id_ed25519' # '" "$H"
+deny "echo \"\`cat \$'\\x2essh/id_ed25519'\`\"" "$H"
+deny "echo \"\$(case a in a) cat \$'\\x2essh/id_ed25519';; esac)\"" "$H"
+deny "cat \${x:-\$'\\x2eenv'}"
+deny "echo '\$'; cat \$'\\x2eenv' # it's"
+echo "<> opens its target for reading too (2026-12-21)"
+deny 'cat <> .ssh/id_ed25519' "$H"
+deny 'cat 0<>.ssh/id_ed25519' "$H"
