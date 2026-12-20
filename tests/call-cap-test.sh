@@ -10,11 +10,11 @@ no() { fail=$((fail + 1)); echo "  FAIL $*"; }
 S="$T/state"; D="$S/agent-stack/agent-calls"
 run() { # run <agent_id|-> [env...]; sets out, rc
   local a=""; [ "$1" != - ] && a=",\"agent_id\":\"$1\",\"agent_type\":\"lean-worker\""
-  out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{}%s}' "$a" \
+  out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{}%s}' "${TOOL:-Read}" "$a" \
     | env XDG_STATE_HOME="$S" "${@:2}" python3 "$KIT/call-cap.py" 2>&1)"; rc=$?
 }
 denied() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"
-  and (.permissionDecisionReason | contains("done") and contains("left") and contains("AGENT_CALL_CAP"))' <<<"$out" >/dev/null; }
+  and (.permissionDecisionReason | contains("done") and contains("left") and contains("uncommitted") and contains("AGENT_CALL_CAP"))' <<<"$out" >/dev/null; }
 silent() { [ "$rc" = 0 ] && [ -z "$out" ]; }
 calls() { # calls <n> <agent_id> [env...]: n calls; prints how many were denied
   local i d=0; for ((i = 0; i < $1; i++)); do run "${@:2}"; denied && d=$((d + 1)); done; echo "$d"
@@ -26,6 +26,14 @@ run -; silent && ok "main session: silent" || no "main session: ($rc) $out"
 run a1; denied && ok "subagent: call 41 denied with done/left" || no "call 41: ($rc) $out"
 grep -qF '40 tool calls' <<<"$out" && ok "reason names the cap" || no "reason: $out"
 run a1; denied && ok "subagent: call 42 still denied" || no "call 42: ($rc) $out"
+grep -qF 'SubagentHandback' <<<"$out" && ok "reason names the hand-back call" || no "reason has no hand-back: $out"
+# the report call: an agent at the cap must still be able to deliver its report (5 agents lost theirs to 15 refusals)
+n="$(stat -c %s "$D/a1")"
+TOOL=SubagentHandback run a1; silent && ok "hand-back call past the cap: allowed" || no "hand-back refused: ($rc) $out"
+[ "$(stat -c %s "$D/a1")" = "$n" ] && ok "hand-back call: not counted" || no "hand-back counted"
+run a1; denied && ok "any other call after it: still denied" || no "call after hand-back: ($rc) $out"
+TOOL=mcp__x__SubagentHandback run a1; denied && ok "a tool that only contains the name: denied" || no "look-alike tool passed: ($rc) $out"
+TOOL=SubagentHandback run h1; silent && [ ! -e "$D/h1" ] && ok "hand-back as the first call: allowed, no state" || no "first-call hand-back: ($rc) $out"
 run a2; silent && ok "other agent: own count" || no "other agent: ($rc) $out"
 [ "$(calls 6 a3 AGENT_CALL_CAP=5)" = 1 ] && ok "AGENT_CALL_CAP=5: call 6 denied" || no "cap 5"
 run a3 AGENT_CALL_CAP=5; grep -qF '5 tool calls' <<<"$out" && ok "reason names the set cap" || no "set cap reason: $out"
