@@ -198,6 +198,7 @@ install_config() {
   mkdir -p "$CLAUDE_DIR/agent-stack"
   cp "$HERE/03b-MAIN.md" "$CLAUDE_DIR/agent-stack/MAIN.md"
   cp "$HERE/03c-ICM.md" "$CLAUDE_DIR/agent-stack/ICM.md"  # read on demand (MAIN.md 2.8)
+  cp "$HERE/03d-DETAIL.md" "$CLAUDE_DIR/agent-stack/DETAIL.md"  # read on demand (MAIN.md `DETAIL` N pointers)
   log "wrote $CLAUDE_DIR/CLAUDE.md (core, all agents) and agent-stack/MAIN.md (main session only)"
 
   # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)

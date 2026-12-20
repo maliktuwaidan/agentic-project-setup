@@ -55,6 +55,11 @@ budget = int(re.search(r"\"MAIN_RULES\": (\d+)", s).group(1))
 print(round(len(open(sys.argv[1] + "/03b-MAIN.md").read()) / cpt), budget)' "$KIT")"
 set -- $main_tok
 [ -n "${2:-}" ] && [ "$1" -le "$2" ] && ok "03b-MAIN.md $1 / $2 tok" || no "03b-MAIN.md over budget: ${1:-?} / ${2:-?} tok (shorten a rule, or move text to a token-cost row)"
+# every on-demand file MAIN.md points to is installed by the bootstrap (a pointer to a file that is not there loses the rule)
+for n in $(grep -o 'agent-stack/[A-Z]*\.md' "$KIT/03b-MAIN.md" | sort -u | sed 's|.*/||'); do
+  grep -q "\"\$CLAUDE_DIR/agent-stack/$n\"" "$KIT/lib/bootstrap-config.sh" && grep -q "agent-stack/$n\"" "$KIT/lib/bootstrap-verify.sh" \
+    && ok "MAIN.md pointer $n: installed and verified" || no "MAIN.md names agent-stack/$n, which bootstrap-config.sh does not copy or bootstrap-verify.sh does not check"
+done
 # each kit SKILL.md stays whole after a compaction (about the first 5,000 tokens are kept)
 body_max="$(sed -n 's/^ *"SKILL_BODY": \([0-9]*\).*/\1/p' "$KIT/token-audit.py")"
 for f in "$KIT"/skills/*/SKILL.md; do

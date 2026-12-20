@@ -65,7 +65,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 | Component | Token rule | Setting |
 |---|---|---|
-| Global rules | Split in two. Core (~590 tok with `RTK.md`) goes to every agent. Main-session rules (~2,200 tok) are injected only into the main session, by a SessionStart hook. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
+| Global rules | Split in two. Core (~590 tok with `RTK.md`) goes to every agent. Main-session rules (~2,100 tok) are injected only into the main session, by a SessionStart hook; their detail (`DETAIL.md`, `ICM.md`) is read on demand. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | i-have-adhd | Its rules live in compact form in `MAIN.md` (~250 tok) instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
 | ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
 | graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. Terse lookups for symbols (`def` 68, `chain` 28 tok). CLI only: MCP ignores `.graphifyrc`. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200`, core rule 2, deny `mcp__plugin_graphify_graphify` |
