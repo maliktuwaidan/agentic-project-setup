@@ -285,7 +285,7 @@ def main():
     ap.add_argument("--archived", action="store_true", help="listed: the list was asked with include_archived (agent-clean --orphans needs it)")
     ap.add_argument("--fp", default="")
     ap.add_argument("--full", action="store_true", help="said: whole prompts, not the first 300 characters")
-    o = ap.parse_args()
+    o = ap.parse_intermixed_args()   # `listed --archived FILE`: older Pythons leave FILE over after an empty ids
     if o.cmd == "record":
         return record()
     if o.cmd == "said":
