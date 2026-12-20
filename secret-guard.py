@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-from secret_guard_shell import segments  # installed beside this hook
+from secret_guard_shell import CLOSE, OPEN, RESET, cuts  # installed beside this hook
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -225,7 +225,8 @@ def verb(words):
     while i < len(words) and (re.fullmatch(r"\w+=.*", words[i]) or words[i] in WRAP or
                               (i and words[i - 1] in WRAP and words[i].startswith("-"))):
         i += 1
-    return (os.path.basename(words[i]) if i < len(words) else ""), words[i + 1:]
+    # an empty command word (`"$(echo cat)" f`) is still a command, judged by its arguments
+    return ((os.path.basename(words[i]) or '""') if i < len(words) else ""), words[i + 1:]
 
 
 def said(v, w, piece, path):
@@ -238,9 +239,17 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    lister = []  # roots of a `find`/`fd` whose names may be piped into `xargs`
-    segs = segments(cmd)
+    lister, saved, top = [], [], cwd  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
+    segs = cuts(cmd)
     for words in segs:
+        if words in (OPEN, CLOSE, RESET):  # a substitution body runs in a subshell: its cd and find roots stay in it
+            if words == OPEN:
+                saved.append((cwd, lister))
+            elif saved:
+                cwd, lister = saved.pop()
+            if words == RESET:
+                lister, saved, cwd = [], [], top
+            continue
         v, args = verb(words)
         if not v:
             continue
@@ -293,7 +302,7 @@ def main():
     cmd = (ev.get("tool_input") or {}).get("command") or ""
     rs = rules()
     # a long scan would pass the hook timeout and the command would run unchecked
-    why = ("a command over 512 KB cannot be checked" if len(cmd) > 512 * 1024
+    why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
            else check(cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

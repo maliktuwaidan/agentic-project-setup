@@ -4,6 +4,19 @@ import shlex
 
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
+OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
+RESET = ["\0!"]  # check() starts again from the first folder
+
+
+def cuts(cmd):
+    """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
+    command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`)."""
+    try:
+        r = subs(cmd)
+    except Exception:  # nested past Python's stack
+        r = None
+    old = r[2] if r else cmd
+    return segments(cmd, 0, r) + [RESET] + simple(old.replace("$(", " ( ").replace("`", " ( "))
 
 
 def end(c, i):
@@ -41,11 +54,12 @@ def end(c, i):
 
 
 def subs(c):
-    """(c with each `$(...)` and backtick cut out, quotes respected, [their bodies]); None on doubt. In its place a
-    marker: \\1 inside double quotes (a space: the word stays), else \\0 (segments() drops a word it leaves empty)."""
-    out, bodies, q, i = [], [], False, 0
+    """(c with each `$(...)` and backtick cut out, quotes respected, [their bodies], today's text); None on doubt. In
+    its place a marker: \\1 inside double quotes (the word stays), else \\0 (segments() drops a word it leaves empty).
+    Today's text is c with the `"` inside a double-quoted substitution blanked, so its quote pairing holds."""
+    out, old, bodies, q, i = [], [], [], False, 0
     while i < len(c):
-        k, n = c[i], 1
+        k, n, m, o = c[i], 1, None, None
         if k == "\\":
             n = 2
         elif c.startswith("$(", i) or k == "`":
@@ -53,27 +67,31 @@ def subs(c):
             if j is None:
                 return None
             bodies.append(c[i + 1 + (k == "$"):j])
-            out.append("\1" if q else "\0")
-            i = j + 1
-            continue
+            n, m = j + 1 - i, "\1" if q else "\0"
+            o = c[i:j + 1].replace('"', " ") if q else None
         elif k == '"':
             q = not q
+            if c.startswith('""', i) and q:  # an empty word: \2 keeps it when a substitution follows (`""$(x)`)
+                n, m, q = 2, "\2", False
         elif k == "'" and not q:
             n = c.find("'", i + 1) + 1 - i
             if n < 1:
                 return None
+            m = "\2" if n == 2 else None
         elif k == "#" and not q and (not i or c[i - 1] in " \t\n;&|("):  # kept as words, as before; no quotes in it
             n = (c.find("\n", i) + 1 or len(c) + 1) - 1 - i
-        out.append(c[i:i + n])
+        out.append(c[i:i + n] if m is None else m)
+        old.append(c[i:i + n] if o is None else o)
         i += n
-    return None if q or "\0" in c or "\1" in c else ("".join(out), bodies)
+    return None if q or re.search("[\0-\2]", c) else ("".join(out), bodies, "".join(old))
 
 
-def segments(cmd, n=0):
+def segments(cmd, n=0, r=()):
     """Word lists, one per simple command; new lines start a new one. A `$(...)` or backtick body is a command of its
-    own, judged before the one it sits in, which keeps its words across it (`grep -e $(x) -r .`). Never raises."""
+    own, judged before the one it sits in, which keeps its words across it (`grep -e $(x) -r .`). Never raises. `r`:
+    subs(cmd) when the caller has it."""
     try:
-        r = n < 4 and subs(cmd)  # deeper: the doubt path, which is faster on a long command
+        r = (n < 4 and subs(cmd)) if r == () else r  # deeper: the doubt path, which is faster on a long command
     except Exception:  # nested past Python's stack
         r = None
     if not r:  # doubt: cut at every `$(` and `)` as before, and judge the words joined across them too
@@ -81,9 +99,9 @@ def segments(cmd, n=0):
     out, bodies = [], iter(r[1])
     for ws in simple(r[0]):
         for _ in re.findall("[\0\1]", "".join(ws)):  # each marker in order: a body runs before its command
-            out += segments(next(bodies, ""), n + 1)
-        out.append([w.replace("\0", "").replace("\1", " ") for w in ws if w.strip("\0") or not w])
-    return out + [s for b in bodies for s in segments(b, n + 1)]  # none left unless simple() lost a marker
+            out += [OPEN] + segments(next(bodies, ""), n + 1) + [CLOSE]
+        out.append([re.sub("[\0-\2]", "", w) for w in ws if w.strip("\0") or not w])
+    return out + [s for b in bodies for s in [OPEN] + segments(b, n + 1) + [CLOSE]]  # none unless simple() lost one
 
 
 def simple(s):

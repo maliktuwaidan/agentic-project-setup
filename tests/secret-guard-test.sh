@@ -131,9 +131,12 @@ echo '{"permissions":{"deny":["Read(~/.ssh)"]}}' > "$H2/.claude/settings.json"
 out="$(jq -nc --arg d "$H2" '{tool_name:"Bash",tool_input:{command:"cat ~/.ssh/id_ed25519"},cwd:$d}' \
   | env HOME="$H2" CLAUDE_CONFIG_DIR= "${G[@]}" 2>&1)"; rc=$?
 denied && ok "fixed folder rule covers files under it" || no "fixed folder rule -> ($rc) $out"
-out="$( (printf 'echo '; head -c 600000 /dev/zero | tr '\0' a) | jq -Rsc --arg d "$PR" '{tool_name:"Bash",tool_input:{command:.},cwd:$d}' \
-  | env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" "${G[@]}" 2>&1)"; rc=$?
-denied && ok "deny: 600 KB command" || no "600 KB command -> ($rc) ${out:0:200}"
+for n in 70000 60000; do
+  out="$( (printf 'echo '; head -c $n /dev/zero | tr '\0' a) | jq -Rsc --arg d "$PR" '{tool_name:"Bash",tool_input:{command:.},cwd:$d}' \
+    | env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" "${G[@]}" 2>&1)"; rc=$?
+  if [ $n = 70000 ]; then denied && ok "deny: 70 KB command" || no "70 KB command -> ($rc) ${out:0:200}"
+  else [ "$rc" = 0 ] && [ -z "$out" ] && ok "allow: 60 KB command" || no "60 KB command -> ($rc) ${out:0:200}"; fi
+done
 echo "search text is not a path (lessons of 2026-12-18)"
 allow "grep -iE 'msgid \".*(verif|magic)' app.po" "$H"
 allow "sed 's/ .*//; s/^ *//' app.po" "$H"
@@ -255,6 +258,27 @@ deny 'echo "$(cat .ssh/id_ed25519 >&2)" ; cd d' "$H"
 deny 'echo "$(true)" `cat .ssh/id_ed25519`; cd /; echo `true`' "$H"
 deny 'echo "$(cat .ssh/*)"; cd /' "$H"
 deny 'x=1 && >$(echo /dev/null) && echo $(cat .ssh/id_ed25519 >&2) && <(true) && <(true) && cd /' "$H"
+echo "a body's cd and find roots stay inside it; an empty quoted word stays (second review, 2026-12-20)"
+deny 'cat .ssh/id_ed25519 $(cd /tmp)' "$H"
+deny 'cat .ssh/id_ed25519 "$(cd /tmp)"' "$H"
+deny 'cat .ssh/id_ed25519 `cd /tmp`' "$H"
+deny 'cat .ssh/id_ed25519 $(cd /tmp) # it'\''s' "$H"
+deny 'cat .ssh/id_ed25519 $(true && cd /tmp)' "$H"
+deny 'cat <<< "$(cd /tmp)" .ssh/id_ed25519' "$H"
+deny 'cat .ssh/id_ed25519 $($($($(cd /tmp))))' "$H"
+deny 'cat .ssh/id_ed25519 $($($($($(cd /tmp)))))' "$H"
+deny 'grep -r k . $(cd /usr)' "$H"
+deny 'find . -name id_ed25519 -exec cat {} + $(cd /usr)' "$H"
+deny 'find . -name id_ed25519 | xargs cat $(true)' "$H"
+deny 'find . -name id_ed25519 | xargs "$(echo cat)"' "$H"
+deny 'find . -name id_ed25519 | xargs cat > "$(true)"/dev/stdout' "$H"
+deny 'cd .claude; cd ""$(true) && cat ../.ssh/id_ed25519' "$H"
+deny 'cd .claude; cd ""`true` && cat ../.ssh/id_ed25519' "$H"
+deny 'cd .claude; cd ""$(true)"$(true)" && cat ../.ssh/id_ed25519' "$H"
+deny "cd app; cd ''\$(true) && cat ../.env"
+deny 'cd /usr | echo $( cd ~ )'$'\n''head -n1 .ssh/*' "$H"
+deny 'x=1 cd .claude <(true) cd .. $(true) echo $(cat .ssh/id_ed25519 >&2)' "$H"
+deny 'grep -r "$("`cd .claude`")"$("`cd .claude`") k .ssh/id_ed25519' "$H"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
