@@ -79,14 +79,14 @@ def cuts(cmd, a=True):
     where both readers miss it: it is decoded in context by ansi() and once context-free by loose(), each judged too.
     An error in either is doubt: the raw text is judged anyway."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
-    if a and "$'" in cmd:  # judged as bash reads `$'...'`, then as before: never looser
+    if a and "$'" in cmd:  # judged as before first, then as bash reads `$'...'`: never looser
         vs = []
         for f in (lambda: ansi(cmd) or ANSI.sub(plain, cmd), lambda: loose(cmd)):  # ANSI.sub: on doubt every match
             try:
                 vs.append(f())
             except Exception:  # doubt: the raw text below is judged in any case; an escape must not fail open
                 pass
-        return [s for v in dict.fromkeys(vs) if v and v != cmd for s in cuts(v, False) + [RESET]] + cuts(cmd, False)
+        return cuts(cmd, False) + [s for v in dict.fromkeys(vs) if v and v != cmd for s in [RESET] + cuts(v, False)]
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack

@@ -239,16 +239,30 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    lister, saved, top = [], [], cwd  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
-    segs = cuts(cmd)
+    """Each reading cuts() gives, up to a RESET, judged on its own: an error in one is doubt and skips only it."""
+    segs = []
+    for s in cuts(cmd) + [RESET]:
+        if s != RESET:
+            segs.append(s)
+            continue
+        try:
+            why = judge(segs, cwd, rs)
+        except Exception:  # the other readings, the raw text first, are judged still
+            why = None
+        if why:
+            return why
+        segs = []
+    return None
+
+
+def judge(segs, cwd, rs):
+    lister, saved = [], []  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
     for words in segs:
-        if words in (OPEN, CLOSE, RESET):  # a substitution body runs in a subshell: its cd and find roots stay in it
+        if words in (OPEN, CLOSE):  # a substitution body runs in a subshell: its cd and find roots stay in it
             if words == OPEN:
                 saved.append((cwd, lister))
             elif saved:
                 cwd, lister = saved.pop()
-            if words == RESET:
-                lister, saved, cwd = [], [], top
             continue
         v, args = verb(words)
         if not v:

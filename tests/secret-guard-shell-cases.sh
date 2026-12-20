@@ -78,3 +78,15 @@ deny "echo '\$'; cat \$'\\x2eenv' # it's"
 echo "<> opens its target for reading too (2026-12-21)"
 deny 'cat <> .ssh/id_ed25519' "$H"
 deny 'cat 0<>.ssh/id_ed25519' "$H"
+echo "the raw text is judged first; an error judging one reading skips only that reading (2026-12-21)"
+guard() { env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" python3 - "$KIT" "$H" "$PR"; }
+guard <<'PY' && ok "an error judging the decoded reading keeps the raw deny" || no "an error judging the decoded reading stops the raw judgment"
+import importlib.util as u, sys; sys.path.insert(0, sys.argv[1])
+s = u.spec_from_file_location("g", sys.argv[1] + "/secret-guard.py"); g = u.module_from_spec(s); s.loader.exec_module(g)
+keep = g.found
+def found(p):
+    if p.endswith("/A"): raise RecursionError(p)
+    return keep(p)
+g.found = found
+assert g.check("echo $'\\x41'; cat .ssh/id_ed25519", sys.argv[2], g.rules())
+PY
