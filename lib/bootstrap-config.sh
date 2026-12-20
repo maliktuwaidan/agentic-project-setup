@@ -97,7 +97,7 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
-# PostToolUse on the question tool: the same line on the owner's answer; on the session-start tool: a detach line. Not async: its stdout must reach the model.
+# PostToolUse on every tool: the same line on the question tool's answer, a detach line on the session-start tool, else one line per 50k past the limit (main session). Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -143,7 +143,7 @@ merge_settings() { # merge_settings <settings.json>
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
-        + [{"matcher":"AskUserQuestion|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
+        + [{"matcher":"*","hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .permissions = (.permissions // {})
     | if $migrate then
         .permissions.deny  = ((.permissions.deny  // []) - $rdeny)
