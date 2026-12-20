@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""agent-context-nudge: UserPromptSubmit and PostToolUse (question tool) hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
+"""agent-context-nudge: UserPromptSubmit and PostToolUse hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
 context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
 any problem. A typed `/goal <condition>` prompt gets one line on owner-only items, at any context size
 (AGENT_GOAL_NUDGE=0 = off). Context = last assistant usage in the transcript tail (input + cache read + cache creation).
@@ -11,7 +11,8 @@ or /loop turn and a message from another session, whose prompt starts with a tag
 pass in silence, since a block would drop the report. Status notes the app puts before a typed prompt (<system-reminder>
 blocks) are cut first: what follows them decides. Also wired as PostToolUse on the question tool: the owner's answer
 gets the reminder line, never the block or the goal line. As PostToolUse on the session-start tool: one detach line when
-a session started, at any context size, nothing else (AGENT_CONTEXT_NUDGE=0 = off). Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+a session started, at any context size, nothing else (AGENT_CONTEXT_NUDGE=0 = off). As PostToolUse on any other tool,
+in the main session only: one line per 50k step past the limit, to hand the rest to a fresh agent (a .step file per session). Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
 import os
 import re
@@ -113,29 +114,36 @@ def reminder(hook, limit, block, answer=False):
 
 
 def in_turn(hook, limit):
-    """Any tool call in the main session: one line per 50k step past limit. Subagents (agent_id, agent_type, .../subagents/ transcript) never."""
+    """Any tool call in the main session: one line per 50k step past limit. Subagents (agent_id, .../subagents/ transcript) never;
+    agent_type alone is a main session run with --agent."""
     path, sid = hook.get("transcript_path"), hook.get("session_id")
-    if hook.get("agent_id") or hook.get("agent_type") or not sid or not path or "/subagents/" in path:
+    if hook.get("agent_id") or not sid or not path or "/subagents/" in path:
         return
     ctx = context_tokens(path)
-    if ctx is None or ctx < limit:
+    if ctx is None:
         return
-    step = (ctx - limit) // 50000
     d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "agent-context-nudge")
     f = os.path.join(d, os.path.basename(str(sid)) + ".step")
     try:
+        if ctx < limit:   # under the limit (after a compaction): re-arm, the next line comes at the limit
+            if os.path.exists(f):
+                os.remove(f)
+            return
+        step = (ctx - limit) // 50000
         os.makedirs(d, exist_ok=True)
-        last = int(open(f).read()) if os.path.exists(f) else -1
+        try:
+            last = int(open(f).read())
+        except (OSError, ValueError):   # none, or cut by a timeout: remind and rewrite
+            last = None
         if step == last:
             return
         with open(f, "w") as fh:
-            fh.write(str(step))   # a lower step (after a compaction) re-arms quietly
-    except (OSError, ValueError):
+            fh.write(str(step))
+    except OSError:
         return
-    if step > last:
-        msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). Hand the rest of this task to a fresh agent with a "
-               "done-and-left note: what is done, what is left, the uncommitted state.")
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}))
+    msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). Hand the rest of this task to a fresh agent with a "
+           "done-and-left note: what is done, what is left, the uncommitted state.")
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}))
 
 
 def main():
