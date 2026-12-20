@@ -141,6 +141,8 @@ def braces(word):
     out = []
     for alt in m.group(1).split(","):
         out += braces(word[:m.start()] + alt + word[m.end():])
+        if len(out) >= 64:  # stop here: walking all 2^k alternatives first passes the hook timeout
+            break
     return out[:64]
 
 

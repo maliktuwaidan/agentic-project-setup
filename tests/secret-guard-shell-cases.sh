@@ -94,3 +94,6 @@ echo "a deep glob or a brace bomb is checked in time, never fails open (2026-12-
 fast() { s=$(date +%s%N); run "$1" "$H"; ms=$(( ($(date +%s%N) - s) / 1000000 )); denied && [ "$ms" -lt 2000 ] && ok "$2 denied in $ms ms" || no "$2: $ms ms -> ($rc) ${out:0:200}"; }
 fast "echo '/zz$(printf '/?%.0s' $(seq 1200))'; cat .ssh/id_ed25519" "1200 /? components"
 fast "echo \$'/zz$(printf '/\\x3f%.0s' $(seq 1200))'; cat .ssh/id_ed25519" "1200 escaped /? components"
+fast "echo '$(printf '{,}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 {,} groups"
+fast "echo '$(printf '{a,%.0s' $(seq 23))b$(printf '}%.0s' $(seq 23))'; cat .ssh/id_ed25519" "23 nested {a, groups"
+fast "echo \$'$(printf '\\x7b,\\x7d%.0s' $(seq 24))'; cat .ssh/id_ed25519" "24 escaped {,} groups"
