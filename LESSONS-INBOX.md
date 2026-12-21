@@ -364,3 +364,26 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-20 | gotcha | a fail-closed test whose broken state also trips a later gate has no teeth
   What: a test deleted the local default branch to make one gate's diff fail; a mutant that turned that failure into a pass stayed green because later gates refused the same state (reviewer agent, mutation run).
   Rule: a fail-closed test breaks only the one command under test, then asserts the outcome (nothing released), not the message.
+
+<!-- from server-b9f5f3, synced 2026-12-21 -->
+- 2026-12-21 | gotcha | fail-open guard hook, decoders
+  What: A decoder added to a fail-open guard crashed on malformed input (`$'\x'`) and the hook allowed the command.
+  Rule: In a fail-open hook, judge the raw text first, each extra reading in its own try, a crash while judging denies, and one malformed-input test per decoder; test escaped spellings of known crash and timeout inputs.
+- 2026-12-21 | gotcha | guard time budget
+  What: A time budget raised as TimeoutError was swallowed by `except OSError` / `except Exception` on the way, so the check failed open.
+  Rule: A budget raises a BaseException subclass.
+- 2026-12-21 | cost | guard change review
+  What: One guard PR took 3 differential-review passes, each finding a critical (decoder crash; decoded readings before the raw text; deep braces), and 5 fix agents.
+  Rule: A guard change plans a review pass after each fix round, and its first brief lists the fail-open classes (crash, timeout, ordering) to test.
+- 2026-12-21 | gotcha | agent-clean, Desktop session list
+  What: Desktop session-list entries carry only an app id (`local_...`), never the transcript id, and the list tool returns the newest 20 by default.
+  Rule: Never match transcripts on an app id; a delete decision needs a list proven to reach past the cut.
+- 2026-12-21 | gotcha | CLI argparse, star positional
+  What: `prog cmd --flag FILE` with a `nargs="*"` positional passed on the local Python and failed on CI's older Python ("unrecognized arguments").
+  Rule: A single-parser CLI with a star positional uses `parse_intermixed_args`.
+- 2026-12-21 | gotcha | test fixtures for crash fixes
+  What: A test fixture that crashed the run on the first bad file made the "nothing deleted" cases pass without testing the fix.
+  Rule: After fixing a crash case, check that every other case still fails on the old code.
+- 2026-12-21 | gotcha | gh pr checks --watch
+  What: `gh pr checks N --watch` right after a push exits 1 with "no checks reported".
+  Rule: The land step waits until checks are registered.
