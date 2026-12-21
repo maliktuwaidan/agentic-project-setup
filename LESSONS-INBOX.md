@@ -366,33 +366,6 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: a fail-closed test breaks only the one command under test, then asserts the outcome (nothing released), not the message.
 
 <!-- from server-b9f5f3, synced 2026-12-21 -->
-- 2026-12-20 | gotcha | secret guard, reordering segments of a stateful Bash check
-  What: Moving `$(...)` bodies to their own segments took three review rounds: a body with no marker in the outer text was judged late, after a later `cd`; a body judged before its command leaked its `cd` and cleared `find | xargs` roots; and fixing quote pairing removed deny decisions that the old parser had reached only by accident.
-  Rule: When a guard keeps state across segments (cwd, find roots), scope that state per substitution body, keep one in-place marker per body, judge again with the old cut to stay at least as strict, and fuzz with a stateful prefix (`cd`, `find |`) next to a known gap.
-  Promoted to: PR 128 (raw text judged first, each reading on its own; never looser)
-- 2026-12-21 | hiccup | B5 worker session, one long turn past 200k
-  What: A session started from a brief did its whole task in two prompts: 120 main calls, 99 of them over 150k context and 65 over 200k, then landed its PR at 284k. The context reminder runs on a new prompt only, so it never fired inside the turn. A second session ran 3 release steps at 200k to 215k.
-  Cost: 0 s, 16.4M tokens read over 200k, 2 sessions (agent-hiccups)
-  Rule: The context reminder also fires inside a turn, on a tool call, once per 50k past 200k; past it the main session hands the rest to a fresh agent with a done-and-left note.
-  Promoted to: PR 125 (in-turn reminder, once per 50k)
-- 2026-12-21 | hiccup | C10 parent reports the state of a session that detached
-  What: A parent told the owner twice that a session it had started "still runs"; that session had detached itself, handed its work on and ended more than an hour earlier, and was missing from the linked-sessions line both times.
-  Cost: 0 s, 0 tokens, 1 session (agent-hiccups); the owner asked for the same retro again
-  Rule: A started session that is missing from the linked-sessions line is detached or deleted: say it reports to the owner directly, and state its status only after one metadata check.
-  Promoted to: PR 124 (token-cost gotchas, linked sessions)
-- 2026-12-21 | hiccup | relay chain through a linked child the owner drives (seen again 2026-12-21)
-  What: The owner drove a grandchild directly; each of its 3 turn ends woke the middle session and then the top session, which only passed the note on. All three were started before the detach line existed.
-  Cost: 0 s, about 1.4M tokens, 3 sessions (agent-hiccups)
-  Rule: When the owner starts driving a linked child directly, the session that started it detaches it.
-  Promoted to: PR 124
-- 2026-12-21 | gotcha | open security follow-ups left only in a final message
-  What: A fix session on a security guard ended with 4 open follow-ups, 2 of them medium gaps, written only in its last message; the retro clean up deletes that transcript.
-  Rule: A session that ends with open security follow-ups files each one (issue or inbox) before its final report, and the report links them.
-  Promoted to: PR 124 (MAIN.md 6.3)
-- 2026-12-21 | gotcha | agent-clean keeps every transcript with no app session
-  What: 247 transcripts whose Desktop session is no longer in the app list are kept on every clean up, 2.0 GB in one project folder, among them 4 sessions of the previous retro.
-  Rule: Owner decision: an orphan mode that deletes a transcript older than N days with no match in a complete list (archived included), or keep them and stop counting them as left out.
-  Promoted to: PRs 126 and 127 (bookkeeping records ignored; `agent-clean sessions --orphans`)
 - 2026-12-21 | gotcha | fail-open guard hook, decoders
   What: A decoder added to a fail-open guard crashed on malformed input (`$'\x'`) and the hook allowed the command.
   Rule: In a fail-open hook, judge the raw text first, each extra reading in its own try, a crash while judging denies, and one malformed-input test per decoder; test escaped spellings of known crash and timeout inputs.
