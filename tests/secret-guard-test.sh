@@ -284,6 +284,7 @@ out="$(printf '{"tool_name":"Bash","tool_input":{"command":"cd .ssh ; \\"\\u0000
   | env HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PR" "${G[@]}" 2>&1)"; rc=$?
 denied && ok "deny: a NUL byte cannot fake a marker" || no "NUL marker spoof -> ($rc) $out"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
+. "$(dirname "${BASH_SOURCE[0]}")/secret-guard-shell-cases.sh"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'

@@ -13,7 +13,9 @@ import os
 import re
 import sys
 
-from secret_guard_shell import CLOSE, OPEN, RESET, cuts  # installed beside this hook
+from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, within  # installed beside this hook
+
+BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unchecked
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
@@ -31,7 +33,6 @@ PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expr
 BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
-BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 HOME = os.path.expanduser("~")
 
 
@@ -96,10 +97,16 @@ def matches(name, pat, path):
             or (not GLOB.search(pat) and path.startswith(pat + "/")))  # `Read(~/.ssh)` covers the folder's files
 
 
-def found(path):
-    """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret)."""
-    if GLOB.search(path):
-        return glob.glob(path)[:200]
+def found(path, lit=False):
+    """The files a word names: its glob matches, or the path when it exists (a missing file holds no secret).
+    lit: the word is a literal path, no glob (the loose() reading, whose dropped quotes would glob a regex)."""
+    if GLOB.search(path) and not lit:  # glob recurses once per wildcard folder: past 64, or on any error, the path as written
+        if sum(bool(GLOB.search(c)) for c in path.split("/")) > 64:
+            return [path]
+        try:
+            return glob.glob(path)[:200]
+        except (RecursionError, ValueError, OSError):
+            return [path]
     return [path] if os.path.lexists(path) else []
 
 
@@ -126,17 +133,6 @@ def above(root, rs):
 def expand(word, cwd):
     p = os.path.normpath(os.path.join(cwd, os.path.expanduser(os.path.expandvars(word))))
     return "/" + p.lstrip("/") if p.startswith("//") else p  # normpath keeps a leading `//`
-
-
-def braces(word):
-    """`a{b,c}d` -> [abd, acd]; nested groups too, at most 64 results."""
-    m = BRACE.search(word)
-    if not m:
-        return [word]
-    out = []
-    for alt in m.group(1).split(","):
-        out += braces(word[:m.start()] + alt + word[m.end():])
-    return out[:64]
 
 
 def pattern_arg(v, args):
@@ -239,25 +235,45 @@ def said(v, w, piece, path):
 
 
 def check(cmd, cwd, rs):
-    lister, saved, top = [], [], cwd  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
-    segs = cuts(cmd)
+    """Each reading cuts() gives, up to a RESET, judged on its own. From LITERAL on (the last, loose() reading) words
+    are judged as literal paths."""
+    segs, lit = [], False
+    for s in cuts(cmd) + [RESET]:
+        if s not in (RESET, LITERAL):
+            segs.append(s)
+            continue
+        try:
+            why = judge(segs, cwd, rs, lit)
+        except Exception:  # every reading holds the crashing word: skipping it would leave the rest unjudged
+            why = "the guard could not check this command; split or simplify it"
+        if why:
+            return why
+        segs, lit = [], lit or s == LITERAL
+    return None
+
+
+def judge(segs, cwd, rs, lit=False):
+    lister, saved = [], []  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
     for words in segs:
-        if words in (OPEN, CLOSE, RESET):  # a substitution body runs in a subshell: its cd and find roots stay in it
+        if words in (OPEN, CLOSE):  # a substitution body runs in a subshell: its cd and find roots stay in it
             if words == OPEN:
                 saved.append((cwd, lister))
             elif saved:
                 cwd, lister = saved.pop()
-            if words == RESET:
-                lister, saved, cwd = [], [], top
             continue
         v, args = verb(words)
         if not v:
             continue
-        if v == "ssh":  # the words after the host run remotely: judge them as a command of their own
-            i = 0
-            while i < len(args) and args[i].startswith("-"):
-                i += 2 if args[i] in SSH_VAL else 1
-            segs.append(args[i + 1:])
+        rest = args
+        while v == "ssh":  # the words after the host run remotely: judge them as a command of their own, once for
+            i = 0          # a chain (`ssh h ssh h cmd`): this command judges all of its words, rejudging is quadratic
+            while i < len(rest) and rest[i].startswith("-"):
+                i += 2 if rest[i] in SSH_VAL else 1
+            rest = rest[i + 1:]
+            if verb(rest)[0] != "ssh":
+                segs.append(rest)
+                break
+            rest = verb(rest)[1]
         plain = [a for a in args if not a.startswith("-")]
         skip = pattern_arg(v, args)
         drop = unprinted(v, args) | ({skip} if skip is not None else set())
@@ -268,7 +284,7 @@ def check(cmd, cwd, rs):
         paths = [(w, p, expand(p, cwd)) for w, p in pieces(named, v == "git", prog)]
         if v not in META:
             for w, p, e in paths:
-                for f in found(e):
+                for f in found(e, lit):
                     rule = protected(f, rs)
                     if rule:
                         return f"{said(v, w, p, f)} is protected by {rule}"
@@ -289,7 +305,7 @@ def check(cmd, cwd, rs):
                 rule = above(r, rs)
                 if rule:
                     return f"{said(v, a, a, r)} reaches a path protected by {rule}"
-        lister = roots if v in ("find", "fd") else []
+        lister = roots if v in ("find", "fd") else lister if v == "<" else []  # `<`: a read redirect (simple())
     return None
 
 
@@ -302,8 +318,11 @@ def main():
     cmd = (ev.get("tool_input") or {}).get("command") or ""
     rs = rules()
     # a long scan would pass the hook timeout and the command would run unchecked
-    why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
-           else check(cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
+    try:
+        why = ("a command over 64 KB cannot be checked" if len(cmd) > 64 * 1024  # 7 days of real use: 4.4 KB at most
+               else within(BUDGET, check, cmd, ev.get("cwd") or os.getcwd(), rs)) if rs else None
+    except Late:
+        why = "command too complex to check in time; split it"
     if why:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
             "permissionDecisionReason": f"agent-secret-guard: {why}. Never read a secret value; a command that "

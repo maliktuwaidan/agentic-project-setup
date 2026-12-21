@@ -1,19 +1,129 @@
 """secret_guard_shell: cut a Bash command into simple commands for agent-secret-guard (decision 45). Imported by it."""
 import re
 import shlex
+import signal
+
+
+class Late(BaseException):
+    """The check ran past its budget. Not an Exception: no `except Exception` on the way may swallow it as doubt."""
+
+
+def within(s, f, *a):
+    """f(*a), or Late after s seconds (SIGALRM: main thread only)."""
+    def late(*_):
+        raise Late
+
+    signal.signal(signal.SIGALRM, late)
+    signal.alarm(s)
+    try:
+        return f(*a)
+    finally:
+        signal.alarm(0)
+
+
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+
+
+def braces(word):
+    """`a{b,c}d` -> [abd, acd]; nested groups too, at most 64 results."""
+    if word.count("{") > 64:  # each group is one recursion level: 1000 hit Python's limit. Judged as written
+        return [word]
+    m = BRACE.search(word)
+    if not m:
+        return [word]
+    out = []
+    for alt in m.group(1).split(","):
+        out += braces(word[:m.start()] + alt + word[m.end():])
+        if len(out) >= 64:  # stop here: walking all 2^k alternatives first passes the hook timeout
+            break
+    return out[:64]
 
 SEGMENT = re.compile(r"\$\(|`|[()]|;|&&|\|\||\||&|\n")
 TICK = re.compile(r"(?:\\.|[^\\`])*`", re.S)
 OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check() keeps its cd and find roots inside
 RESET = ["\0!"]  # check() starts again from the first folder
+LITERAL = ["\0="]  # a RESET before the loose() reading, the last one: check() judges its words with no glob
+FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
+ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
+ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3}|.)", re.S)
+NUM = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3})", re.S)  # can spell a name
+DEFAULT = re.compile(r"\$\{\w+:?[-=+?]([^{}]*)\}")  # `${x:-word}` and its kin
+CTRL = dict(zip("abeEfnrtv", "\a\b\x1b\x1b\f\n\r\t\v"))
 
 
-def cuts(cmd):
+def unescape(m):
+    """One `$'...'` escape as bash 5.2 decodes it; a `\\x`, `\\u`, `\\U` with no hex digit stays as written."""
+    e = m.group(1)
+    if e[0] in "xuU" and len(e) > 1:
+        n = int(e[1:], 16)
+        return chr(n) if n < 0x110000 and not 0xD800 <= n < 0xE000 else m.group(0)  # no code point: as written
+    if e[0] == "c" and len(e) > 1:
+        return chr(127 if e[1] == "?" else ord(e[1]) & 31)
+    return chr(int(e, 8) & 255) if e[0] in "01234567" else CTRL.get(e, e if e in "\\'\"?" else "\\" + e)
+
+
+def plain(m):
+    return "'" + ESC.sub(unescape, m.group(1)).split("\0")[0].replace("'", "'\\''") + "'"  # bash ends it at a NUL
+
+
+def loose(c):
+    """c read with no context, for when ansi() misreads it (a `'` in a comment or here-doc, a `case` `)`): every
+    escape that can spell a name decoded, `${x:-w}` as w, quotes dropped, a NUL a word end. Judged on top: may deny
+    more, never less. Every `$'`: bash decodes one mid-word too (`~/$'\\x2essh'`); a regex `)$'` read so names no
+    protected file."""
+    return DEFAULT.sub(r" \1 ", NUM.sub(unescape, c.replace("$'", "'"))).translate({0: " ", 34: None, 39: None})
+
+
+def ansi(c):
+    """c with each `$'...'` (ANSI-C quoting) written as a plain '...' word, its escapes decoded; None on doubt. Skips
+    quoted text; inside double quotes only a `$(` body is plain shell again."""
+    out, st, i = [], [""], 0  # st: open contexts, "" plain, '"' double quotes, "(" a paren
+    while i < len(c):
+        k, n, w = c[i], 1, None
+        if k == "\\":
+            n = 2
+        elif c.startswith("$(", i):
+            n = 2
+            st.append("(")
+        elif st[-1] == '"':
+            if k == '"':
+                st.pop()
+        elif k in "\"(":
+            st.append(k)
+        elif k == ")":
+            if len(st) > 1:
+                st.pop()
+        elif k == "'":
+            n = c.find("'", i + 1) + 1 - i
+            if n < 1:
+                return None
+        elif c.startswith("$'", i):
+            m = ANSI.match(c, i)
+            if not m:
+                return None
+            w, n = plain(m), m.end() - i
+        out.append(c[i:i + n] if w is None else w)
+        i += n
+    return "".join(out)
+
+
+def cuts(cmd, a=True):
     """segments(), then today's cut at every `$(` and `)` from the start again (RESET): the new cut never judges a
     command more loosely than the old one, whose `cd` tracking it would otherwise lean on (`cd x | echo $(cd ~)`).
     Not covered: a command the old cut denied only because a `"` inside a double-quoted substitution broke its quote
-    pairing; each such leak found needs a hiding form the old cut lets through on its own too (`ls $'\\''`)."""
+    pairing; each such leak found needs a hiding form the old cut lets through on its own too. `$'...'` is one only
+    where both readers miss it: it is decoded in context by ansi() and once context-free by loose(), each judged too.
+    An error in either is doubt: the raw text is judged anyway."""
     cmd = cmd.replace("\0", "")  # bash drops a NUL byte; left in, it could spell a marker (`"\0!"` is RESET)
+    if a and "$'" in cmd:  # judged as before first, then as bash reads `$'...'`: never looser
+        vs = {}  # reading -> its marker; the same text as the ansi() reading keeps RESET, judged with globs
+        # ANSI.sub: on doubt every match
+        for f, m in ((lambda: ansi(cmd) or ANSI.sub(plain, cmd), RESET), (lambda: loose(cmd), LITERAL)):
+            try:
+                vs.setdefault(f(), m)
+            except Exception:  # doubt: the raw text below is judged in any case; an escape must not fail open
+                pass
+        return cuts(cmd, False) + [s for v, m in vs.items() if v and v != cmd for s in [m] + cuts(v, False)]
     try:
         r = subs(cmd)
     except Exception:  # nested past Python's stack
@@ -109,7 +219,7 @@ def segments(cmd, n=0, r=()):
 
 def simple(s):
     """Word lists, one per simple command, quotes respected; `(`, `)` and new lines start a new one."""
-    s = s.replace("\n", " ; ")
+    s = FD.sub(lambda m: m.group(1) or "", s.replace("\n", " ; "))  # `2>x`: the 2 is no word
     try:
         lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
         lx.whitespace_split = True
@@ -117,7 +227,7 @@ def simple(s):
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
         return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
-    segs, cur, wr = [], [], False
+    segs, cur, wr, rd, reads = [], [], False, False, []
     for t in toks:
         if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
             wr = False
@@ -125,11 +235,16 @@ def simple(s):
             if m:
                 cur.append("\0" * len(m))
             continue
+        if rd:  # the word after `<` is read but is no argument (`grep -r x </dev/null` searches the folder)
+            rd = False
+            reads.append(["<", t])
+            continue
         if t and set(t) <= set(";&|()<>"):
             if any(c in ";|()" for c in t) or t in ("&", "&&"):
-                segs.append(cur)
-                cur = []
-            wr = ">" in t and "(" not in t
-            continue  # a `<` redirection: the next word is still a path
+                segs += [cur] + reads
+                cur, reads = [], []
+            wr = ">" in t and "<" not in t and "(" not in t  # `<>` opens for reading too
+            rd = "<" in t and not wr and "(" not in t  # judged as a path, in a segment of its own after the command
+            continue
         cur.append(t)
-    return segs + [cur]
+    return segs + [cur] + reads
