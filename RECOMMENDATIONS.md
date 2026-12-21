@@ -10,7 +10,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | Install with no terminal (cloud-init, CI) | Pass every answer as a flag | no question waits; an unanswered question counts as "off" for that run | `GH_TOKEN=... sh -s -- --install-prereqs --private-repos --no-gh-git` |
 | Private repos, other forges, private deps | `--private-repos` only where needed | installs the pinned `forge` CLI; servers without it stay smaller | `~/agent-stack/install.sh --private-repos` (`--no-private-repos` turns it off) |
 | git over HTTPS with the gh login | `--no-gh-git` (default) | a per-repo deploy key reaches one repo; the gh login reaches every repo your account can see | turn on (`--gh-git`) only on a server that works only on your own GitHub repos |
-| Auto-update | On for dev servers; off for servers that can deploy to production | whatever merges to the kit's `main` runs there the next night | `--auto-update` / `--no-auto-update` (kept) |
+| Auto-update | On for dev servers; off for servers that can deploy to production | whatever merges to the kit's `main` runs there within a day | `--auto-update` / `--no-auto-update` (kept) |
 | Weekly token report | On for servers where agents do real work | it finds the costly steps (agents over 40 calls, long contexts, repeated hand runs) and adds numbers-only cost lessons to the stack inbox; no model call | `--token-report` / `--no-token-report` (kept); `agent-token-usage --project <repo>` any time |
 | Failure reports | On (default) | the summary is redacted and has no logs; it helps fix install bugs | `--no-report` only if even redacted distro and tool names must stay private |
 | Stack lessons | Keep the kit deploy key (default) | lets the server send lessons back to the kit by PR | `--no-push-key` on client servers that must not push anywhere |
@@ -28,7 +28,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 
 | Rank | Severity | Mandatory | Why | Action |
 |---|---|---|---|---|
-| 1 | High | Yes | The server still runs the old kit: sandbox settings, plain kit deploy key | `~/agent-stack/install.sh` in your own terminal, not from a Claude session started before the update (its old sandbox blocks the install); auto-update servers: the next night. Then start a new Claude session |
+| 1 | High | Yes | The server still runs the old kit: sandbox settings, plain kit deploy key | `~/agent-stack/install.sh` in your own terminal, not from a Claude session started before the update (its old sandbox blocks the install); auto-update servers: by the next day. Then start a new Claude session |
 | 2 | High | Yes | Without the store key, every stored secret and SSH key is lost | Copy `~/.config/fnox/agent-stack-ed25519` to offline storage |
 | 3 | High | Yes | The update moves `~/.ssh/agent-stack-kit` into the store; the push must still work | `agent-lessons check-push` shows "push to kit repo OK" |
 | 4 | High | Yes, if a repo is private or off GitHub | Agents cannot push or merge there until it is set up | `~/agent-stack/install.sh --private-repos`, then in each such repo `agent-repo-access setup` (section 3) |
