@@ -5,6 +5,7 @@ set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T=/tmp/update-test
 rm -rf /tmp/update-test; mkdir -p "$T/stub" "$T/home/.local/bin"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state"
+export TZ=Pacific/Kiritimati LC_ALL=C.UTF-8; unset CLAUDE_CONFIG_DIR   # "today" is server time, not UTC; grep in UTF-8 drops lines with other bytes
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 U="$HOME/.local/bin/agent-stack-update"; ST="$XDG_STATE_HOME/agent-stack"; fails=0
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
@@ -30,12 +31,13 @@ git -C "$HOME/agent-stack" merge -q --ff-only origin/main || exit 9
 echo "$*" > "$HOME/ran"
 # like bootstrap, replace the running agent-stack-update (here in place, the worst case)
 [ -z "${REPLACE:-}" ] || yes 'echo BROKEN; exit 7' | head -n 500 > "$HOME/.local/bin/agent-stack-update"
+[ -z "${KILL:-}" ] || kill -9 "$PPID"
 exit "${STUB_RC:-0}"
 EOF
 git -C "$T/seed" add -A && git -C "$T/seed" commit -qm init && git -C "$T/seed" push -q "$T/origin.git" main
 git clone -q "$T/origin.git" "$HOME/agent-stack"
 # Claude activity: transcripts of a session and of its subagent, last changed N minutes ago
-P="$HOME/.claude/projects/p"; mkdir -p "$P/s1/subagents"
+P="$T/linked"; mkdir -p "$P/s1/subagents" "$HOME/.claude/projects"; ln -s "$P" "$HOME/.claude/projects/p"   # a linked project folder counts too
 active() { touch -d "$1 minutes ago" "$P/s1.jsonl"; touch -d "$2 minutes ago" "$P/s1/subagents/agent-1.jsonl"; }
 active 90 90
 newday() { rm -f "$HOME/ran"; [ ! -f "$ST/last-update" ] || touch -d yesterday "$ST/last-update"; }   # the last run was yesterday
@@ -62,6 +64,14 @@ newday; newcommit 2; STUB_RC=3 "$U" --run; rc=$?
 [ "$rc" != 0 ] && grep -q ' fail ' "$ST/last-update" && ok "failed install: exit $rc, last run fail" || no "failed install"
 rm -f "$HOME/ran"; "$U" --run; [ ! -e "$HOME/ran" ] && ok "after a failure: no second try on the same day" || no "failure retried the same day"
 newday; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "after a failure the next day retries" || no "retry after failure"
+
+# the update kills its own runner (like an out-of-memory stop of the whole service)
+newday; newcommit 2b; { KILL=1 "$U" --run; } 2>/dev/null; [ -e "$HOME/ran" ] && grep -q ' fail .*not finished' "$ST/last-update" && ok "killed update: recorded as failed" || no "killed update not recorded"
+rm -f "$HOME/ran"; "$U" --run; [ ! -e "$HOME/ran" ] && ok "killed update: no second try on the same day" || no "killed update repeated"
+newday; "$U" --run; [ -e "$HOME/ran" ] && ok "killed update: installed again the next day" || no "half install taken as good"
+
+newday; newcommit 2c; mv "$T/origin.git" "$T/away.git"; "$U" --run; skipped 'cannot fetch' && ok "offline: skipped" || no "offline"
+mv "$T/away.git" "$T/origin.git"; "$U" --run; [ -e "$HOME/ran" ] && ok "offline before: the next try on the same day updates" || no "offline used up the day"
 
 newday; newcommit 3; active 5 90; "$U" --run; skipped 'active in the last 30 minutes' && ok "session active 5 minutes ago: skipped, status says why" || no "active session"
 active 90 5; rm -f "$ST/last-skip"; "$U" --run; skipped 'active in the last 30 minutes' && ok "active subagent transcript: skipped" || no "active subagent"
@@ -98,10 +108,23 @@ git -C "$HOME/agent-stack" reset -q --hard origin/main
 
 hourly='^[0-9]+ \* \* \* \* .*agent-stack-update --run'
 grep -Eq "$hourly" "$T/crontab" && ok "cron: hourly" || no "cron not hourly"
-printf '5 5 * * * other\n7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; "$U" --refresh
-grep -Eq "$hourly" "$T/crontab" && grep -qx '5 5 \* \* \* other' "$T/crontab" && [ "$(wc -l < "$T/crontab")" = 2 ] \
+printf '5 5 * * * other\n6 6 * * * K\366ln\n7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; "$U" --refresh
+grep -Eq "$hourly" "$T/crontab" && grep -qx '5 5 \* \* \* other' "$T/crontab" && LC_ALL=C grep -q 'K.ln' "$T/crontab" && [ "$(wc -l < "$T/crontab")" = 3 ] \
   && ok "refresh rewrites a daily cron line, keeps the others" || no "refresh cron"
-"$U" --disable >/dev/null; ! grep -q agent-stack-update "$T/crontab" && status off && ok "disable removes the cron line" || no "disable cron"
+printf '5 5 * * * other\n#7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; cp "$T/crontab" "$T/want"
+status off && "$U" --refresh && cmp -s "$T/want" "$T/crontab" && ok "cron line commented out: off, refresh leaves it" || no "commented cron line"
+"$U" --enable --no-push-key >/dev/null; printf '6 6 * * * K\366ln\n' >> "$T/crontab"
+"$U" --disable >/dev/null; LC_ALL=C grep -q 'K.ln' "$T/crontab" && ! grep -q agent-stack-update "$T/crontab" && status off && ok "disable removes the cron line, keeps the others" || no "disable cron"
+
+# crontab -l works once (is it on?), then fails: refresh must not write
+cat > "$T/stub/crontab" <<'EOF'
+#!/bin/sh
+f=/tmp/update-test/crontab
+case "$1" in -l) echo x >> "$f.n"; [ "$(wc -l < "$f.n")" -le 1 ] && cat "$f" || exit 1 ;; -) cat > "$f.new" && mv "$f.new" "$f" ;; esac
+EOF
+printf '5 5 * * * other\n7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; cp "$T/crontab" "$T/want"
+"$U" --refresh; cmp -s "$T/want" "$T/crontab" && ok "crontab not readable: refresh writes nothing" || no "refresh lost cron lines"
+: > "$T/crontab"
 
 export AGENT_STACK_UPDATE_SCHEDULER=systemd
 "$U" --enable >/dev/null; tm="$XDG_CONFIG_HOME/systemd/user/agent-stack-update.timer"

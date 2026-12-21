@@ -23,14 +23,15 @@ verify_kit() { # C: kit clone current, push access, mirror workflow
   if [ -n "$ul" ]; then
     warn "unpushed stack lessons on $(printf '%s\n' "$ul" | grep -c .) branch(es) in $HERE ($(printf '%s' "$ul" | tr '\n' ' ' | sed 's/ $//')): push each (git push -u origin <branch>) and open a PR; a fresh clone would lose them"
   else ok "no unpushed stack lessons in the kit clone"; fi
-  local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/last-update" au age
+  local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/last-update" au age since
   au="$("$BIN_DIR/agent-stack-update" --status 2>/dev/null | sed -n '1s/^auto-update: //p')"
   case "$au" in
     systemd|cron)
-      age=$(( $(date +%s) - $(stat -c %Y "$st" 2>/dev/null || date +%s) ))
-      if [ ! -f "$st" ]; then ok "auto-update on ($au), no run yet$(sed 's/^[^ ]* /, last skip: /' "${st%update}skip" 2>/dev/null)"
-      elif grep -q ' fail ' "$st"; then warn "auto-update: last run failed: $(cut -d' ' -f3- "$st")"
-      elif [ "$age" -gt 691200 ]; then warn "auto-update: no successful run in 8 days (a session always active?): agent-stack-update --run --force"
+      since="$st"; [ -f "$st" ] || since="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/update-args"   # no run yet: count from --enable
+      age=$(( $(date +%s) - $(stat -c %Y "$since" 2>/dev/null || date +%s) ))
+      if [ ! -f "$st" ] && [ "$age" -le 691200 ]; then ok "auto-update on ($au), no run yet$(sed 's/^[^ ]* /, last skip: /' "${st%update}skip" 2>/dev/null)"
+      elif [ "${AGENT_STACK_RUN:-}" != auto-update ] && grep -qs ' fail ' "$st"; then warn "auto-update: last run failed: $(cut -d' ' -f3- "$st")"
+      elif [ "$age" -gt 691200 ]; then warn "auto-update: no successful run in 8 days (see agent-stack-update --status): agent-stack-update --run --force"
       else ok "auto-update on ($au): $(cut -d' ' -f3- "$st")"; fi ;;
     *) ok "auto-update off (opt-in: install.sh --auto-update)" ;;
   esac

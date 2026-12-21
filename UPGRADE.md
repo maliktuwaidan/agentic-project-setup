@@ -57,14 +57,14 @@ How it works:
 
 | Item | Detail |
 |---|---|
-| When | The timer tries every hour (systemd user timer; no systemd user session: cron, the minute set by the host name). At most one run a day (server time): after a run that finished, good or failed, the next one is the next day. A server with the older nightly timer gets the hourly one with its next update (decision 58). |
-| Waits for Claude | It runs only when no Claude session of this user was active for 30 minutes: no file under `~/.claude/projects` (transcripts of sessions and subagents) changed. An open but idle session does not stop it. Activity that cannot be read, or no such folder, counts as active. A skipped run is tried again an hour later. |
+| When | The timer tries every hour (systemd user timer; no systemd user session: cron, the minute set by the host name). At most one run a day (server time): after an update, good or failed, or a check that found nothing new, the next one is the next day. A server with the older nightly timer gets the hourly one with its next update (decision 58). |
+| Waits for Claude | It runs only when no Claude session of this user was active for 30 minutes: no file under `~/.claude/projects` (transcripts of sessions and subagents) changed. An open but idle session does not stop it. Activity that cannot be read, or no such folder, counts as active. A skipped run (also when the kit cannot be fetched) is tried again an hour later. A session that waits over 30 minutes for one command writes nothing and counts as idle. |
 | Steps | Lock, stop when today's run is done, skip while a Claude session is active, fetch the kit, stop when nothing is new, else run `install.sh` with no terminal. |
 | Never | Uses `sudo`. Node, gh and base package bumps stay manual: the checks say when (step 5 above). |
 | Never | Runs local commits: when your `main` in `~/agent-stack` has commits not on GitHub, it stops and logs it. |
 | Never | Touches your repos. Run `agent-project-init` in a repo yourself (step 7 above). |
 | Deploy key | Remembers `--no-push-key` when you turn it on with that flag. |
-| Log | `~/.local/state/agent-stack/update.log` (last 1,000 to 2,000 lines). Last result: `~/.local/state/agent-stack/last-update`. Why the last run was skipped: `agent-stack-update --status`, line `last skip` (gone after the next run that is not skipped). |
+| Log | `~/.local/state/agent-stack/update.log` (an update cuts it to the last 1,000 lines when it is over 2,000). Last result: `~/.local/state/agent-stack/last-update`. Why the last run was skipped: `agent-stack-update --status`, line `last skip` (gone after the next run that is not skipped). |
 | Alerts | The checks warn when the last run failed, or when no run worked for 8 days (a session always active). Then run `agent-stack-update --run --force` when no session is active: it ignores the activity check and the once-a-day limit. |
 | Logged out | A systemd user timer runs only while you are logged in, unless lingering is on. `--enable` tries `loginctl enable-linger`; if that fails, ask root to run it once for you. |
 
