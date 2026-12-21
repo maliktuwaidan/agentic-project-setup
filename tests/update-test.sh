@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: tests/update-test.sh <kit dir>
-# agent-stack-update: enable/disable (cron and systemd stubs), run, skip, fail, lock, busy session (temp HOME)
+# agent-stack-update: enable/disable (cron and systemd stubs), run, skip, fail, lock, idle check, once a day (temp HOME)
 set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T=/tmp/update-test
 rm -rf /tmp/update-test; mkdir -p "$T/stub" "$T/home/.local/bin"
@@ -9,7 +9,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 U="$HOME/.local/bin/agent-stack-update"; ST="$XDG_STATE_HOME/agent-stack"; fails=0
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 
-# stubs: crontab in a file, systemctl and loginctl log their calls, a fake claude session
+# stubs: crontab in a file, systemctl and loginctl log their calls
 cat > "$T/stub/crontab" <<'EOF'
 #!/bin/sh
 f=/tmp/update-test/crontab
@@ -17,10 +17,8 @@ case "$1" in -l) [ -f "$f" ] && cat "$f" || exit 1 ;; -) cat > "$f.new" && mv "$
 EOF
 printf '#!/bin/sh\necho "$*" >> /tmp/update-test/systemctl.log\n' > "$T/stub/systemctl"
 printf '#!/bin/sh\necho "$*" >> /tmp/update-test/loginctl.log\n' > "$T/stub/loginctl"
-printf '#!/bin/sh\nsleep 30\n' > "$T/stub/claude"
 chmod 755 "$T/stub/"*
 export PATH="$T/stub:$PATH"
-export AGENT_STACK_UPDATE_BUSY='^/bin/sh /tmp/update-test/stub/claude'   # only the fake session, not the Claude running this test
 install -m 755 "$KIT/update.sh" "$U"
 
 # a kit origin whose install.sh fast-forwards like the real one and records its arguments
@@ -36,6 +34,12 @@ exit "${STUB_RC:-0}"
 EOF
 git -C "$T/seed" add -A && git -C "$T/seed" commit -qm init && git -C "$T/seed" push -q "$T/origin.git" main
 git clone -q "$T/origin.git" "$HOME/agent-stack"
+# Claude activity: transcripts of a session and of its subagent, last changed N minutes ago
+P="$HOME/.claude/projects/p"; mkdir -p "$P/s1/subagents"
+active() { touch -d "$1 minutes ago" "$P/s1.jsonl"; touch -d "$2 minutes ago" "$P/s1/subagents/agent-1.jsonl"; }
+active 90 90
+newday() { rm -f "$HOME/ran"; [ ! -f "$ST/last-update" ] || touch -d yesterday "$ST/last-update"; }   # the last run was yesterday
+skipped() { [ ! -e "$HOME/ran" ] && grep -q "$1" <<<"$("$U" --status | grep '^last skip: ')"; }
 newcommit() { git -C "$T/seed" commit -q --allow-empty -m "c$1" && git -C "$T/seed" push -q "$T/origin.git" main; }
 status() { local o; o="$("$U" --status)"; grep -qx "auto-update: $1" <<<"$o"; }   # no early-exit pipe under pipefail
 
@@ -46,42 +50,68 @@ status off && ok "status off at start" || no "status off"
 status cron && ok "status cron" || no "status cron"
 
 "$U" --run; [ "$(cat "$HOME/ran" 2>/dev/null)" = "--no-push-key" ] && grep -q ' ok ' "$ST/last-update" && ok "first run: install.sh with saved args" || no "first run"
-rm -f "$HOME/ran"; "$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'nothing new' "$ST/last-update" && ok "nothing new: install.sh not run" || no "nothing new"
+newday; "$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'nothing new' "$ST/last-update" && ok "nothing new: install.sh not run" || no "nothing new"
 
-newcommit 1; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
+newday; newcommit 1; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
 
-rm -f "$HOME/ran"; newcommit 2; STUB_RC=3 "$U" --run; rc=$?
+lines="$(wc -l < "$ST/update.log")"; rm -f "$HOME/ran"; newcommit 1b; "$U" --run
+[ ! -e "$HOME/ran" ] && [ "$(wc -l < "$ST/update.log")" = "$lines" ] && ok "second run on the same day: does nothing" || no "once a day"
+"$U" --run --force; [ -e "$HOME/ran" ] && ok "--force runs again on the same day" || no "force same day"
+
+newday; newcommit 2; STUB_RC=3 "$U" --run; rc=$?
 [ "$rc" != 0 ] && grep -q ' fail ' "$ST/last-update" && ok "failed install: exit $rc, last run fail" || no "failed install"
-rm -f "$HOME/ran"; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "after a failure the next run retries" || no "retry after failure"
+rm -f "$HOME/ran"; "$U" --run; [ ! -e "$HOME/ran" ] && ok "after a failure: no second try on the same day" || no "failure retried the same day"
+newday; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "after a failure the next day retries" || no "retry after failure"
 
-rm -f "$HOME/ran"; newcommit 3; "$T/stub/claude" >/dev/null 2>&1 & cpid=$!; sleep 0.3
-"$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'skip: a Claude session' "$ST/update.log" && ok "busy: skipped while a session runs" || no "busy skip"
+newday; newcommit 3; active 5 90; "$U" --run; skipped 'active in the last 30 minutes' && ok "session active 5 minutes ago: skipped, status says why" || no "active session"
+active 90 5; rm -f "$ST/last-skip"; "$U" --run; skipped 'active in the last 30 minutes' && ok "active subagent transcript: skipped" || no "active subagent"
+grep -q ' ok ' "$ST/last-update" && ok "a skip keeps the last result" || no "skip replaced the last result"
 "$U" --run --force; [ -e "$HOME/ran" ] && ok "--force runs during a session" || no "force"
-pkill -P "$cpid" 2>/dev/null; kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
 
-rm -f "$HOME/ran"; newcommit 4
+active 90 90; newday; newcommit 3b; mv "$HOME/.claude/projects" "$T/projects"
+"$U" --run; skipped 'cannot read' && ok "no activity folder: skipped" || no "missing activity folder"
+mv "$T/projects" "$HOME/.claude/projects"
+if [ "$(id -u)" != 0 ]; then   # root reads everything
+  rm -f "$ST/last-skip"; chmod 000 "$P/s1/subagents"; "$U" --run; skipped 'cannot read' && ok "unreadable activity: skipped" || no "unreadable activity"
+  chmod 755 "$P/s1/subagents"
+fi
+
+# an open but idle desktop session: its process runs from .../remote/ccd-cli/<version>
+mkdir -p "$HOME/.claude/remote/ccd-cli"; cp "$(command -v sleep)" "$HOME/.claude/remote/ccd-cli/1.0.0"
+"$HOME/.claude/remote/ccd-cli/1.0.0" 30 & cpid=$!
+active 31 31; "$U" --run; [ -e "$HOME/ran" ] && kill -0 "$cpid" && ok "idle for 31 minutes with an open desktop process: updated" || no "idle update"
+[ -z "$("$U" --status | grep '^last skip: ')" ] && ok "a run clears the skip reason" || no "stale skip reason"
+kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+
+newday; newcommit 4
 exec 8>"$ST/update.lock"; flock -n 8
 "$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'skip: another update' "$ST/update.log" && ok "lock held: skipped" || no "lock"
 exec 8>&-
 
-rm -f "$HOME/ran"; newcommit 5; REPLACE=1 "$U" --run; rc=$?
+newday; newcommit 5; REPLACE=1 "$U" --run; rc=$?
 [ "$rc" = 0 ] && grep -q ' ok ' "$ST/last-update" && ! grep -q BROKEN "$ST/update.log" && ok "runner replaced during its own run: finishes fine" || no "self replace (rc=$rc)"
 install -m 755 "$KIT/update.sh" "$U"
 
-rm -f "$HOME/ran"; git -C "$HOME/agent-stack" commit -q --allow-empty -m local
+newday; git -C "$HOME/agent-stack" commit -q --allow-empty -m local
 "$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'not on origin' "$ST/last-update" && ok "local commits on main: refused" || no "local commits"
 git -C "$HOME/agent-stack" reset -q --hard origin/main
 
+hourly='^[0-9]+ \* \* \* \* .*agent-stack-update --run'
+grep -Eq "$hourly" "$T/crontab" && ok "cron: hourly" || no "cron not hourly"
+printf '5 5 * * * other\n7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; "$U" --refresh
+grep -Eq "$hourly" "$T/crontab" && grep -qx '5 5 \* \* \* other' "$T/crontab" && [ "$(wc -l < "$T/crontab")" = 2 ] \
+  && ok "refresh rewrites a daily cron line, keeps the others" || no "refresh cron"
 "$U" --disable >/dev/null; ! grep -q agent-stack-update "$T/crontab" && status off && ok "disable removes the cron line" || no "disable cron"
 
 export AGENT_STACK_UPDATE_SCHEDULER=systemd
 "$U" --enable >/dev/null; tm="$XDG_CONFIG_HOME/systemd/user/agent-stack-update.timer"
-grep -q 'OnCalendar' "$tm" && grep -q "ExecStart=$U --run" "${tm%.timer}.service" && grep -q 'enable --now agent-stack-update.timer' "$T/systemctl.log" \
+grep -qx 'OnCalendar=hourly' "$tm" && grep -q "ExecStart=$U --run" "${tm%.timer}.service" && grep -q 'enable --now agent-stack-update.timer' "$T/systemctl.log" \
   && ok "enable writes systemd units" || no "enable systemd"
 [ ! -s "$XDG_CONFIG_HOME/agent-stack/update-args" ] && ok "enable without --no-push-key clears saved args" || no "saved args"
-echo old > "${tm%.timer}.service"; "$U" --refresh; grep -q ExecStart "${tm%.timer}.service" && ok "refresh rewrites units when on" || no "refresh"
+echo old > "${tm%.timer}.service"; echo 'OnCalendar=*-*-* 03:00:00' > "$tm"; "$U" --refresh
+grep -q ExecStart "${tm%.timer}.service" && grep -qx 'OnCalendar=hourly' "$tm" && ok "refresh rewrites older daily units when on" || no "refresh"
 "$U" --disable >/dev/null; [ ! -e "$tm" ] && ok "disable removes units" || no "disable systemd"
-"$U" --refresh; [ ! -e "$tm" ] && ok "refresh does not turn it on" || no "refresh turned it on"
+"$U" --refresh; [ ! -e "$tm" ] && ! grep -q agent-stack-update "$T/crontab" && ok "refresh does not turn it on" || no "refresh turned it on"
 
 [ "$fails" -eq 0 ] && rm -rf /tmp/update-test
 [ "$fails" -eq 0 ]

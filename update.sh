@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # agent-stack-update: opt-in automatic server update (installed by bootstrap as ~/.local/bin/agent-stack-update).
 #
-#   agent-stack-update --enable [--no-push-key]   turn on the daily update (systemd user timer, else cron)
+#   agent-stack-update --enable [--no-push-key]   turn on the automatic update (systemd user timer, else cron)
 #   agent-stack-update --disable                  turn it off
-#   agent-stack-update --status                   scheduler, last result, log path
+#   agent-stack-update --status                   scheduler, last result, why the last run was skipped, log path
 #   agent-stack-update --run [--force]            one update now (what the timer runs)
 #
-# A run: lock, skip while a Claude session runs, fetch the kit, stop when there is nothing new,
-# else run install.sh without a terminal. --force runs even when nothing is new or a session runs.
+# The timer calls --run every hour. A run: lock, stop when a run already finished today (server time), skip while a Claude
+# session was active in the last 30 minutes, fetch the kit, stop when there is nothing new, else run install.sh without a
+# terminal. So: at most one update a day, and a skipped one is tried again an hour later. --force ignores all three checks.
 # Never uses sudo: base packages, Node and gh upgrades stay manual (install.sh --install-prereqs). Log and last result in
 # ~/.local/state/agent-stack/. See UPGRADE.md.
 set -uo pipefail
@@ -19,6 +20,8 @@ CONF="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 SELF="$HOME/.local/bin/agent-stack-update"
 TAG="# agent-stack-update"
+IDLE_MIN=30
+WHEN="tries every hour, at most one update a day, only after $IDLE_MIN minutes with no Claude activity"
 export PATH="$HOME/.local/bin:$PATH"   # timers and cron start with a short PATH; claude, gh, node, uv live here
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -52,11 +55,11 @@ Nice=10
 EOF
   cat > "$UNIT_DIR/agent-stack-update.timer" <<'EOF'
 [Unit]
-Description=Daily agent-stack kit update
+Description=Hourly try of the daily agent-stack kit update
 
 [Timer]
-OnCalendar=*-*-* 03:00:00
-RandomizedDelaySec=2h
+OnCalendar=hourly
+RandomizedDelaySec=10min
 Persistent=true
 
 [Install]
@@ -66,8 +69,10 @@ EOF
 
 cron_line() { # minute spread by host name so servers do not all update at once
   local m; m=$(( $(uname -n | cksum | cut -d' ' -f1) % 60 ))
-  echo "$m 3 * * * $SELF --run >/dev/null 2>&1 $TAG"
+  echo "$m * * * * $SELF --run >/dev/null 2>&1 $TAG"
 }
+
+write_cron() { { crontab -l 2>/dev/null | grep -vF "$TAG"; cron_line; } | crontab -; }
 
 do_enable() {
   mkdir -p "$CONF" "$STATE"
@@ -84,10 +89,10 @@ do_enable() {
         loginctl enable-linger "${USER:-$(id -un)}" 2>/dev/null \
           || echo "note: timer runs only while you are logged in. Ask root once: loginctl enable-linger ${USER:-$(id -un)}"
       fi
-      echo "auto-update on: systemd user timer, daily 03:00 to 05:00 (server time)" ;;
+      echo "auto-update on: systemd user timer, $WHEN" ;;
     cron)
-      { crontab -l 2>/dev/null | grep -vF "$TAG"; cron_line; } | crontab - || die "crontab write failed"
-      echo "auto-update on: cron, daily at 03:$(cron_line | cut -d' ' -f1 | sed 's/^\(.\)$/0\1/')" ;;
+      write_cron || die "crontab write failed"
+      echo "auto-update on: cron, $WHEN" ;;
     *) die "no systemd user session and no crontab: run ~/agent-stack/install.sh by hand (UPGRADE.md)" ;;
   esac
 }
@@ -104,10 +109,11 @@ do_disable() {
   echo "auto-update off"
 }
 
-do_refresh() { # bootstrap: rewrite the units of an enabled timer (new kit version), change nothing else
-  [ "$(enabled)" = systemd ] || return 0
-  write_units
-  have systemctl && systemctl --user daemon-reload >/dev/null 2>&1
+do_refresh() { # bootstrap: rewrite the units or cron line when on (new kit version), change nothing else
+  case "$(enabled)" in
+    systemd) write_units; have systemctl && systemctl --user daemon-reload >/dev/null 2>&1 ;;
+    cron) crontab -l 2>/dev/null | grep -xF "$(cron_line)" >/dev/null || write_cron ;;
+  esac
   return 0
 }
 
@@ -116,16 +122,27 @@ do_status() {
   echo "auto-update: $s"
   [ "$s" = systemd ] && have systemctl && systemctl --user list-timers agent-stack-update.timer --no-pager 2>/dev/null | sed -n 2p
   if [ -f "$STATE/last-update" ]; then echo "last run: $(cat "$STATE/last-update")"; else echo "last run: never"; fi
+  [ -f "$STATE/last-skip" ] && echo "last skip: $(cat "$STATE/last-skip")"
   echo "log: $STATE/update.log"
 }
 
-claude_busy() { # a Claude Code session of this user is running: bootstrap would change its plugins and settings
-  have pgrep && pgrep -u "$(id -u)" -f "${AGENT_STACK_UPDATE_BUSY:-(^|/)claude( |$)}" >/dev/null 2>&1
+claude_idle() { # no transcript (session or subagent) changed lately; else WHY. An open process says nothing: some stay idle for days
+  local new
+  WHY="cannot read the Claude activity in ~/.claude/projects"
+  new="$(find -L "$HOME/.claude/projects" -type f -mmin "-$IDLE_MIN" 2>/dev/null)" || return 1
+  WHY="a Claude session was active in the last $IDLE_MIN minutes"
+  [ -z "$new" ]
+}
+
+ran_today() { # a run finished today, good or bad: a failing install must not repeat (and report) every hour
+  [ -f "$STATE/last-update" ] && [ "$(date -r "$STATE/last-update" +%F)" = "$(date +%F)" ]
 }
 
 result() { # result <ok|fail|skip> <text>
   log "$1: $2"
-  [ "$1" = skip ] || printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$1" "$2" > "$STATE/last-update"
+  if [ "$1" = skip ]; then printf '%s %s\n' "$(date -u +%FT%TZ)" "$2" > "$STATE/last-skip"; return; fi
+  printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$1" "$2" > "$STATE/last-update"
+  rm -f "$STATE/last-skip"
 }
 
 do_run() {
@@ -133,8 +150,11 @@ do_run() {
   [ "${1:-}" = "--force" ] && force=1
   mkdir -p "$STATE"
   exec 9>"$STATE/update.lock"
-  if have flock; then flock -n 9 || { log "skip: another update is running"; return 0; }; fi
-  if [ "$force" = 0 ] && claude_busy; then result skip "a Claude session is running; next run tries again"; return 0; fi
+  if have flock; then flock -n 9 || { result skip "another update is running"; return 0; }; fi
+  if [ "$force" = 0 ]; then
+    ! ran_today || return 0
+    claude_idle || { result skip "$WHY; tries again in an hour"; return 0; }
+  fi
   [ -d "$KIT/.git" ] || { result fail "$KIT is not a git clone"; return 1; }
   if ! git -C "$KIT" fetch -q origin "$REF" 2>>"$STATE/update.log"; then result fail "cannot fetch the kit (offline?)"; return 1; fi
   if [ "$force" = 0 ] && [ "$(git -C "$KIT" rev-parse HEAD)" = "$(git -C "$KIT" rev-parse "origin/$REF")" ] \

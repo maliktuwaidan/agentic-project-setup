@@ -28,9 +28,9 @@ verify_kit() { # C: kit clone current, push access, mirror workflow
   case "$au" in
     systemd|cron)
       age=$(( $(date +%s) - $(stat -c %Y "$st" 2>/dev/null || date +%s) ))
-      if [ ! -f "$st" ]; then ok "auto-update on ($au), no run yet"
+      if [ ! -f "$st" ]; then ok "auto-update on ($au), no run yet$(sed 's/^[^ ]* /, last skip: /' "${st%update}skip" 2>/dev/null)"
       elif grep -q ' fail ' "$st"; then warn "auto-update: last run failed: $(cut -d' ' -f3- "$st")"
-      elif [ "$age" -gt 691200 ]; then warn "auto-update: no successful run in 8 days (a session always running?): agent-stack-update --run --force"
+      elif [ "$age" -gt 691200 ]; then warn "auto-update: no successful run in 8 days (a session always active?): agent-stack-update --run --force"
       else ok "auto-update on ($au): $(cut -d' ' -f3- "$st")"; fi ;;
     *) ok "auto-update off (opt-in: install.sh --auto-update)" ;;
   esac

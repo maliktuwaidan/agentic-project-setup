@@ -57,17 +57,18 @@ How it works:
 
 | Item | Detail |
 |---|---|
-| When | Daily between 03:00 and 05:00 server time (systemd user timer). No systemd user session: cron at 03:MM, the minute set by the host name. |
-| Steps | Lock, skip while a Claude session runs, fetch the kit, stop when nothing is new, else run `install.sh` with no terminal. |
+| When | The timer tries every hour (systemd user timer; no systemd user session: cron, the minute set by the host name). At most one run a day (server time): after a run that finished, good or failed, the next one is the next day. A server with the older nightly timer gets the hourly one with its next update (decision 58). |
+| Waits for Claude | It runs only when no Claude session of this user was active for 30 minutes: no file under `~/.claude/projects` (transcripts of sessions and subagents) changed. An open but idle session does not stop it. Activity that cannot be read, or no such folder, counts as active. A skipped run is tried again an hour later. |
+| Steps | Lock, stop when today's run is done, skip while a Claude session is active, fetch the kit, stop when nothing is new, else run `install.sh` with no terminal. |
 | Never | Uses `sudo`. Node, gh and base package bumps stay manual: the checks say when (step 5 above). |
 | Never | Runs local commits: when your `main` in `~/agent-stack` has commits not on GitHub, it stops and logs it. |
 | Never | Touches your repos. Run `agent-project-init` in a repo yourself (step 7 above). |
 | Deploy key | Remembers `--no-push-key` when you turn it on with that flag. |
-| Log | `~/.local/state/agent-stack/update.log` (last 1,000 to 2,000 lines). Last result: `~/.local/state/agent-stack/last-update`. |
-| Alerts | The checks warn when the last run failed, or when no run worked for 8 days (a session always open). Then run `agent-stack-update --run --force` when no session runs. |
+| Log | `~/.local/state/agent-stack/update.log` (last 1,000 to 2,000 lines). Last result: `~/.local/state/agent-stack/last-update`. Why the last run was skipped: `agent-stack-update --status`, line `last skip` (gone after the next run that is not skipped). |
+| Alerts | The checks warn when the last run failed, or when no run worked for 8 days (a session always active). Then run `agent-stack-update --run --force` when no session is active: it ignores the activity check and the once-a-day limit. |
 | Logged out | A systemd user timer runs only while you are logged in, unless lingering is on. `--enable` tries `loginctl enable-linger`; if that fails, ask root to run it once for you. |
 
-Trade-off: whatever is merged to `main` reaches your servers the next night. `main` needs a PR and green CI, so the risk is low, but keep auto-update off on a server where you want to read every change first, and use the canary step 8 there.
+Trade-off: whatever is merged to `main` reaches your servers within a day, at the first hourly try with 30 idle minutes, also in the daytime. `main` needs a PR and green CI, so the risk is low, but keep auto-update off on a server where you want to read every change first, and use the canary step 8 there.
 
 ### Failure reports
 
@@ -102,7 +103,7 @@ A repo: revert the commit that `agent-project-init` made.
 5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
 6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
 7. Open a PR. Wait for the `distro-install` `gate` job (it covers all jobs; Markdown-only PRs skip the rest). Squash-merge.
-8. Servers with auto-update take it the next night. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
+8. Servers with auto-update take it by the next day, once Claude is idle for 30 minutes. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
 
 Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their files): Renovate updates those.
 

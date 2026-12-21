@@ -103,7 +103,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `mcp-share.sh` | Installed as `agent-mcp-share` (opt-in): one copy of each stdio MCP server per server behind a local bridge with a token, used by every session; `add`, `import FILE`, `rm`, `status` (decision 55) |
 | `clean.py` + `clean_git.py` | Installed as `agent-clean`: after `/retro`, deletes finished audited sessions and removes the merged branches they left (worktree, local, remote); plan only without `--yes`; procedure in `skills/lesson/cleanup.md` |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |
-| `update.sh` | Installed as `agent-stack-update`: opt-in daily kit update (systemd user timer, else cron), skips while a Claude session runs, never uses sudo |
+| `update.sh` | Installed as `agent-stack-update`: opt-in automatic kit update (systemd user timer, else cron), at most once a day, waits until Claude is idle for 30 minutes, never uses sudo |
 | `report.sh` | Linked as `agent-stack-report`: a failed install or update sends a short summary (no logs) as a GitHub issue on this repo when `gh` is logged in; a repeat comments on the open issue |
 | `UPGRADE.md` | How to upgrade a server and its repos, roll back, auto-update; how maintainers bump pins |
 | `RECOMMENDATIONS.md` | Recommended server and repo config, owner tasks after an upgrade, per-repo checklist, periodic maintenance |
