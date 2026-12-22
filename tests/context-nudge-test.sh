@@ -145,5 +145,6 @@ for p in '/goal make it intuitive' '<task-notification>x</task-notification>'; d
 done
 runq "$T/d250.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
 . "$KIT/tests/context-nudge-part2.sh"
+. "$KIT/tests/context-nudge-part3.sh"
 echo "context-nudge-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

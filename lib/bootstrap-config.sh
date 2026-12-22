@@ -97,7 +97,8 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
-# PostToolUse on every tool: the same line on the question tool's answer, a detach line on the session-start tool, else one line per 50k past the limit (main session). Not async: its stdout must reach the model.
+# PostToolUse on every tool: the same line on the question tool's answer, a detach line on the session-start tool, else one line per 50k past the limit (main session).
+# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses Agent, Workflow, `agent-forge pr land`; lists worktrees before a session start. Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -135,11 +136,12 @@ merge_settings() { # merge_settings <settings.json>
         .hooks[$e[0]] = (nohook(.hooks[$e[0]]; "bin/agent-hiccups")
           + (if $hon == "1" then [{"matcher": $e[1], "hooks": [{"type": "command", "command": $hk, "async": true, "timeout": 10}]}] else [] end))
         | if .hooks[$e[0]] == [] then del(.hooks[$e[0]]) else . end)
-    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard"); "bin/agent-call-cap"); "graphify\" hook-guard")
+    | .hooks.PreToolUse = (nohook(nohook(nohook(nohook(nohook(nohook(nohook(.hooks.PreToolUse; "agent-guard"); "bin/agent-cpu-gate"); "bin/agent-secret-guard"); "bin/agent-wait-guard"); "bin/agent-call-cap"); "graphify\" hook-guard"); "bin/agent-context-nudge")
         + [{"matcher":"Agent|Workflow|Bash","hooks":[$gate]},
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
-           gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read")])
+           gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
+           {"matcher":"Agent|Workflow|Bash|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
