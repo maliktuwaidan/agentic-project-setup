@@ -97,6 +97,11 @@ echo "rm and stop"
 [ "$(pgrep -fc "$T/srv.py")" = 0 ] && ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$(cat "$D/port")/status" && ok "last server removed: bridge and backends stopped" || no "still running: $(pgrep -fc "$T/srv.py")"
 grep -q 'no shared MCP server' <<<"$("${S[@]}" status)" && ok "status with no server: says so, exit 0" || no "empty status"
 [ -z "$(crontab -l 2>/dev/null | grep -F agent-mcp-share)" ] && [ ! -e "$XDG_CONFIG_HOME/systemd/user/agent-mcp-share.service" ] && ok "plain mode wrote no unit and no crontab line" || no "service files written"
+echo 999999 > "$D/pid"; out="$(timeout 30 "${S[@]}" stop 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$D/pid" ] && ok "stop with a stale pid file: exit 0, file removed" || no "stale pid stop: $rc $out"
+sleep 300 & z=$!; echo "$z" > "$D/pid"; out="$(timeout 30 "${S[@]}" stop 2>&1)"; rc=$?
+! kill -0 "$z" 2>/dev/null && [ "$rc" = 0 ] && [ ! -e "$D/pid" ] && ok "stop of a bridge with no child: killed, exit 0" || { no "childless stop: $rc $out"; kill "$z" 2>/dev/null; }
+wait "$z" 2>/dev/null
 
 echo "cron mode (a stub crontab): one @reboot line, gone with the last server"
 mkdir -p "$T/bin"; printf '#!/bin/sh\n[ "$1" = -l ] && { cat "%s/cron" 2>/dev/null; exit 0; }\ncat > "%s/cron"\n' "$T" "$T" > "$T/bin/crontab"; chmod +x "$T/bin/crontab"
