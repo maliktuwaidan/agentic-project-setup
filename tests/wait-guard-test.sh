@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-wait-guard: PreToolUse Bash hook that denies a polling wait loop in the main session; a subagent may wait.
+# agent-wait-guard: PreToolUse Bash hook, main session only: denies a polling wait loop and a background call that hides its exit code.
 # Each case writes one hook event to a file and checks deny or allow.
 # Usage: bash tests/wait-guard-test.sh <kit dir>
 set -uo pipefail
@@ -45,7 +45,53 @@ allow 'echo "then sleep 90"; grep -n "sleep 120" run.sh'
 allow "$(printf 'cat > w.sh <<EOF\nfor i in 1 2; do\n  sleep 30\ndone\nsleep 90\nEOF')"
 allow 'npm test -- --sleep 100'
 bg() { jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true}}' | python3 "$KIT/wait-guard.py"; }
-[ -z "$(bg 'for i in $(seq 1 28); do gh pr checks 1 && break; sleep 20; done')" ] && [ -z "$(bg 'sleep 150; gh run view 1')" ] && ok "allow: a wait in the background" || no "background wait denied"
+for c in 'for i in $(seq 1 28); do gh pr checks 1 && break; sleep 20; done' 'sleep 150; gh run view 1' 'until [ -e f.done ]; do sleep 10; done'; do
+  out="$(bg "$c")"; [ -z "$out" ] && ok "allow: background wait: $c" || no "background wait: $c -> $out"
+done
+echo "background call that throws its exit code away"
+MASKED=(
+  'make gate > g.log 2>&1; echo "exit $?"'
+  'make gate > g.log 2>&1; echo "exit $?"; tail -20 g.log'
+  'make gate > g.log 2>&1; echo "exit $?" >&2'
+  'make gate > g.log 2>&1; echo $? 2>/dev/null'
+  'make gate > g.log 2>&1; echo $? > g.done; echo "exit $?"'
+  '(make gate; printf "rc=%s\n" $?) > g.log 2>&1'
+  'make gate; echo "exit $?"; exit 0'
+  "$(printf 'make gate\necho "exit $?"\ngrep -c PASS g.log')"
+  'f=g.txt; make gate > $f 2>&1; echo "EXIT $?" | tee -a $f'
+  'make gate 2>&1 | tee g.log'
+  'cd /x && make gate 2>&1 | tail -20'
+  '{ make a; make b; } 2>&1 | head -5'
+  'git push origin x 2>&1 | tail -3'
+  "$(printf 'make gate \\\n  2>&1 | tee g.log')"
+  "$(printf 'python3 - <<EOF 2>&1 | tail -3\nprint(1)\nEOF')"
+)
+KEPT=(
+  'make gate > g.log 2>&1'
+  'make gate > g.log 2>&1; echo $? > g.done'
+  'make gate > g.log 2>&1; echo "rc=$?" >>"$f"; tail g.log'
+  'python3 -m http.server 8000'
+  'set -o pipefail; make gate 2>&1 | tee g.log'
+  'make gate > g.log 2>&1; rc=$?; tail g.log; exit $rc'
+  'make gate; rc=$?; echo "exit $?"; exit "$rc"'
+  'make gate; rc=$?; echo "was $?"; [ $rc = 0 ]'
+  'make gate | tee g.log; exit ${PIPESTATUS[0]}'
+  'set -e; make gate; echo "exit $?"'
+  'v=$(git tag | tail -1); make release V=$v'
+  'git log | tail -3; make gate > g.log 2>&1'
+  'tail --pid=4242 -f /dev/null; grep -n FAIL g.log | head -5'
+  'rm -rf build; df -h / | tail -1'
+  "git commit -m 'drop; echo \$? and | tee f'"
+  'git commit -m "a; echo $? | tail -1"'
+  "$(printf 'cat > w.sh <<EOF\nmake; echo "exit $?"\nmake | tail -3\nEOF')"
+  "$(printf 'make gate # not: x; echo $? | tail')"
+)
+bgx() { jq -nc --arg c "$1" --arg a "$2" '{tool_name:"Bash",agent_id:$a,tool_input:{command:$c,run_in_background:true}}' > "$T/in.json"; out="$(env AGENT_WAIT_GUARD="${3:-1}" python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; }
+for c in "${MASKED[@]}"; do bgx "$c" ""; grep -q '"deny"' <<<"$out" && grep -q 'set -o pipefail' <<<"$out" && ok "deny masked: $c" || no "deny masked: $c -> $out"; done
+for c in "${KEPT[@]}"; do bgx "$c" ""; [ -z "$out" ] && ok "allow kept: $c" || no "allow kept: $c -> $out"; done
+for c in "${MASKED[@]}"; do bgx "$c" a1; [ -z "$out" ] && ok "allow masked in a subagent: $c" || no "subagent: $c -> $out"; done
+bgx "${MASKED[0]}" "" 0; [ -z "$out" ] && ok "allow: masked, guard off" || no "guard off -> $out"
+for c in "${MASKED[@]}"; do allow "$c"; done   # foreground: the output is read in the same call
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?
