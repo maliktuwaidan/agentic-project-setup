@@ -16,7 +16,8 @@ in the main session only: one line per 50k step past the limit, to hand the rest
 A typed prompt or a side-session note whose app notes name a session this one started (a card the owner clicked, or its
 first note) gets the same detach line, once per started session (a .kids file per session).
 PreToolUse, main session only: over AGENT_CONTEXT_GATE (default 250000, 0 = off) an Agent or Workflow dispatch and a ship
-tail (`agent-forge pr land`) are refused with the hand-off to a fresh session; the hand-off tools are not matched. On the
+tail (`agent-forge pr land`) are refused with the hand-off to a fresh session; the hand-off tools are not matched. A review
+agent passes (token-cost section 4): its subagent_type names a reviewer or its description starts with "Review"; never a fork. On the
 session-start tool: one line listing the repo's worktrees (branch, last commit subject), never a refusal.
 Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
@@ -41,7 +42,11 @@ DETACH = ("Session {} started from this one: detach it in this turn (detach_sess
 LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?agent-forge\s+pr\s+land\b")   # at a command start: a grep or echo of it passes
 GATE = ("Context is {}k tokens (over {}k): no new agent, workflow or ship from this session. Hand off instead: write what is done "
         "and what is left to the plan or state file, then a fresh session that reads only that file does the rest (start_session, "
-        "or hand_off_to_session), or ask the owner (wrap-up or the question tool) (token-cost section 1).")
+        "or hand_off_to_session), or ask the owner (wrap-up or the question tool) (token-cost section 1). A review still runs: "
+        "an Agent call whose subagent_type names a reviewer (pr-reviewer, code-reviewer) or whose description starts with "
+        "\"Review\" passes (token-cost section 4).")
+REVIEWER = re.compile(r"(?i)(?:^|[^a-z])review")   # pr-reviewer, x:code-reviewer, differential-review:...; not preview
+REVIEW_TASK = re.compile(r"(?i)\s*review\b")   # "Review task 3 diff"; not "Address review findings"
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
@@ -116,8 +121,11 @@ def main_session(hook):
 
 def gate(hook, limit):
     """PreToolUse: the refusal dict for a dispatch or ship tail in the main session over limit, else None."""
-    name, cmd = hook.get("tool_name"), (hook.get("tool_input") or {}).get("command")
+    name, inp = hook.get("tool_name"), hook.get("tool_input") or {}
+    cmd, kind, desc = inp.get("command"), str(inp.get("subagent_type") or ""), str(inp.get("description") or "")
     if name not in ("Agent", "Workflow") and not (name == "Bash" and isinstance(cmd, str) and LAND.search(cmd)):
+        return None
+    if name == "Agent" and kind != "fork" and (REVIEWER.search(kind) or REVIEW_TASK.match(desc)):   # reviews are never cut
         return None
     ctx = context_tokens(hook["transcript_path"]) if main_session(hook) else None
     if ctx is None or ctx <= limit:

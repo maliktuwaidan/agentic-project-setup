@@ -21,6 +21,16 @@ rpre "/x/subagents/agent-1.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: sub
 rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_GATE=0; quiet && ok "gate off (0): passes" || no "gate off: $out"
 rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_GATE=300k; quiet && ok "gate raised to 300k: passes" || no "gate 300k: $out"
 rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_NUDGE=0 AGENT_CONTEXT_BLOCK=0; denied && ok "gate works with reminder and block off" || no "gate alone: $out"
+# An independent review still runs over the limit (token-cost section 4): a reviewer agent type, or a description that starts with "Review"
+for a in '{"subagent_type":"pr-reviewer"}' '{"subagent_type":"superpowers:code-reviewer"}' '{"subagent_type":"differential-review:adversarial-modeler"}' \
+  '{"subagent_type":"general-purpose","description":"Review task 3 diff"}' '{"description":"review the fix round"}'; do
+  rpre "$T/g251.jsonl" Agent "$(jq -c '. + {prompt:"x"}' <<<"$a")"; quiet && ok "gate: review passes ($a)" || no "gate review $a: $out"
+done
+for a in '{"subagent_type":"general-purpose","description":"Address review findings"}' '{"subagent_type":"preview-builder"}' \
+  '{"subagent_type":"fork","description":"Review the diff"}' '{"subagent_type":"general-purpose","description":"Preview page"}'; do
+  rpre "$T/g251.jsonl" Agent "$(jq -c '. + {prompt:"x"}' <<<"$a")"; denied && ok "gate: not a review, refused ($a)" || no "gate non-review $a: $out"
+done
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}'; jq -e '.hookSpecificOutput.permissionDecisionReason | contains("review") and contains("subagent_type")' <<<"$out" >/dev/null && ok "gate: refusal names the review path" || no "gate review path: $out"
 for t in mcp__ccd_session__hand_off_to_session mcp__ccd_turn__wrap_up AskUserQuestion Read; do
   rpre "$T/g251.jsonl" "$t" '{}'; quiet && ok "gate: $t passes" || no "gate $t: $out"
 done
