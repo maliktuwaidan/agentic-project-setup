@@ -16,7 +16,7 @@ S=(bash "$KIT/mcp-share.sh"); D="$XDG_CONFIG_HOME/agent-stack/mcp-share"
 pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
 
 cat > "$T/srv.py" <<'PY'   # a stdio MCP server with the standard library only: one tool that returns its pid
-import json, os, sys
+import json, os, sys, time
 for line in sys.stdin:
     line = line.strip()
     if not line:
@@ -34,6 +34,7 @@ for line in sys.stdin:
     else:
         r = {}
     print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": r}), flush=True)
+time.sleep(1)   # cleanup after stdin closes, as a real server does: stop must wait for it (the bridge closes its port first)
 PY
 cat > "$T/call.py" <<'PY'   # one MCP client session over streamable HTTP: initialize, then call the tool; prints its text
 import json, re, sys, urllib.request
