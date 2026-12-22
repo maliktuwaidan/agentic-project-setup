@@ -49,7 +49,7 @@
 | 11 | context7 vs graphify | graphify: this repo's code. context7: third-party library docs, opt-in only. |
 | 12 | local hooks vs CI | Local hooks: file size and commit message only. Security scans (gitleaks, SAST, advisories, workflow audit): `security.yml` every 3 days, and `security-gate.sh` before each deploy (decision 39). |
 | 13 | ponytail code map vs graphify | graphify owns the code map. `PONYTAIL_MAP=0` (saves ~400 to 600 tok per session). |
-| 14 | i-have-adhd full skill vs reply contract | One reply style: compact rules in `MAIN.md`. Full skill only with `ADHD_MODE=full` or `/i-have-adhd`. |
+| 14 | i-have-adhd full skill vs reply contract | One reply style: compact rules in the output style `agent-stack`. Full skill only with `ADHD_MODE=full` or `/i-have-adhd`. |
 | 15 | graphify nudges vs core rule 2 | Same message twice. Cap at 1 nudge per agent. |
 | 16 | lessons vs ADR vs `/retro` vs Claude Code auto memory | Architecture decisions: ADR (domain-modeling). Gotchas and small decisions: lesson inbox. `/retro` is the only place that promotes. Claude Code auto memory is private to one user; project lessons go to the committed inbox so the team and CI-backed checks get them. |
 | 17 | icm-architect Build interview vs design gate | Its step 1 is the gate interview, and its approval (migration map or walk test) is the one approval. No brainstorming or grilling on top (`MAIN.md` section 2.8). |

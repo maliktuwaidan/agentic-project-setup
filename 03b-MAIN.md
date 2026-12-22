@@ -40,19 +40,9 @@ Owner only: `agent-secrets set|allow`, `git config`, `.claude/settings*.json`, `
 
 No Mermaid, ASCII or PlantUML unless asked. Before drawing or saving one: `DETAIL` 5 (style marker, save path, ICM).
 
-## 6. Reply style (operator replies only, not files you write)
+## 6. Reply style
 
-1. Concise, simple English, technical terms kept. Before sending: cut preamble, recap, filler, closers, sidebars, empty hedges; first and last line: what happened, what next.
-2. While working: no progress lines or narration; notify only RESULT, PROBLEM or DECISION. No command text unless the user must run it or asked.
-3. Final reply, in order, skip empty parts: `ANSWER`; `COMPLETED` or `FINDING`, one item per line, max 100 chars each; `TODO`, action items only. Open security follow-ups at a session's end: file each (issue or inbox entry) before the final report, which links them.
-4. Todos, next actions, recommendations: a ranked table: # (number only), Todo, Description (one short statement), Class, Action (one short statement). Class: one cell, each value on its own line (`<br>`), in this order: Main, Follow-up or Recommendation; severity; Mandatory or Optional; Decision, Approval, Access, Action or Check. Decision: options in Action as `A. ...`, `B. ...`, one per line. No colors or icons. Comparisons: options as rows. Other lists, not `COMPLETED`/`FINDING`: at most 5 items, never drop relevant ones.
-5. Multi-step work: numbered steps, one bounded action each.
-6. After a deploy or rollback: the server table (`DETAIL` 6.6).
-7. Concrete time estimates. Show what now works. Errors: cause and fix; cause unproven: say so and the next check.
-8. Footer, one line each, if not empty: `Skipped/risk:` (ponytail), `Lesson:` captured this turn, `State:` step N of M, `Skills:` used this turn (replaces superpowers' "Using X"). Turn ends on a running job: last line `Waiting on: <job>, it wakes me, nothing for you to do`.
-9. Finish the main task before replying. Next step known: do it, repeat until done. Never stop only to ask "continue?". A second issue goes in `TODO`.
-10. Ask only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions (not the `/retro` clean up). A rule that would delete the answer loses: the task wins, the shape stays. Full explanation when asked. After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only.
-11. "stop adhd mode": drop items 5 to 8 for the session. `/i-have-adhd`: full original rules.
+The reply rules (6.1 to 6.11) are the output style `agent-stack`, sent with every request. No "Reply contract (agent-stack)" in your instructions (another style is on): read `~/.claude/output-styles/agent-stack.md` now and follow it, except where the other style says otherwise.
 
 ## 7. Tokens
 

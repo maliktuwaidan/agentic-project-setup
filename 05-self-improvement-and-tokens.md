@@ -66,7 +66,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Component | Token rule | Setting |
 |---|---|---|
 | Global rules | Split in two. Core (~590 tok with `RTK.md`) goes to every agent. Main-session rules (~2,100 tok) are injected only into the main session, by a SessionStart hook; their detail (`DETAIL.md`, `ICM.md`) is read on demand. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
-| i-have-adhd | Its rules live in compact form in `MAIN.md` (~250 tok) instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
+| i-have-adhd | Its rules live in compact form in the output style `agent-stack` instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
 | ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
 | graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. Terse lookups for symbols (`def` 68, `chain` 28 tok). CLI only: MCP ignores `.graphifyrc`. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200`, core rule 2, no plugin and no MCP server (decision 56) |
 | RTK | Trims command output. | PreToolUse hook |
@@ -110,13 +110,14 @@ agent-token-audit --json
 |---|---|---|
 | Core rules | 600 | paid again by every subagent |
 | Main rules | 2,400 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
+| Reply style | 1,300 | the output style `agent-stack`, main session only; sent with every request (decision 60) |
 | Project `CLAUDE.md` + rules | 900 | paid again by every subagent; a web repo with brands and `forge.md` starts at about 710 |
 | General-purpose subagent start | 2,400 | multiplied by plan size; covers core, project and ponytail (794) at their limits |
 | Main session start | 7,500 | before skill descriptions |
 | Skill descriptions | 3,500 | grows with every plugin; on a 200K window Claude Code lists only about 8,000 chars (the audit warns there) |
 | Body of each kit skill | 4,500 | after a compaction Claude Code keeps only the first 5,000 tok of a skill; detail goes in a file beside `SKILL.md` |
 
-Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`). `bootstrap.sh --verify` runs it.
+Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `REPLY_STYLE`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`). `bootstrap.sh --verify` runs it.
 
 It also warns (never fails) when an own skill in `~/.claude/skills` or the repo's `.claude/skills` has the name of an enabled plugin's skill: Claude Code lists both, so its description costs twice. A copy: move it out of the skills folder. Your own version: rename it. Skills the kit copies are not checked.
 
