@@ -16,7 +16,7 @@ S=(bash "$KIT/mcp-share.sh"); D="$XDG_CONFIG_HOME/agent-stack/mcp-share"
 pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
 
 cat > "$T/srv.py" <<'PY'   # a stdio MCP server with the standard library only: one tool that returns its pid
-import json, os, sys
+import json, os, sys, time
 for line in sys.stdin:
     line = line.strip()
     if not line:
@@ -34,6 +34,7 @@ for line in sys.stdin:
     else:
         r = {}
     print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": r}), flush=True)
+time.sleep(1)   # cleanup after stdin closes, as a real server does: stop must wait for it (the bridge closes its port first)
 PY
 cat > "$T/call.py" <<'PY'   # one MCP client session over streamable HTTP: initialize, then call the tool; prints its text
 import json, re, sys, urllib.request
@@ -96,6 +97,11 @@ echo "rm and stop"
 [ "$(pgrep -fc "$T/srv.py")" = 0 ] && ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$(cat "$D/port")/status" && ok "last server removed: bridge and backends stopped" || no "still running: $(pgrep -fc "$T/srv.py")"
 grep -q 'no shared MCP server' <<<"$("${S[@]}" status)" && ok "status with no server: says so, exit 0" || no "empty status"
 [ -z "$(crontab -l 2>/dev/null | grep -F agent-mcp-share)" ] && [ ! -e "$XDG_CONFIG_HOME/systemd/user/agent-mcp-share.service" ] && ok "plain mode wrote no unit and no crontab line" || no "service files written"
+echo 999999 > "$D/pid"; out="$(timeout 30 "${S[@]}" stop 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$D/pid" ] && ok "stop with a stale pid file: exit 0, file removed" || no "stale pid stop: $rc $out"
+sleep 300 & z=$!; echo "$z" > "$D/pid"; out="$(timeout 30 "${S[@]}" stop 2>&1)"; rc=$?
+! kill -0 "$z" 2>/dev/null && [ "$rc" = 0 ] && [ ! -e "$D/pid" ] && ok "stop of a bridge with no child: killed, exit 0" || { no "childless stop: $rc $out"; kill "$z" 2>/dev/null; }
+wait "$z" 2>/dev/null
 
 echo "cron mode (a stub crontab): one @reboot line, gone with the last server"
 mkdir -p "$T/bin"; printf '#!/bin/sh\n[ "$1" = -l ] && { cat "%s/cron" 2>/dev/null; exit 0; }\ncat > "%s/cron"\n' "$T" "$T" > "$T/bin/crontab"; chmod +x "$T/bin/crontab"

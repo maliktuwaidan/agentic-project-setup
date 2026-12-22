@@ -82,7 +82,11 @@ running() { # the bridge answers on its port (any HTTP answer, a 401 too)
 stop() {
   case "$(mode)" in
     systemd) systemctl --user stop "$UNIT" 2>/dev/null || true ;;
-    *) if [ -s "$PIDF" ]; then kill "$(cat "$PIDF")" 2>/dev/null || true; rm -f "$PIDF"; fi ;;
+    *) if [ -s "$PIDF" ]; then # the bridge exits before its backends finish their cleanup (they are orphaned): wait for all
+         # shortcut: direct children only (a backend behind npx or a shell wrapper is a grandchild), walk the tree if one lingers
+         p="$(cat "$PIDF")"; all="$p $(pgrep -P "$p" 2>/dev/null | tr '\n' ' ' || true)"; kill "$p" 2>/dev/null || true
+         for _ in $(seq 1 20); do alive=0; for q in $all; do kill -0 "$q" 2>/dev/null && alive=1; done
+           [ "$alive" = 0 ] && break; sleep 0.5; done; rm -f "$PIDF"; fi ;;
   esac
   for _ in 1 2 3 4 5 6 7 8 9 10; do running || return 0; sleep 0.5; done
 }
