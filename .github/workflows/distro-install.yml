@@ -94,6 +94,7 @@ jobs:
           bash tests/clean-orphans-test.sh "$PWD"
           bash tests/cpu-gate-test.sh "$PWD"
           bash tests/context-nudge-test.sh "$PWD"
+          bash tests/context-nudge-tool-test.sh "$PWD"
           bash tests/secret-guard-test.sh "$PWD"
           bash tests/wait-guard-test.sh "$PWD"
           bash tests/call-cap-test.sh "$PWD"
