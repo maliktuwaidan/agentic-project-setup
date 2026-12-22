@@ -84,9 +84,11 @@ echo 1 > "$T/checks"; : > "$T/calls"; echo CONFLICTING > "$T/mergeable"; out="$(
 [ "$rc" != 0 ] && grep -q 'PR 3 conflicts with its base: merge the base in, push, land again' <<<"$out" && ! grep -q 'pr merge' "$T/calls" \
   && ok "land: a conflict is named, no merge" || no "conflict rc=$rc: $out"
 for m in MERGEABLE UNKNOWN ""; do
-  echo "$m" > "$T/mergeable"; out="$(agent-forge pr land 3 2>&1)"; rc=$?
+  echo "$m" > "$T/mergeable"; out="$(AGENT_FORGE_ASK=0 agent-forge pr land 3 2>&1)"; rc=$?
   [ "$rc" != 0 ] && grep -q 'checks on PR 3 failed, or none were reported' <<<"$out" && ok "land: failed checks, mergeable '$m': generic text" || no "mergeable '$m' rc=$rc: $out"
 done
+echo UNKNOWN > "$T/mergeable"; (sleep 1; echo CONFLICTING > "$T/mergeable") & out="$(AGENT_FORGE_ASK=2 agent-forge pr land 3 2>&1)"
+grep -q 'PR 3 conflicts with its base' <<<"$out" && ok "land: asks again while the forge still works out the conflict" || no "unknown, then conflict: $out"
 echo 0 > "$T/checks"; rm -f "$T/mergeable"
 : > "$T/mergefail"; th() { printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[%s]}}}}}\n' "$1" > "$T/threads"; }
 th '{"isResolved":false},{"isResolved":true}'; out="$(agent-forge pr land 3 2>&1)"; rc=$?

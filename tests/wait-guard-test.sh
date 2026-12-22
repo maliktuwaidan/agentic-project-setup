@@ -57,6 +57,8 @@ MASKED=(
   'make gate > g.log 2>&1; echo $? > g.done; echo "exit $?"'
   '(make gate; printf "rc=%s\n" $?) > g.log 2>&1'
   'make gate; echo "exit $?"; exit 0'
+  'make gate; echo "exit $?"; exit $?'
+  'make gate 2>&1 | grep x | tail -8; echo "rc=${PIPESTATUS[0]}"'
   "$(printf 'make gate\necho "exit $?"\ngrep -c PASS g.log')"
   'f=g.txt; make gate > $f 2>&1; echo "EXIT $?" | tee -a $f'
   'make gate 2>&1 | tee g.log'
@@ -85,6 +87,9 @@ KEPT=(
   'git commit -m "a; echo $? | tail -1"'
   "$(printf 'cat > w.sh <<EOF\nmake; echo "exit $?"\nmake | tail -3\nEOF')"
   "$(printf 'make gate # not: x; echo $? | tail')"
+  "$(printf "cat > w.sh <<'END-X'\nmake; echo \$?\nEND-X")"
+  'git -C /x log | head -5'
+  'gh run list | head -5'
 )
 bgx() { jq -nc --arg c "$1" --arg a "$2" '{tool_name:"Bash",agent_id:$a,tool_input:{command:$c,run_in_background:true}}' > "$T/in.json"; out="$(env AGENT_WAIT_GUARD="${3:-1}" python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; }
 for c in "${MASKED[@]}"; do bgx "$c" ""; grep -q '"deny"' <<<"$out" && grep -q 'set -o pipefail' <<<"$out" && ok "deny masked: $c" || no "deny masked: $c -> $out"; done
@@ -92,6 +97,9 @@ for c in "${KEPT[@]}"; do bgx "$c" ""; [ -z "$out" ] && ok "allow kept: $c" || n
 for c in "${MASKED[@]}"; do bgx "$c" a1; [ -z "$out" ] && ok "allow masked in a subagent: $c" || no "subagent: $c -> $out"; done
 bgx "${MASKED[0]}" "" 0; [ -z "$out" ] && ok "allow: masked, guard off" || no "guard off -> $out"
 for c in "${MASKED[@]}"; do allow "$c"; done   # foreground: the output is read in the same call
+body="$(for i in $(seq 300); do printf 'while (x) {\n  do { y(); } while (z);\n}\n'; done)"
+start=$SECONDS; allow "$(printf "cat > a.js <<'EOF'\n%s\nEOF" "$body")" >/dev/null
+[ $((SECONDS - start)) -lt 3 ] && [ -z "$out" ] && ok "allow: a 12 KB heredoc with loops, in time" || no "12 KB heredoc: $((SECONDS - start)) s, $out"
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?

@@ -80,8 +80,15 @@ head_branch() { # the PR's branch as the forge says it; empty when unknown (no c
 }
 
 conflicts() { # true when the forge says PR $1 conflicts with its base; such a PR gets no CI run
-  # shortcut: gh only, like reviews; unknown counts as no conflict
-  [ "$TOOL" = gh ] && [ "$(tool pr view "$1" --json mergeable --jq .mergeable 2>/dev/null)" = CONFLICTING ]
+  # shortcut: gh only, like reviews; still unknown after 3 asks (the forge works it out after a push) counts as no conflict
+  local state _
+  [ "$TOOL" = gh ] || return 1
+  for _ in 1 2 3; do
+    state="$(tool pr view "$1" --json mergeable --jq .mergeable 2>/dev/null)" || return 1
+    [ "$state" = UNKNOWN ] || break
+    sleep "${AGENT_FORGE_ASK:-5}"
+  done
+  [ "$state" = CONFLICTING ]
 }
 
 cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact commands, so nobody removes twice
