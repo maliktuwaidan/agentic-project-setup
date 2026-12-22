@@ -18,7 +18,8 @@ first note) gets the same detach line, once per started session (a .kids file pe
 PreToolUse, main session only: over AGENT_CONTEXT_GATE (default 250000, 0 = off) an Agent or Workflow dispatch and a ship
 tail (`agent-forge pr land`) are refused with the hand-off to a fresh session; the hand-off tools are not matched. A review
 agent passes (token-cost section 4): a word starting "review" in its subagent_type, or a description that starts with
-"Review", "Re-review" or "Code/Spec/Security review"; never a fork. A tool_input that is not an object counts as empty. On the
+"Review" or "Re-review", alone or after Code, Spec, Security, Quality, Final or Branch; never a fork. Other spellings
+("Spec-review", "Reviewer pass") are refused. A tool_input that is not an object counts as empty. On the
 session-start tool: one line listing the repo's worktrees (branch, last commit subject), never a refusal.
 Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
 import json
@@ -44,8 +45,9 @@ LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?agent-forge\s+pr\s+land\b")   # 
 GATE = ("Context is {}k tokens (over {}k): no new agent, workflow or ship from this session. Hand off instead: write what is done "
         "and what is left to the plan or state file, then a fresh session that reads only that file does the rest (start_session, "
         "or hand_off_to_session), or ask the owner (wrap-up or the question tool) (token-cost section 1). A review still runs: "
-        "an Agent call whose subagent_type names a reviewer (pr-reviewer, code-reviewer) or whose description starts with "
-        "\"Review\" or \"Re-review\" passes; a fork never (token-cost section 4).")
+        "an Agent call passes when its subagent_type holds a word starting \"review\" (pr-reviewer, code-reviewer, "
+        "differential-review:...) or its description starts with \"Review\" or \"Re-review\" (also after Code, Spec, Security, "
+        "Quality, Final or Branch); a fork never (token-cost section 4).")
 REVIEWER = re.compile(r"(?i)(?:^|[^a-z])review")   # pr-reviewer, x:code-reviewer, differential-review:...; not preview
 REVIEW_TASK = re.compile(r"(?i)\s*(?:(?:code|spec|security|quality|final|branch)\s+)?(?:re-?)?review\b")   # "Re-review Task 2"; not "Fix review findings"
 # shortcut: both rules trust the model's own label ("Review and fix ..." passes); the gate is a cost control, tighten if misused
