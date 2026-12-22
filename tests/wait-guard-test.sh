@@ -97,7 +97,7 @@ for c in "${KEPT[@]}"; do bgx "$c" ""; [ -z "$out" ] && ok "allow kept: $c" || n
 for c in "${MASKED[@]}"; do bgx "$c" a1; [ -z "$out" ] && ok "allow masked in a subagent: $c" || no "subagent: $c -> $out"; done
 bgx "${MASKED[0]}" "" 0; [ -z "$out" ] && ok "allow: masked, guard off" || no "guard off -> $out"
 for c in "${MASKED[@]}"; do allow "$c"; done   # foreground: the output is read in the same call
-body="$(for i in $(seq 300); do printf 'while (x) {\n  do { y(); } while (z);\n}\n'; done)"
+body="$(for _ in $(seq 300); do printf 'while (x) {\n  do { y(); } while (z);\n}\n'; done)"
 start=$SECONDS; allow "$(printf "cat > a.js <<'EOF'\n%s\nEOF" "$body")" >/dev/null
 [ $((SECONDS - start)) -lt 3 ] && [ -z "$out" ] && ok "allow: a 12 KB heredoc with loops, in time" || no "12 KB heredoc: $((SECONDS - start)) s, $out"
 echo "non-Bash tool, malformed input"
