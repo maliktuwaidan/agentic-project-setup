@@ -31,6 +31,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Repo secret names | Moved once from `owner__repo` to `host__owner__repo` (store file, allowed commands, `.pub` folder) the first time a command runs in that repo. |
 | New questions (decision 33) | Asked once on a manual update with a terminal: private repos here? let git use the gh login? The answer is kept. Auto-update never asks (off until answered). |
 | Ponytail level, ADHD mode | Kept. ADHD mode changes only when you pass `ADHD_MODE=full` or `compact`. |
+| Output style (`outputStyle`) | Yours kept. The kit sets `agent-stack` (the reply contract) when you set none (decision 60); `Default` counts as a choice. The file `output-styles/agent-stack.md` is the kit's and is replaced. |
 | Plugin data and `pluginConfigs` | Kept when a plugin pin changes (re-pin with `--keep-data`). |
 | Repo files | Never overwritten. Files you deleted are not made again. A component you turned off with `--without` stays off. |
 | Auto-update on or off | Kept. Changes only with `--auto-update` or `--no-auto-update`. |

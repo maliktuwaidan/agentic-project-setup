@@ -85,6 +85,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `03b-MAIN.md` | Main-session rules, injected at session start from `~/.claude/agent-stack/MAIN.md` |
 | `03c-ICM.md` | `icm-architect` rules, read on demand from `~/.claude/agent-stack/ICM.md` (moved out of `MAIN.md` 2.8 for its budget) |
 | `03d-DETAIL.md` | Detail of the main-session rules, read on demand from `~/.claude/agent-stack/DETAIL.md` when a `MAIN.md` line says `DETAIL` N (moved out of `MAIN.md` for its budget) |
+| `output-styles/agent-stack.md` | Reply contract for the main session, an output style sent with every request, installed in `~/.claude/output-styles/` (decision 60) |
 | `04-verify.md` | Checks, smoke tests, deadlock tests |
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
 | `06-components.md` | Which part is on when, overlap owners, deadlock analysis |
@@ -129,7 +130,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | Grilling, ADRs, retro | mattpocock/skills `v1.3.2` (5 skills) | server |
 | Deploy | ECC `v2.2.3` (2 skills) | server |
 | ICM workspaces, repo maps | icm-architect (commit `8bc2f56`, no tags upstream), only when asked | server |
-| Reply shape | i-have-adhd `v0.5.0` (compact rules in `MAIN.md`: simple English, no progress lines or command text, `ANSWER`/`COMPLETED`/`TODO` replies, todo and comparison tables, per-server deploy table) | server |
+| Reply shape | i-have-adhd `v0.5.0` (compact rules in the output style `agent-stack`: simple English, no progress lines or command text, `ANSWER`/`COMPLETED`/`TODO` replies, todo and comparison tables, per-server deploy table) | server |
 | Security review | Trail of Bits: differential-review, insecure-defaults, supply-chain-risk-auditor (commit `149d7b2`, no tags upstream) | server |
 | Permissions | `permissions.allow: ["Bash"]` (no prompts, no sandbox), Read and Edit deny rules for secret and steering files | server |
 | Secrets for agents | fnox `1.51.0` (age) via `agent-secrets` | server |

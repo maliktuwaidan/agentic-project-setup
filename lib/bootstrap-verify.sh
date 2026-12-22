@@ -105,6 +105,7 @@ verify() {
   [ "$WITH_ICM" = "1" ] && sk+=(icm-architect)
   for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
   chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
+  verify_output_style
   chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
   chk "ICM.md installed"       test -s "$CLAUDE_DIR/agent-stack/ICM.md"
   chk "DETAIL.md installed"    test -s "$CLAUDE_DIR/agent-stack/DETAIL.md"

@@ -96,3 +96,28 @@ def copied_skills(folders, plugins, tok):
              f"{tok(listed(p))} tok more). A copy: move it out of the skills folder; your own version: rename it")
             for where in folders for p in sorted(Path(where).glob("*/SKILL.md"))
             if p.parent.name in theirs and listed(p) and not (p.parent / ".agent-stack").exists()]
+
+
+def over_detail(text, budget, tok):
+    """'N / B tok, over by X; sections: ## H n, ...' so one edit fixes an over-budget file."""
+    parts = re.split(r"^(?=## )", text, flags=re.M)
+    secs = [(p.split("\n", 1)[0].strip() if p.startswith("## ") else "(top)", tok(len(p))) for p in parts if p]
+    n = tok(len(text))
+    return f"{n} / {budget} tok, over by {n - budget}; sections: " + ", ".join(f"{h} {t}" for h, t in secs)
+
+
+def reply_style(claude, settings, repo, budget, tok):
+    """(chars sent, status, text) of the reply contract. A repo's own outputStyle beats the user one: replies lose their shape there."""
+    on, where = settings.get("outputStyle"), "~/.claude/settings.json"
+    for name in ("settings.json", "settings.local.json") if repo else ():
+        own = load_json(repo / ".claude" / name, {}).get("outputStyle")
+        if own:
+            on, where = own, f"{repo}/.claude/{name}"
+    text = read(claude / "output-styles" / "agent-stack.md")
+    if not text:
+        return 0, "FAIL", "output-styles/agent-stack.md not found: run ~/agent-stack/install.sh"
+    if on != "agent-stack":
+        return 0, "WARN", f"outputStyle is {on or 'not set'} in {where}: replies follow the kit's shape only through MAIN.md section 6"
+    if tok(len(text)) > budget:
+        return len(text), "FAIL", over_detail(text, budget, tok)
+    return len(text), "PASS", f"{tok(len(text))} / {budget} tok, on in {where}"

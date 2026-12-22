@@ -171,6 +171,8 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 . "$HERE/lib/bootstrap-plugins.sh"
 # shellcheck source=lib/bootstrap-config.sh
 . "$HERE/lib/bootstrap-config.sh"
+# shellcheck source=lib/bootstrap-style.sh
+. "$HERE/lib/bootstrap-style.sh"
 # shellcheck source=lib/bootstrap-verify.sh
 . "$HERE/lib/bootstrap-verify.sh"
 # shellcheck source=lib/bootstrap-access.sh
@@ -215,6 +217,7 @@ main() {
   install_skills
   install_agents
   install_config
+  install_output_style
   setup_access "$priv" "$ghgit"
   setup_auto_update "$auto"
   setup_token_report "$tokrep"

@@ -16,12 +16,13 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True   # no __pycache__ next to the installed copy
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # its module sits beside it, also under python -I
-from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills
+from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills, over_detail, reply_style
 
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "CORE": 600,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
     "MAIN_RULES": 2400,   # ~/.claude/agent-stack/MAIN.md, main session only
+    "REPLY_STYLE": 1300,  # ~/.claude/output-styles/agent-stack.md, main session only
     "PROJECT": 900,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
     "SUBAGENT": 2400,     # everything a general-purpose subagent starts with: at least CORE + PROJECT + ponytail (794)
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
@@ -40,14 +41,6 @@ results = []  # (status, check, detail)
 
 def tok(n_chars):
     return round(n_chars / CHARS_PER_TOKEN)
-
-
-def over_detail(text, budget):
-    """'N / B tok, over by X; sections: ## H n, ...' so one edit fixes an over-budget file."""
-    parts = re.split(r"^(?=## )", text, flags=re.M)
-    secs = [(p.split("\n", 1)[0].strip() if p.startswith("## ") else "(top)", tok(len(p))) for p in parts if p]
-    n = tok(len(text))
-    return f"{n} / {budget} tok, over by {n - budget}; sections: " + ", ".join(f"{h} {t}" for h, t in secs)
 
 
 def add(status, check, detail=""):
@@ -174,13 +167,18 @@ def main():
         rows.append(("agent-stack MAIN.md (hook)", "main", tok(main_chars)))
         add("PASS" if tok(main_chars) <= BUDGET["MAIN_RULES"] else "FAIL", "main rules size",
             f"{tok(main_chars)} / {BUDGET['MAIN_RULES']} tok" if tok(main_chars) <= BUDGET["MAIN_RULES"]
-            else over_detail(read(main_md), BUDGET["MAIN_RULES"]))
+            else over_detail(read(main_md), BUDGET["MAIN_RULES"], tok))
         add("PASS" if main_chars < 10000 else "FAIL", "main rules under hook limit",
             f"{main_chars} / 10000 chars (above it Claude Code sends only a preview)")
     else:
         add("FAIL", "main rules hook", "SessionStart hook for ~/.claude/agent-stack/MAIN.md not found")
     if any("agent-stack/MAIN.md" in c for c in hook_entries(settings.get("hooks") or {}, "SessionStart", "resume")):
         add("WARN", "main rules hook on resume", "resume keeps earlier context; matcher should be startup|clear|compact")
+
+    # ---- reply contract (output style, decision 60) ----
+    style_chars, status, text = reply_style(CLAUDE, settings, repo, BUDGET["REPLY_STYLE"], tok)
+    rows.append(("Output style agent-stack", "main", tok(style_chars)))
+    add(status, "reply style", text)
 
     # ---- project CLAUDE.md ----
     proj_chars = 0
@@ -203,7 +201,7 @@ def main():
             f"{tok(proj_chars)} / {BUDGET['PROJECT']} tok")
 
     # ---- plugins: SessionStart, SubagentStart, descriptions ----
-    start_total = core_chars + main_chars + proj_chars
+    start_total = core_chars + main_chars + style_chars + proj_chars
     sub_total = core_chars + proj_chars
     desc_total = 0
     plugins = plugin_dirs(CLAUDE, settings)
@@ -232,7 +230,7 @@ def main():
     for p in glob.glob(str(CLAUDE / "skills" / "*" / "SKILL.md")) + glob.glob(str(CLAUDE / "agents" / "*.md")):
         fm = frontmatter(read(p))
         if read(Path(p).parent / ".agent-stack").strip() == "agent-stack" and tok(len(read(p))) > BUDGET["SKILL_BODY"]:
-            add("FAIL", f"kit skill {Path(p).parent.name} size", over_detail(read(p), BUDGET["SKILL_BODY"])
+            add("FAIL", f"kit skill {Path(p).parent.name} size", over_detail(read(p), BUDGET["SKILL_BODY"], tok)
                 + "; its end is lost after a compaction, move detail to a file beside it")
         name = Path(p).parent.name if p.endswith("SKILL.md") else Path(p).stem  # agents: listed in the Agent tool
         if not re.search(r"^disable-model-invocation:\s*true", fm, re.M):
@@ -266,7 +264,7 @@ def main():
          "ENABLE_TOOL_SEARCH not false, CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS unset (MCP tools stay deferred)")
     want("RTK hook", "rtk hook claude" in json.dumps(settings.get("hooks") or {}), "PreToolUse Bash rewrite present")
     if (CLAUDE / ".i-have-adhd-always").exists():
-        add("WARN", "i-have-adhd full mode", "always-on flag injects ~1900 tok each start; compact rules live in MAIN.md")
+        add("WARN", "i-have-adhd full mode", "always-on flag injects ~1900 tok each start; compact rules live in the output style")
 
     # ---- repo settings ----
     if repo:
