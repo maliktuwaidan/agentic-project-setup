@@ -7,7 +7,7 @@
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
-#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 1800 s), then merge N;
+#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
 #   agent-forge ci           CI runs
 set -euo pipefail
@@ -79,6 +79,11 @@ head_branch() { # the PR's branch as the forge says it; empty when unknown (no c
   [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName --jq .headRefName 2>/dev/null || true
 }
 
+conflicts() { # true when the forge says PR $1 conflicts with its base; such a PR gets no CI run
+  # shortcut: gh only, like reviews; unknown counts as no conflict
+  [ "$TOOL" = gh ] && [ "$(tool pr view "$1" --json mergeable --jq .mergeable 2>/dev/null)" = CONFLICTING ]
+}
+
 cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact commands, so nobody removes twice
   local n="$1" br="$2" main wt rc=0 gone=() left=() note=""
   [ -n "$br" ] || return 0
@@ -102,7 +107,7 @@ cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact comm
 }
 
 land() { # one land per PR; wait while checks are pending, stop at the first failure, then merge (merge checks again)
-  local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-1800}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc br lock
+  local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-2700}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc br lock
   [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr land N"
   case "$POLICY" in none|ask) merge "$n" ;; esac
   lock="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/land"; mkdir -p "$lock"
@@ -116,7 +121,8 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
       0) break ;;
       8) [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
          sleep "$step"; waited=$((waited + step)) ;;
-      *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
+      *) ! conflicts "$n" || die "PR $n conflicts with its base: merge the base in, push, land again"
+         die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
     esac
   done
   merge "$n"
