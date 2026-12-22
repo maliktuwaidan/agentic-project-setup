@@ -12,11 +12,11 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"; ln -s "$KIT/repo-access.sh" "$T/bin/agent-repo-access"; ln -s "$KIT/forge.sh" "$T/bin/agent-forge"
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null >/dev/null 2>&1; }   # owner at a terminal
-# stubs: log their arguments; 'pr checks' exits with the code in $T/checks; 'pr view' prints $T/reviews or $T/head;
+# stubs: log their arguments; 'pr checks' exits with the code in $T/checks; 'pr view' prints $T/reviews, $T/head or $T/mergeable;
 # 'pr merge' fails when $T/mergefail exists; 'api graphql' prints $T/threads
 for s in gh forge; do
-  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) cat %s/head 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
-    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) cat %s/head 2>/dev/null ;; *"pr view"*mergeable*) cat %s/mergeable 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
+    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
 done
 agent-secrets init >/dev/null 2>&1
 echo "git.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$T/.ssh/known_hosts"
@@ -80,6 +80,16 @@ jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github
 echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
 grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
 echo 2 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"; ! grep -q 'no review' <<<"$out" && ok "land: reviewed PR, no warning" || no "reviewed: $out"
+echo 1 > "$T/checks"; : > "$T/calls"; echo CONFLICTING > "$T/mergeable"; out="$(agent-forge pr land 3 2>&1)"; rc=$?
+[ "$rc" != 0 ] && grep -q 'PR 3 conflicts with its base: merge the base in, push, land again' <<<"$out" && ! grep -q 'pr merge' "$T/calls" \
+  && ok "land: a conflict is named, no merge" || no "conflict rc=$rc: $out"
+for m in MERGEABLE UNKNOWN ""; do
+  echo "$m" > "$T/mergeable"; out="$(AGENT_FORGE_ASK=0 agent-forge pr land 3 2>&1)"; rc=$?
+  [ "$rc" != 0 ] && grep -q 'checks on PR 3 failed, or none were reported' <<<"$out" && ok "land: failed checks, mergeable '$m': generic text" || no "mergeable '$m' rc=$rc: $out"
+done
+echo UNKNOWN > "$T/mergeable"; (sleep 1; echo CONFLICTING > "$T/mergeable") & out="$(AGENT_FORGE_ASK=2 agent-forge pr land 3 2>&1)"
+grep -q 'PR 3 conflicts with its base' <<<"$out" && ok "land: asks again while the forge still works out the conflict" || no "unknown, then conflict: $out"
+echo 0 > "$T/checks"; rm -f "$T/mergeable"
 : > "$T/mergefail"; th() { printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[%s]}}}}}\n' "$1" > "$T/threads"; }
 th '{"isResolved":false},{"isResolved":true}'; out="$(agent-forge pr land 3 2>&1)"; rc=$?
 [ "$rc" != 0 ] && grep -q 'PR 3 has 1 unresolved review thread(s); the base branch requires resolved conversations' <<<"$out" \

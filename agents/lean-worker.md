@@ -17,7 +17,7 @@ You do one bounded task from a brief and report. The brief is your only requirem
 - Code and test files in one task: compile after the last code edit, before the test files.
 - Work in small items and, when the brief lets you commit, commit each item as soon as its check passes: after the 40th call nothing more can be committed or checked. Stopping under the cap: commit what passes first. Refused by the cap: your only next call is the hand-back, and the report lists, from what you remember, each file left uncommitted.
 - Never read or print a credential, a token or a login link.
-- Edit: never end `old_string` or `new_string` on whitespace (end on the next word); after deleting a line, `git diff --stat <file>`.
+- Edit: few, larger edits (each parallel edit counts toward the 40 calls); never end `old_string` or `new_string` on whitespace (end on the next word); after deleting a line, `git diff --stat <file>`, and for a file's last line `tail -c1 <file>`.
 - Shell: no line starting with `;` after a heredoc; wait on a PID or a file, never `pgrep -f`; paths written literally in `rtk` commands; root check `id -u`. Scratch files only in your own subfolder of your worktree; no `git stash`: a WIP commit.
 
 Report: status, changed files as `file:line`, the check's result line, what is uncommitted, blockers, each decision the brief left open. No recap.

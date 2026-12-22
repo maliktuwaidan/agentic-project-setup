@@ -12,26 +12,31 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Cost: 81% of agent tokens; 233k per call after call 40 vs 107k before
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
   Kept 2026-12-16: tightened in PR #41 and #61; another server's last 2 days show 0 of 49 agents over 40 calls. Drop when the source server's next weekly report shows it gone.
+  Kept 2026-12-22: report of 2026-12-21: 6 of 289 agents over 40 calls, 8% of agent tokens, 108k per call after call 40 vs 58k before.
 - 2026-12-14 | cost | token-usage main-context
   What: main session context median 244k per call (agent-token-usage).
   Cost: 3300 of 3608 main calls read over 150k
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
   Kept 2026-12-16: tightened in PR #61 and the context-nudge hook (PR #72); another server's last 2 days: median 179k, 2264 of 3485 over 150k (65%). Not gone.
+  Kept 2026-12-22: report of 2026-12-21: median 187k, 7183 of 10286 over 150k (70%). Not gone.
 - 2026-12-14 | cost | token-usage one-tool-calls
   What: 72% of agent calls carried one tool call (agent-token-usage).
   Cost: each extra call re-reads the context
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
   Kept 2026-12-16: another server's last 2 days: 64%. Not gone.
+  Kept 2026-12-22: report of 2026-12-21: 76%. Not gone.
 - 2026-12-14 | cost | token-usage file-reads
   What: 700 whole-file reads over 5 KB and 81 repeat reads (agent-token-usage).
   Cost: each stays in the context and is re-read on every later call
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
   Kept 2026-12-16: another server's last 2 days: 31 whole-file reads over 5 KB, 2 repeat reads. Drop when the source server's next weekly report shows a like drop.
+  Kept 2026-12-22: report of 2026-12-21: 133 whole-file reads over 5 KB, 12 repeat reads. Not gone.
 - 2026-12-14 | cost | token-usage schema-loads
   What: 31 ToolSearch loads in one session (agent-token-usage).
   Cost: loaded schemas are re-read on every call
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
   Kept 2026-12-16: another server's last 2 days show no schema-load warning. Drop when the source server's next weekly report shows it gone.
+  Kept 2026-12-22: report of 2026-12-21: 31 loads in one session. Not gone.
 
 <!-- from server-b9f5f3, synced 2026-12-16 -->
 - 2026-12-16 | hiccup | kit CI, openSUSE Leap 15.6 install job
@@ -387,3 +392,29 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-21 | gotcha | gh pr checks --watch
   What: `gh pr checks N --watch` right after a push exits 1 with "no checks reported".
   Rule: The land step waits until checks are registered.
+
+<!-- retro of 2026-12-22 -->
+- 2026-12-20 | cost | a side session started with the whole conversation
+  What: a side session was started as a copy of a long conversation: its first reply already read 168k, where a fresh start on that server reads about 81k.
+  Cost: 84 main calls at a 179k median context, 14.7M tokens, 1 session (agent-token-usage --session, agent-hiccups B3)
+  Rule: a session whose own context is over 100k starts side sessions fresh with a full brief; a PreToolUse check on the start tool refuses the copy above that size.
+  Kept 2026-12-22: not built; the hook on the start tool adds the worktree list and the detach line, it does not look at a copy.
+- 2026-12-20 | cost | plan task size against the 40-call cap
+  What: a plan sized its tasks by page; 13 of 80 build agents stopped at the 40-call cap and continuation agents followed; one task took 9 agents, another 15.
+  Cost: agents read 99.7M tokens in 1,500 calls, 1 session (agent-token-usage --session; per-agent cost not measured)
+  Rule: a plan check reads the task table and refuses a task that names more than 4 files or more than one page.
+  Kept 2026-12-22: not built; the size rule in `token-cost` section 2 is prose only.
+- 2026-12-22 | hiccup | E4 auto-mode "no verdict" after the output hook's rewrite, measured
+  What: the refusal comes only in a response with 2 or more calls where one is rewritten by the output hook and another is under review: 0 of 2,589 one-call responses, 13 of 479 multi-call Bash responses in auto mode, 0 of 380 in bypass mode (4 days of transcripts). A wrapper that skips the rewrite in auto mode works on stdin tests, but two real pairs did not reproduce the refusal, so nothing shows that it helps, and it would drop the output savings in every auto-mode session.
+  Cost: 28 refused calls in 8 of 11 sessions on 2026-12-21, each resent alone (agent-hiccups)
+  Rule: keep the resend-alone rule (`lean-worker`).
+  Kept 2026-12-22: no fix wired; measure the E4 count again after the next Claude Code update.
+- 2026-12-22 | hiccup | told to hand over, went on past 250k
+  What: told over 250k context to hand over, a session said "three or four calls" and made 46 more.
+  Cost: 46 calls, peak context 379k, 1 session
+  Rule: over 250k the next step is the hand-off itself, not an estimate of the calls left.
+  Kept 2026-12-22: the context gate refuses only agents, workflows and `agent-forge pr land`; measure the next week before widening it to a project's own landing script.
+- 2026-12-22 | gotcha | `mcp-share.sh` `stop()` hides a bridge that still runs
+  What: `stop()` checks the port 10 times and returns 0 also when the bridge still answers after the last check, with no message (function run alone with a bridge that always answers: exit 0). Without systemd, `restart` then starts no new bridge, because `start` skips a port that answers.
+  Rule: `stop()` ends with an error that names the port when it still answers.
+  Kept 2026-12-22: confirmed, not fixed.
