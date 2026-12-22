@@ -38,7 +38,7 @@ STARTED = re.compile(r"session_id\W{1,6}(local_[\w-]+)")   # "(session_id: local
 KIDS = re.compile(r"(?:\bas session |\byou started \()(local_[\w-]+)")   # app notes: a clicked card, a started session's turn note
 DETACH = ("Session {} started from this one: detach it in this turn (detach_session) unless a named later step in this session "
           "needs its result; if its brief does not say it reports to the owner, tell it so (token-cost section 1).")
-LAND = re.compile(r"\bagent-forge\s+pr\s+land\b")
+LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?agent-forge\s+pr\s+land\b")   # at a command start: a grep or echo of it passes
 GATE = ("Context is {}k tokens (over {}k): no new agent, workflow or ship from this session. Hand off instead: write what is done "
         "and what is left to the plan or state file, then a fresh session that reads only that file does the rest (start_session, "
         "or hand_off_to_session), or ask the owner (wrap-up or the question tool) (token-cost section 1).")
@@ -99,9 +99,12 @@ def untold(sid, ids, remember=False):
         seen = []
     new = [i for i in dict.fromkeys(ids) if i not in seen]
     if remember and new:
-        os.makedirs(state_dir(), exist_ok=True)
-        with open(f, "a") as fh:
-            fh.write("".join(i + "\n" for i in new))
+        try:
+            os.makedirs(state_dir(), exist_ok=True)
+            with open(f, "a") as fh:
+                fh.write("".join(i + "\n" for i in new))
+        except OSError:   # an unusable state dir must not drop the lines being printed
+            pass
     return new
 
 
@@ -251,10 +254,7 @@ def main():
     if isinstance(prompt, str):
         notes = NOTES.match(prompt)
         if notes and limit > 0 and sid:
-            try:
-                kids = untold(sid, KIDS.findall(notes[0]))
-            except OSError:
-                kids = []
+            kids = untold(sid, KIDS.findall(notes[0]))
         prompt = prompt[notes.end():] if notes else prompt
         if NOT_TYPED.match(prompt) or notes and (not prompt.strip() or APP.search(prompt)):   # a tag, or notes with nothing typed after them
             if kids:   # a side-session note: the detach line only, never a reminder or a block

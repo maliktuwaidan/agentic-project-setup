@@ -13,6 +13,8 @@ rpre "$T/g251.jsonl" Workflow '{"script":"x"}'; denied && ok "gate: Workflow ove
 rpre "$T/g251.jsonl" Bash "$LAND"; denied && ok "gate: ship tail over 250k refused" || no "gate land: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"cd /x && rtk agent-forge  pr land 7 --wait"}'; denied && ok "gate: ship tail inside a chain refused" || no "gate land chain: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"agent-forge pr checks 12; git status"}'; quiet && ok "gate: other Bash passes" || no "gate other Bash: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"grep -rn \"agent-forge pr land\" docs/; echo agent-forge pr land"}'; quiet && ok "gate: a command that only mentions the ship tail passes" || no "gate mention: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"git push\nagent-forge pr land 3"}'; denied && ok "gate: ship tail on its own line refused" || no "gate newline land: $out"
 rpre "$T/g249.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: Agent under 250k passes" || no "gate under: $out"
 rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{"agent_id":"a1"}'; quiet && ok "gate: subagent passes" || no "gate subagent: $out"
 rpre "/x/subagents/agent-1.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: subagent transcript passes" || no "gate subagents path: $out"
@@ -53,5 +55,8 @@ runp "$T/giant.jsonl" k3 "$NOTE$EV"; dline local_bbbb2222 && ! blocked && ok "no
 runp "$T/d250.jsonl" k4 "$CARD"$'\n''Next task'; dline local_aaaa1111 && grep -qF 'Context is 250k' <<<"$out" && ok "card note before a typed prompt: detach and reminder" || no "card + typed: $out"
 OLD=(AGENT_CONTEXT_NUDGE=0); runp "$T/g249.jsonl" k5 "$NOTE$EV"; OLD=(); quiet && ok "note, nudge off: silent" || no "note nudge off: $out"
 runp "$T/g249.jsonl" "" "$NOTE$EV"; quiet && ok "note, no session id: silent" || no "note no sid: $out"
+out="$(jq -nc --arg t "$T/d250.jsonl" --arg p "$CARD"$'\n''Next task' '{hook_event_name:"UserPromptSubmit",transcript_path:$t,session_id:"k6",prompt:$p}' | env XDG_STATE_HOME=/dev/null "${N[@]}" 2>&1)"; rc=$?
+dline local_aaaa1111 && grep -qF 'Context is 250k' <<<"$out" && ok "state dir unwritable: detach and reminder still printed" || no "unwritable state, prompt: ($rc) $out"
+runst "$T/g249.jsonl" "$(jq -nc --arg s "$S" '$s')" XDG_STATE_HOME=/dev/null; detach && ok "state dir unwritable: start detach line still printed" || no "unwritable state, start: $out"
 runst "$T/g249.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach || no "start for note: $out"
 runp "$T/g249.jsonl" st "${NOTE//bbbb2222-0000-0000-0000-000000000000/00000000-1111-2222-3333-444444444444}$EV"; quiet && ok "note of a session started here (already told): silent" || no "started then note: $out"
