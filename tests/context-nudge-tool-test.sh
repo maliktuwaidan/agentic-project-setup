@@ -27,6 +27,8 @@ runt "$T/t200.jsonl" a; grep -qF 'Context is 200k tokens' <<<"$out" && ok "+50k:
 runt "$T/t200.jsonl" a; silent && ok "+50k second call: silent" || no "+50k again: $out"
 runt "$T/t260.jsonl" a; grep -qF 'Context is 260k tokens' <<<"$out" && ok "next step: reminds again" || no "next step: $out"
 runt "$T/t260.jsonl" b; grep -qF 'Context is 260k' <<<"$out" && ok "session with no state: reminds at its step" || no "no state: $out"
+runt "$T/t260.jsonl" b2 '{}' AGENT_CONTEXT_GATE=250k; grep -qF 'fresh session' <<<"$out" && ! grep -qF 'fresh agent' <<<"$out" && ok "over the dispatch gate: a fresh session, not an agent" || no "over gate: $out"
+runt "$T/t200.jsonl" b3 '{}' AGENT_CONTEXT_GATE=250k; grep -qF 'fresh agent' <<<"$out" && ok "under the dispatch gate: a fresh agent" || no "under gate: $out"
 runt "$T/t260.jsonl" c '{"agent_id":"sub1"}'; silent && ok "subagent (agent_id): silent" || no "agent_id: $out"
 runt "$T/t260.jsonl" m '{"agent_type":"my-agent"}'; grep -qF 'Context is 260k' <<<"$out" && ok "main session run with --agent (agent_type, no agent_id): reminds" || no "agent_type main: $out"
 runt "$T/t260.jsonl" k; runt "$T/t120.jsonl" k; runt "$T/t150.jsonl" k   # compaction: 260k, then under the limit, then back at it

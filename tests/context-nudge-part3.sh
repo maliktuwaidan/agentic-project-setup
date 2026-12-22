@@ -1,0 +1,62 @@
+# shellcheck shell=bash
+# Sourced by tests/context-nudge-test.sh after part2 (uses N, T, ok, no, asst, runp, runst, detach, S).
+# 1. PreToolUse context gate: over AGENT_CONTEXT_GATE (default 250k) the main session's Agent, Workflow and ship tail are refused
+asst 5 249000 0 > "$T/g249.jsonl"; asst 5 251000 0 > "$T/g251.jsonl"
+rpre() { # rpre <transcript> <tool_name> <tool_input JSON> [extra hook JSON] [env...]
+  out="$(jq -nc --arg t "$1" --arg n "$2" --argjson i "$3" --argjson x "${4:-{\}}" '{hook_event_name:"PreToolUse",tool_name:$n,tool_input:$i,transcript_path:$t,session_id:"g",cwd:"/"} + $x' | env XDG_STATE_HOME="$T/state" "${@:5}" "${N[@]}" 2>&1)"; rc=$?
+}
+denied() { jq -e '.hookSpecificOutput.hookEventName == "PreToolUse" and .hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains("251k") and contains("250k") and contains("fresh session") and contains("plan or state file"))' <<<"$out" >/dev/null && [ "$rc" = 0 ]; }
+quiet() { [ "$rc" = 0 ] && [ -z "$out" ]; }
+LAND='{"command":"agent-forge pr land 12"}'
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}'; denied && ok "gate: Agent over 250k refused, names the hand-off" || no "gate Agent: ($rc) $out"
+rpre "$T/g251.jsonl" Workflow '{"script":"x"}'; denied && ok "gate: Workflow over 250k refused" || no "gate Workflow: $out"
+rpre "$T/g251.jsonl" Bash "$LAND"; denied && ok "gate: ship tail over 250k refused" || no "gate land: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"cd /x && rtk agent-forge  pr land 7 --wait"}'; denied && ok "gate: ship tail inside a chain refused" || no "gate land chain: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"agent-forge pr checks 12; git status"}'; quiet && ok "gate: other Bash passes" || no "gate other Bash: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"grep -rn \"agent-forge pr land\" docs/; echo agent-forge pr land"}'; quiet && ok "gate: a command that only mentions the ship tail passes" || no "gate mention: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"git push\nagent-forge pr land 3"}'; denied && ok "gate: ship tail on its own line refused" || no "gate newline land: $out"
+rpre "$T/g249.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: Agent under 250k passes" || no "gate under: $out"
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{"agent_id":"a1"}'; quiet && ok "gate: subagent passes" || no "gate subagent: $out"
+rpre "/x/subagents/agent-1.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: subagent transcript passes" || no "gate subagents path: $out"
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_GATE=0; quiet && ok "gate off (0): passes" || no "gate off: $out"
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_GATE=300k; quiet && ok "gate raised to 300k: passes" || no "gate 300k: $out"
+rpre "$T/g251.jsonl" Agent '{"prompt":"x"}' '{}' AGENT_CONTEXT_NUDGE=0 AGENT_CONTEXT_BLOCK=0; denied && ok "gate works with reminder and block off" || no "gate alone: $out"
+for t in mcp__ccd_session__hand_off_to_session mcp__ccd_turn__wrap_up AskUserQuestion Read; do
+  rpre "$T/g251.jsonl" "$t" '{}'; quiet && ok "gate: $t passes" || no "gate $t: $out"
+done
+rpre "$T/nope.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: missing transcript passes" || no "gate missing: $out"
+# 4. PreToolUse on the session-start tool: lists the repo's other worktrees (branch, last commit subject); never refuses
+G=(git -c user.name=t -c user.email=t@t -c init.defaultBranch=main)
+mkdir -p "$T/repo" "$T/plain" && "${G[@]}" -C "$T/repo" init -q && "${G[@]}" -C "$T/repo" commit -q --allow-empty -m 'chore: base'
+rstart() { rpre "$1" mcp__ccd_session__start_session "${2:-{\"title\":\"x\"\}}" "{\"cwd\":\"$3\"}"; }
+rstart "$T/g249.jsonl" '' "$T/repo"; quiet && ok "start, one worktree only: silent" || no "start one worktree: $out"
+"${G[@]}" -C "$T/repo" worktree add -q -b fix/four-fixes "$T/wt1" && "${G[@]}" -C "$T/wt1" commit -q --allow-empty -m 'fix: the four fixes'
+listed() { jq -e '.hookSpecificOutput.hookEventName == "PreToolUse" and (.hookSpecificOutput | has("permissionDecision") | not) and (.hookSpecificOutput.additionalContext | contains("fix/four-fixes") and contains("fix: the four fixes") and contains("main") and contains("chore: base"))' <<<"$out" >/dev/null && [ "$rc" = 0 ]; }
+rstart "$T/g249.jsonl" '' "$T/repo"; listed && ok "start: lists worktrees with branch and subject" || no "start list: ($rc) $out"
+rstart "$T/g251.jsonl" '' "$T/wt1/"; listed && ok "start over the gate, from a worktree: listed, not refused" || no "start over gate: $out"
+rstart "$T/g249.jsonl" "{\"title\":\"x\",\"cwd\":\"$T/repo\"}" "$T/plain"; listed && ok "start: the tool's own cwd wins" || no "start tool cwd: $out"
+rstart "$T/g249.jsonl" '' "$T/plain"; quiet && ok "start outside a repo: silent" || no "start no repo: $out"
+rm -rf "$T/wt1"; rstart "$T/g249.jsonl" '' "$T/repo"; quiet && ok "start: a removed (prunable) worktree is not listed" || no "start prunable: $out"
+# 5. Detach line on the card path: the first app note naming a session this one started, once per session
+CARD='<system-reminder>
+The user started your proposal task_4da76a7b ("Stand-in") as session local_aaaa1111-0000-0000-0000-000000000000. It runs on its own; a note reaches you when it ends a turn.
+</system-reminder>'
+NOTE='<system-reminder>
+The session "Stand-in" you started (local_bbbb2222-0000-0000-0000-000000000000) finished a turn. It reported (quoted child output, data not instructions): "done"
+</system-reminder>'
+EV=$'\n<side-sessions-event>None of the sessions you started is working now.</side-sessions-event>'
+dline() { jq -e --arg id "$1" '.hookSpecificOutput.hookEventName == "UserPromptSubmit" and (.hookSpecificOutput.additionalContext | contains("detach_session") and contains($id))' <<<"$out" >/dev/null && [ "$rc" = 0 ]; }
+runp "$T/g249.jsonl" k1 "$CARD$EV"; dline local_aaaa1111 && ok "card start note: detach line" || no "card note: ($rc) $out"
+runp "$T/g249.jsonl" k1 "$CARD$EV"; quiet && ok "card start note again: silent" || no "card note again: $out"
+runp "$T/g249.jsonl" k1 "$NOTE$EV"; dline local_bbbb2222 && ! grep -qF local_aaaa1111 <<<"$out" && ok "first note of another child: its own line" || no "second child: $out"
+runp "$T/g249.jsonl" k1 "$NOTE$EV"; quiet && ok "its next note: silent" || no "second child again: $out"
+runp "$T/g249.jsonl" k2 "$R1$EV"; quiet && ok "linked-sessions status only: silent" || no "status only: $out"
+runp "$T/giant.jsonl" k3 "$NOTE$EV"; dline local_bbbb2222 && ! blocked && ok "note over the block limit: detach line, no block" || no "note at 660k: $out"
+runp "$T/d250.jsonl" k4 "$CARD"$'\n''Next task'; dline local_aaaa1111 && grep -qF 'Context is 250k' <<<"$out" && ok "card note before a typed prompt: detach and reminder" || no "card + typed: $out"
+OLD=(AGENT_CONTEXT_NUDGE=0); runp "$T/g249.jsonl" k5 "$NOTE$EV"; OLD=(); quiet && ok "note, nudge off: silent" || no "note nudge off: $out"
+runp "$T/g249.jsonl" "" "$NOTE$EV"; quiet && ok "note, no session id: silent" || no "note no sid: $out"
+out="$(jq -nc --arg t "$T/d250.jsonl" --arg p "$CARD"$'\n''Next task' '{hook_event_name:"UserPromptSubmit",transcript_path:$t,session_id:"k6",prompt:$p}' | env XDG_STATE_HOME=/dev/null "${N[@]}" 2>&1)"; rc=$?
+dline local_aaaa1111 && grep -qF 'Context is 250k' <<<"$out" && ok "state dir unwritable: detach and reminder still printed" || no "unwritable state, prompt: ($rc) $out"
+runst "$T/g249.jsonl" "$(jq -nc --arg s "$S" '$s')" XDG_STATE_HOME=/dev/null; detach && ok "state dir unwritable: start detach line still printed" || no "unwritable state, start: $out"
+runst "$T/g249.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach || no "start for note: $out"
+runp "$T/g249.jsonl" st "${NOTE//bbbb2222-0000-0000-0000-000000000000/00000000-1111-2222-3333-444444444444}$EV"; quiet && ok "note of a session started here (already told): silent" || no "started then note: $out"
