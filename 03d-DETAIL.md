@@ -6,7 +6,7 @@
 
 The question goes into a question round before the approval. Options in this order: "a fresh session that reads only the plan path (recommended)", then "build here". Answer "fresh": write the plan, give its path, stop; the owner starts the session. After the approval the app refuses a session card: offer in text.
 
-Over 200k, the "build here" option states its price in the option text: subagents are refused over 250k, so the session builds alone, and each step reads the whole context. The design is replaced after the answer: ask again. Why: 2026-12-23, "build here" was picked at 240k, the design was replaced at 259k and the plan approved at 282k with no new question: 106 main calls, 52.4M tokens, context up to 772k.
+Over 200k, the "build here" option states its price in the option text: subagents are refused over 250k, so the session builds alone, and each step reads the whole context. The design is replaced after the answer: ask again. Why: 2026-12-23, "build here" was picked at 240k, the design was replaced at 259k and the plan approved at 282k with no new question; the whole session took 106 main calls and 52.4M tokens, context up to 772k.
 
 ## 2.9 Building to a reference design (mockup, template, screenshot)
 
