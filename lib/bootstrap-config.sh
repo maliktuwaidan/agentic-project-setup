@@ -223,7 +223,7 @@ install_config() {
   mkdir -p "$HOME/.ssh" "$HOME/.config/gh" && chmod 700 "$HOME/.ssh"
 
   # settings.json: env, hooks, permissions. Ordered union keeps "!" carve-outs after their rules.
-  merge_settings "$CLAUDE_DIR/settings.json"
+  merge_settings "$CLAUDE_DIR/settings.json"; add_shot_guard "$CLAUDE_DIR/settings.json"
   log "merged env, hooks and permissions (all Bash allowed, no sandbox) into $CLAUDE_DIR/settings.json"
 
   # ponytail default level

@@ -118,6 +118,7 @@ verify() {
   chk "call cap hook (all tools)" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "*") | .hooks[]?.command | select(contains("bin/agent-call-cap"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "call cap denies a subagent past its cap" grep -q '"deny"' <<<"$(d="$(mktemp -d)"; for _ in 1 2; do printf '{"agent_id":"verify"}' | XDG_STATE_HOME="$d" AGENT_CALL_CAP=1 "$BIN_DIR/agent-call-cap"; done 2>&1; rm -rf "$d")"
   chk "call cap lets the report call pass" test -z "$(d="$(mktemp -d)"; for t in Read SubagentHandback; do printf '{"agent_id":"verify","tool_name":"%s"}' "$t" | XDG_STATE_HOME="$d" AGENT_CALL_CAP=1 "$BIN_DIR/agent-call-cap"; done 2>&1; rm -rf "$d")"
+  chk "shot guard refuses a full-page picture" shot_guard_ok "$CLAUDE_DIR/settings.json"
   chk "secret guard denies ~/.ssh" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"cat ~/.ssh"}}' | AGENT_SECRET_GUARD=1 "$BIN_DIR/agent-secret-guard" 2>&1)"
   chk "context nudge hook once" jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "context nudge on every tool call" jq -e '[.hooks.PostToolUse[]? | select(.matcher == "*") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
