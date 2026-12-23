@@ -34,7 +34,7 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 
 | Component | Turns on when | Adds |
 |---|---|---|
-| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `scripts/e2e-push.sh` (lefthook pre-push, only when the push has web files; the server keeps Chromium), `e2e` CI job every 3 days, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only) |
+| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `scripts/e2e-push.sh` (lefthook pre-push, only when the push has web files that did not pass here yet; the server keeps Chromium), `e2e` CI job every 3 days, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only, several checks in one call) |
 | `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
 | `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
 | `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |

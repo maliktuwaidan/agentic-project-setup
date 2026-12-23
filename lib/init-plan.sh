@@ -167,6 +167,12 @@ put() { # put <path>  (content on stdin), never overwrite, never re-create an ow
   if [ -n "${PREV_FILE[$p]:-}" ]; then REMOVED+=("$p"); cat >/dev/null; return 0; fi
   mkdir -p "$(dirname "$p")"; cat > "$p"; WROTE+=("$p")
 }
+renew() { # renew <path> <sha256>...: an unchanged copy from an earlier kit goes, so the put after it writes the new one
+  local p="$1" s h; shift
+  [ -f "$p" ] || return 0
+  s="$(sed -e 's|^WEB=".*"$|WEB=|' -e 's|web files in .* (diff|(diff|' -e 's/|| echo origin\/[^)]*)/)/' -e "s|'npm ci' in .*, then|then|" "$p" | sha256sum)"
+  for h in "$@"; do [ "${s%% *}" != "$h" ] || { rm -f "$p"; unset "PREV_FILE[$p]"; return 0; }; done
+}
 wrote() { local w; for w in "${WROTE[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
 ignore_line() { # add a .gitignore line once
   touch .gitignore
