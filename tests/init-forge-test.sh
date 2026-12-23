@@ -77,5 +77,7 @@ new_repo ""; printf 'defp deps, do: [\n  {:jason, "~> 1.4"}\n]\n' > "$T/repo/mix
 grep -q 'release type: elixir)' "$T/out" && grep -qE '^web +no ' "$T/out" && ok "plain mix.exs: release type elixir, web off" || no "plain mix.exs"
 new_repo ""; printf 'defp deps, do: []\n' > "$T/repo/mix.exs"; printf '[workspace]\nmembers = ["native/x_nif"]\n' > "$T/repo/Cargo.toml"; plan
 grep -q 'release type: elixir)' "$T/out" && ok "mix.exs + NIF Cargo workspace: release type elixir" || no "mix.exs + Cargo.toml"
+new_repo ""; printf 'defp deps, do: [\n  {:phoenix, "~> 1.7"}\n]\n' > "$T/repo/mix.exs"; echo '{"devDependencies":{"@playwright/test":"1.66.0"}}' > "$T/repo/package.json"; plan
+grep -q 'release type: elixir)' "$T/out" && ok "mix.exs + package.json for tests: release type elixir" || no "mix.exs + package.json"
 
 exit "$fails"

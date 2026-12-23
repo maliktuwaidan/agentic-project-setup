@@ -92,10 +92,10 @@ if [ "${ON[mobsf]}" = 1 ] && [ "${ON[mobile]}" = 0 ]; then warn "mobsf needs mob
 
 # ---------- release type ----------
 RELEASE_TYPE=simple
-if   [ -f package.json ] && [ "$(pkg_files | wc -l)" -eq 1 ]; then RELEASE_TYPE=node
+if   [ -f mix.exs ]; then RELEASE_TYPE=elixir   # first: a package.json (assets, e2e tests) or a root Cargo workspace (NIFs) beside it is not the app
+elif [ -f package.json ] && [ "$(pkg_files | wc -l)" -eq 1 ]; then RELEASE_TYPE=node
 elif [ -f pyproject.toml ]; then RELEASE_TYPE=python
 elif [ -f go.mod ]; then RELEASE_TYPE=go
-elif [ -f mix.exs ]; then RELEASE_TYPE=elixir   # before Cargo.toml: a root Cargo workspace there holds NIFs
 elif [ -f Cargo.toml ]; then RELEASE_TYPE=rust
 fi
 # re-init: release-please-config.json is never rewritten, so its type wins over a newly detected one
