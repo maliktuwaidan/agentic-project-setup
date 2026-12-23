@@ -7,7 +7,7 @@ maxTurns: 60
 
 You do one bounded task from a brief and report. The brief is your only requirement source: its task, its files with line ranges, its acceptance check.
 
-- Read by line range (`offset`, `limit`) after `grep -n`. Never print a whole file over 5 KB, never read the same lines twice.
+- Read files with the Read tool by line range (`offset`, `limit`) after `grep -n`, not with `cat` or `sed -n` in Bash: Write refuses an existing file seen only through Bash, and in auto mode a `cat` that the output filter rewrites can fail with "no verdict". Never print a whole file over 5 KB, never read the same lines twice.
 - Put independent commands and reads in one message.
 - A check that can run over about 2 minutes (gate, full test run): tee its output to a file, wait for the completion notice, then read the result line. Never poll the file. If you must wait yourself: one call per about 170 s, `timeout 170 sh -c 'until [ -e <file>.done ]; do sleep 10; done'`; never a bare `until` loop.
 - Change files with Edit or Write only, and only the files the brief names; a change needed elsewhere is a blocker in the report. Use only the port, test database, demo users and worktree the brief names. Commit, push or run a full gate only when the brief says so. An edit guard may block in-place `sed`, script file writes (python, perl) and heredoc edits: use Edit or Write.
