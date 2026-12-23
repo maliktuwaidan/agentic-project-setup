@@ -94,3 +94,27 @@ install_browsers() { # install_browsers <prereqs 0|1> [on|off]
 chromium_ok() { # verify: the headless shell exists, finds all its libraries and renders a page
   pw_dir_ok && [ -n "$(pw_shell_bin)" ] && [ -z "$(chromium_missing_libs)" ] && chromium_starts
 }
+
+# agent-shot-guard (decision 62): a PreToolUse hook on browser_take_screenshot that refuses the shots that cost thousands of
+# tokens: the full page, device pixels, or main, body or html as target. AGENT_SHOT_GUARD=0 turns it off.
+# shellcheck disable=SC2016  # expanded by the hook's shell, not here
+SHOT_HOOK_CMD='[ "${AGENT_SHOT_GUARD:-1}" = 0 ] || jq -c '\''(.tool_input // {}) as $i
+  | if $i.fullPage == true or $i.scale == "device" or (($i.target // "") | tostring | test("^\\s*(main|body|html)\\s*$"; "i"))
+    then {hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason:
+      "This picture costs up to 4,784 tokens. Take the part that changed (target), or the viewport (1,196). Layout: numbers from browser_evaluate. The owner wants the whole page as a file: page.screenshot({path, fullPage: true}) in browser_run_code_unsafe, then send the file, do not read it. AGENT_SHOT_GUARD=0 turns this off."}}
+    else empty end'\'' 2>/dev/null || true'
+
+add_shot_guard() { # add_shot_guard <settings.json>: runs after merge_settings; your own hooks stay
+  local s="$1"
+  jq --arg cmd "$SHOT_HOOK_CMD" '.hooks.PreToolUse = ((.hooks.PreToolUse // [])
+      | map(select((.hooks // []) | map(.command // "") | any(contains("AGENT_SHOT_GUARD")) | not)))
+    + [{"matcher":"mcp__.*__browser_take_screenshot","hooks":[{"type":"command","command":$cmd,"timeout":10}]}]' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+}
+
+shot_guard_ok() { # verify: the hook is there once, refuses a full page and lets an element pass
+  local cmd
+  cmd="$(jq -r '[.hooks.PreToolUse[]?.hooks[]?.command // "" | select(contains("AGENT_SHOT_GUARD"))] | if length == 1 then .[0] else "" end' "$1")"
+  [ -n "$cmd" ] || return 1
+  grep -q '"deny"' <<<"$(echo '{"tool_input":{"fullPage":true}}' | AGENT_SHOT_GUARD=1 sh -c "$cmd")" \
+    && [ -z "$(echo '{"tool_input":{"target":"e12"}}' | AGENT_SHOT_GUARD=1 sh -c "$cmd")" ]
+}

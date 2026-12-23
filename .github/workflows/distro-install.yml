@@ -98,6 +98,7 @@ jobs:
           bash tests/context-nudge-tool-test.sh "$PWD"
           bash tests/secret-guard-test.sh "$PWD"
           bash tests/wait-guard-test.sh "$PWD"
+          bash tests/shot-guard-test.sh "$PWD"
           bash tests/call-cap-test.sh "$PWD"
           bash tests/security-schedule-test.sh "$PWD"
           bash tests/e2e-push-test.sh "$PWD"
