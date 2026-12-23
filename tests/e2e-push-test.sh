@@ -71,6 +71,8 @@ again() { grep -q 'already passed here' <<<"$(run)"; }
 run >/dev/null; again && ok "same files after a pass: skipped" || no "same files tested twice"
 echo x > "$R/web/new.css"; again && no "uncommitted file: skipped" || ok "uncommitted file: runs"; rm "$R/web/new.css"
 grep -q E2E-RAN <<<"$(cd "$R" && PATH="$T/bin:$PATH" BASE_URL=http://x sh scripts/e2e-push.sh 2>&1)" && ok "BASE_URL: runs" || no "BASE_URL skipped"
+echo ".env" >> "$R/.gitignore"; g commit -qam "chore: ignore"; run >/dev/null; again || no "setup: clean pass"
+echo "API=2" > "$R/web/.env"; again && no "changed .env: skipped" || ok "changed .env (ignored by git): runs"; rm "$R/web/.env"
 change web/c.css; (cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1)
 again && no "a failed run counted as passed" || ok "after a failed run: runs again"
 change web/d.css; rm -rf "$R/web/node_modules"; grep -q "npm ci" <<<"$(cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1)" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
