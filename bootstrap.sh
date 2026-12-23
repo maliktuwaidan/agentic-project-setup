@@ -48,6 +48,7 @@ RTK_REF="v1.4.0"   # 2026-12-16
 RTK_INSTALL_SHA="421809b558208d823054754db0dafcbf2b47cdf1fee8b78dc7232066048dd844"   # sha256 of install.sh at the tag (same script at v1.3.0 and v1.4.0, hashed 2026-12-19); the script checks the binary against the release checksums.txt
 ICM_REF="8bc2f5610d3843b3ffa31a142effe6b6337fef3c"  # RinDig/icm-architect: no tags upstream, pinned by commit SHA
 ZIZMOR_PY="1.33.1"
+PILLOW_PY="13.0.0"      # agent-image-fit (decision 63), in its own venv
 GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to 3.14; uv fetches one if the distro has none
 
 # security tools: version + sha256 per arch (x86_64 | aarch64), checked against upstream checksum files
@@ -171,6 +172,8 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 . "$HERE/lib/bootstrap-plugins.sh"
 # shellcheck source=lib/bootstrap-config.sh
 . "$HERE/lib/bootstrap-config.sh"
+# shellcheck source=lib/bootstrap-image.sh
+. "$HERE/lib/bootstrap-image.sh"
 # shellcheck source=lib/bootstrap-style.sh
 . "$HERE/lib/bootstrap-style.sh"
 # shellcheck source=lib/bootstrap-verify.sh
@@ -218,6 +221,7 @@ main() {
   install_agents
   install_config
   install_output_style
+  install_image_fit
   setup_access "$priv" "$ghgit"
   setup_auto_update "$auto"
   setup_token_report "$tokrep"

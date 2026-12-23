@@ -66,4 +66,6 @@ if ! ls /lib/ld-musl-* >/dev/null 2>&1; then
   "$b" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom 'data:text/html,<p>ok</p>' 2>/dev/null \
     | grep -q '<p>ok</p>' || { echo "[distro-test] Chromium does not start"; exit 1; }
 fi
+# decision 63: Pillow has a wheel for this libc and CPU, and the picture hook works
+"$HOME/agent-stack/bootstrap.sh" --verify 2>&1 | grep -q 'PASS.*agent-image-fit' || { echo "[distro-test] agent-image-fit does not work"; exit 1; }
 echo "[distro-test] PASS $(. /etc/os-release && echo "$PRETTY_NAME") $(uname -m) user=$(id -un)"
