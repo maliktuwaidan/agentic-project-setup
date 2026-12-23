@@ -64,16 +64,48 @@ g switch -q main; g switch -qc b2; change src/a.ts; grep -q 'skipped' <<<"$(run)
 g switch -q main; g switch -qc b3; change web/src/x/a.ts; grep -q E2E-RAN <<<"$(run)" && ok "new branch, web file: runs" || no "web file"
 g push -q -u origin b3 2>/dev/null; change NOTES.md; grep -q skipped <<<"$(run)" && ok "pushed branch, docs since last push: skipped" || no "pushed branch docs"
 change web/b.css; grep -q E2E-RAN <<<"$(run)" && ok "pushed branch, web since last push: runs" || no "pushed branch web"
+rm -f "$R/.git/e2e-pass"
 (cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1) && no "failing e2e must block" || ok "failing e2e blocks the push"
-rm -rf "$R/web/node_modules"; grep -q "npm ci" <<<"$(cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1)" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
+# decision 61: the same files are not tested twice; a failure, an uncommitted file or BASE_URL never counts as passed
+again() { grep -q 'already passed here' <<<"$(run)"; }
+run >/dev/null; again && ok "same files after a pass: skipped" || no "same files tested twice"
+echo x > "$R/web/new.css"; again && no "uncommitted file: skipped" || ok "uncommitted file: runs"; rm "$R/web/new.css"
+grep -q E2E-RAN <<<"$(cd "$R" && PATH="$T/bin:$PATH" BASE_URL=http://x sh scripts/e2e-push.sh 2>&1)" && ok "BASE_URL: runs" || no "BASE_URL skipped"
+change web/c.css; (cd "$R" && PATH="$T/bin:$PATH" E2E_RC=1 sh scripts/e2e-push.sh >/dev/null 2>&1)
+again && no "a failed run counted as passed" || ok "after a failed run: runs again"
+change web/d.css; rm -rf "$R/web/node_modules"; grep -q "npm ci" <<<"$(cd "$R" && PATH="$T/bin:$PATH" sh scripts/e2e-push.sh 2>&1)" && ok "missing node_modules: tells to run npm ci" || no "missing node_modules"
 
 # older .mcp.json from the kit (Google Chrome default) gets the browser arg; an owner entry stays
-jq '.mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
+jq '.mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium" and . != "--idle-timeout" and . != "300000"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
 (cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out3" 2>&1)
 jq -e '.mcpServers.playwright.args | index("chromium") != null' "$R/.mcp.json" >/dev/null && ok "kit MCP entry from #50 upgraded" || no "old MCP entry"
 jq '.mcpServers.playwright.args += ["--viewport-size","800x600"] | .mcpServers.playwright.args |= map(select(. != "--browser" and . != "chromium"))' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
 (cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out4" 2>&1)
 jq -e '.mcpServers.playwright.args | index("--viewport-size") != null' "$R/.mcp.json" >/dev/null && ok "owner-changed MCP entry kept" || no "owner MCP entry"
+
+# decision 61: unchanged files of an earlier kit are renewed, edited ones stay
+jq '.mcpServers.playwright.args = ["-y","@playwright/mcp@0.0.87","--headless","--isolated","--image-responses","allow","--console-level","error","--codegen","none","--no-webmcp","--browser","chromium"]' "$R/.mcp.json" > "$T/m.json" && cp "$T/m.json" "$R/.mcp.json"
+# back to the old text, by the change of decision 61 in reverse
+python3 - "$R" <<'PY'
+import re,sys,pathlib
+R=pathlib.Path(sys.argv[1])
+def sub(f,pairs):
+    s=(R/f).read_text()
+    for a,b in pairs:
+        s,n=re.subn(a,lambda m:b,s,flags=re.S); assert n==1,(f,a)
+    (R/f).write_text(s)
+sub("scripts/e2e-push.sh",[(r"# Files that already passed here.*?skipped\"; exit 0; fi\ncd","cd"),(r'\n\[ -z "\$tree" \][^\n]*',"")])
+sub("web/playwright.config.ts",[(r"  // An agent reads.*?baseURL, contextOptions.*?\},\n","  reporter: process.env.CI ? 'github' : 'list',\n  use: { baseURL },\n")])
+sub("web/tests/e2e/smoke.spec.ts",[(r"  // Rule, count.*?`\);\n","  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');\n")])
+PY
+echo "// mine" >> "$R/.claude/rules/browser.md"
+(cd "$R" && bash "$KIT/project-init.sh" --yes > "$T/out5" 2>&1)
+jq -e '.mcpServers.playwright.args as $a | $a[($a | index("--idle-timeout")) + 1] == "300000"' "$R/.mcp.json" >/dev/null && ok "kit MCP entry gets --idle-timeout" || no "MCP idle timeout"
+grep -q e2e-pass "$R/scripts/e2e-push.sh" && ok "old e2e-push.sh renewed" || no "old e2e-push.sh not renewed"
+grep -q "'dot'" "$R/web/playwright.config.ts" && grep -q 'slice(0, 3)' "$R/web/tests/e2e/smoke.spec.ts" && ok "old config and smoke test renewed" || no "old config or smoke test not renewed"
+grep -q '^// mine' "$R/.claude/rules/browser.md" && ok "edited browser.md stays" || no "edited browser.md replaced"
+echo "// mine" >> "$R/web/playwright.config.ts"; (cd "$R" && bash "$KIT/project-init.sh" --yes >/dev/null 2>&1)
+grep -q '^// mine' "$R/web/playwright.config.ts" && ok "edited config stays" || no "edited config replaced"
 
 # older web repo: owner steps
 printf 'pre-commit:\n  commands: {}\n' > "$R/lefthook.yml"
