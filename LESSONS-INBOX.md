@@ -418,3 +418,22 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: `stop()` checks the port 10 times and returns 0 also when the bridge still answers after the last check, with no message (function run alone with a bridge that always answers: exit 0). Without systemd, `restart` then starts no new bridge, because `start` skips a port that answers.
   Rule: `stop()` ends with an error that names the port when it still answers.
   Kept 2026-12-22: confirmed, not fixed.
+
+<!-- from server-b9f5f3, synced 2026-12-24 -->
+- 2026-12-21 | gotcha | agent briefs, agent-secrets
+  What: A browser-check agent was briefed to script an admin login, but the secret store allows those credentials only for one exact command, so the check was refused after the server and script were ready. (seen again 2026-12-23, 2 agents)
+  Rule: Run `agent-secrets list` before briefing an agent on a login, and get a missing command allowed by the owner first.
+- 2026-12-24 | hiccup | A1, E4 rtk hook and auto mode
+  What: In auto mode the rtk PreToolUse hook rewrites a Bash command after the classifier reviewed it, so that call is refused with "gave no verdict", and so are the other calls in the same message. Every diff inspected was only an inserted `rtk`.
+  Cost: 91 refused calls in 8 days in 21 sessions (33 rewritten, 58 refused beside another call), 29 on the last day in 8 sessions; most cost an extra turn (transcript count by call id)
+  Rule: the rtk hook passes a command through unchanged when `permission_mode` is `auto`, or the kit measures that rtk saves more than the refused turns cost.
+- 2026-12-24 | detector-gap | agent-hiccups
+  What: Subagents ended their reports with `Lesson candidate:` lines, and the parent sessions filed none of them: 14 distinct candidates in one day, 0 in any inbox.
+  Rule: new trigger: a subagent result holds `Lesson candidate:` and the parent never writes to an inbox, threshold 1, home GP; `show` prints the candidate lines so `/retro` can file them.
+- 2026-12-24 | cost | agent-context-nudge, AGENT_CONTEXT_GATE
+  What: The gate over 250k refuses only `agent-forge pr land`; a server whose releases run through its own merge script gets no gate.
+  Cost: 29 of 111 merge calls in 7 days ran over 250k (15 of 41 sessions), up to 527k
+  Rule: an env setting such as `AGENT_CONTEXT_SHIP` names extra ship commands that the gate treats like `agent-forge pr land`.
+- 2026-12-24 | gotcha | agent-project-init, .mcp.json
+  What: A repo whose Playwright MCP entry already has the current flags but an older version pin is reported as "wrote 0 items": only entries with older flags get the new pin, and agents may not edit `.mcp.json` by hand.
+  Rule: `agent-project-init` should also bump the pin of an unchanged entry that has the current flags.
