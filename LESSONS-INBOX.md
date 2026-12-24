@@ -62,12 +62,12 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Cost: 876 s, about 18.7M tokens, 1 session (agent-hiccups)
   Rule: every brief for a file-editing agent says: edit with Edit or Write only; `sed -i`, python file writes and heredoc edits are blocked.
   Promoted 2026-12-20 (retro, owner: "do all recommended"): the `lean-worker` agent file carries the rule, so no brief has to (kit PR 110).
-- 2026-12-19 | hiccup | E4 auto-mode classifier "no verdict", parallel calls (seen again 2026-12-20: 7 more in 4 sessions)
+- 2026-12-19 | hiccup | E4 auto-mode classifier "no verdict", parallel calls (seen again 2026-12-20: 7 more in 4 sessions) (seen again 2026-12-23)
   What: several Edit or Bash calls sent in one message all failed with "classifier gave no verdict: another call in this response was changed" when a hook rewrote one of them; 4 agents stopped there instead of resending.
   Cost: 894 s, about 20.2M tokens, 2 sessions (agent-hiccups)
   Rule: every brief says: on that error, resend each refused call alone, one per message, then go on; never stop the task on it.
   Promoted 2026-12-20 (retro, owner: "do all recommended"): the `lean-worker` agent file carries the rule (kit PR 110).
-- 2026-12-19 | cost | parent session relaying a child after handover (seen again 2026-12-20: 9 relay wakes in the session that released the charges work) (no drop 2026-12-20: a chain three sessions deep, 12 relay-only turns in the middle session, 21 note wakes, 33 calls and 5.9M tokens in the top one)
+- 2026-12-19 | cost | parent session relaying a child after handover (seen again 2026-12-20: 9 relay wakes in the session that released the charges work) (no drop 2026-12-20: a chain three sessions deep, 12 relay-only turns in the middle session, 21 note wakes, 33 calls and 5.9M tokens in the top one) (seen again 2026-12-23)
   What: after the build moved to a child session, the parent woke on each child note (about 25 times) only to relay it in a line, at 150k to 336k context.
   Cost: 179 main calls, 43.7M tokens, 1 session (agent-hiccups)
   Rule: once a task is handed to a child session, tell the owner to follow the child directly and clear or archive the parent; the child reports to the owner itself.
