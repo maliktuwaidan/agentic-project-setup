@@ -487,36 +487,6 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: right before a merge, compare the branch's base with the default branch; when it moved, merge it in and run the suites again, or let the branch rule "up to date before merging" enforce it.
 
 <!-- from server-b9f5f3, synced 2026-12-26 -->
-- 2026-12-25 | cost | main session keeps editing past the context gate
-  What: over 250k the gate refuses agents and ships, not edits. A session that was refused a new worker fixed two pull requests by hand instead of handing off.
-  Cost: 57 main calls, 18.3M of the session's 27.8M main tokens, 1 session (agent-hiccups)
-  Rule: over `AGENT_CONTEXT_GATE` also refuse Edit and Write in the main session, except on a state, handover, memory or scratch file, with the same hand-off text.
-- 2026-12-25 | cost | agents reach the call cap with nothing committed
-  What: 5 of 8 first-round workers ended at call 40 with uncommitted work. Their briefs held 2 to 8 items each, and "commit, push, PR" came last. `agent-call-cap` warns once, at 10 left.
-  Cost: 2 extra agents, 1.5M tokens, and 4 branches finished by the main session, 1 session; 2 more agents, 1.1M tokens, in a second one (agent-hiccups)
-  Rule: at calls 25 and 30 the hook runs `git status --short` in the agent's folder and says "N files uncommitted, commit now".
-- 2026-12-25 | hiccup | A8 CPU gate holds cheap commands, and a refused command waits first
-  What: 28 read-type calls waited over 100 s. Replayed through the new cheap-read filter, 19 still queue (loops, `jq`, `$VAR`, `echo =====`, over 400 characters), also `gh run view`. One command waited 304 s and was then refused by another guard (inferred: the hooks of one call run together, so the refusal waits for the gate).
-  Cost: about 4,600 s summed over parallel agents, 5 sessions (agent-hiccups)
-  Rule: allow `jq`, `gh ... view|list|checks` and longer commands made of cheap parts; run the guards before the queue; log each hold with its seconds.
-- 2026-12-25 | hiccup | A11 the wait guard refuses `<cmd>; echo "exit $?"` in a background call
-  What: 8 of 14 sessions wrote this form once and were refused. The guard is right; the safe form stands only in `gotchas.md`, which is read on demand.
-  Cost: 1 call each, up to 45 s, 8 sessions (agent-hiccups)
-  Rule: the deny text gives the same command in its safe form (`<cmd>; rc=$?; echo "exit $rc"; exit $rc`), or the hook rewrites it (test `updatedInput` first).
-- 2026-12-25 | hiccup | A8 a foreground `tail --pid` or `tail -f` is a wait the guard does not know
-  What: a main session blocked itself for 139 s with `timeout 170 tail --pid=...`; `agent-wait-guard` knows only loops and `sleep`.
-  Cost: 139 s, 1 session (agent-hiccups)
-  Rule: refuse a foreground `tail --pid` and `tail -f` in the main session.
-- 2026-12-25 | hiccup | A5 the brief names a worktree that does not exist yet
-  What: 4 parallel agents started with `cd <worktree>`, which failed 1 to 4 times each, because the create rule stood in a second file they read in the same batch.
-  Cost: 1 to 4 of 40 calls per agent, 1 session (agent-hiccups)
-  Rule: the parent creates every worktree in one command before it sends the agents.
-- 2026-12-25 | detector-gap | agent-hiccups cost and D8
-  What: A11 cost is far too high (2,360 s shown for a 10 s refusal, 460 s for 5 s); C2 counts a hook refusal as a failed check; D8 misses the wait on an app approval card (213 s shown, 2,154 s real).
-  Rule: A11 ends at the next successful call; C2 skips results that start with `PreToolUse:`; D8 measures from the call to its result.
-- 2026-12-25 | gotcha | /retro reads a weekly token report that is switched off
-  What: the lesson skill says to read `agent-token-usage --last`; on a server where the report was never enabled it prints "no saved report yet" and the cost part is skipped in silence.
-  Rule: when `--status` says off, `/retro` runs `agent-token-usage --days 7 --project .` instead.
 - 2026-12-26 | cost | the pull request is the agent's last call
   What: a build agent kept test, commit, push and pull request for one last call, and the call cap refused it.
   Cost: 1 extra agent, 1 session
