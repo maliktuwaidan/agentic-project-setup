@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """agent-wait-guard: PreToolUse hook on Bash, two checks, main session only. AGENT_WAIT_GUARD=0 turns both off.
 Wait (foreground calls): denies an until/while loop that sleeps and polls a file or output (grep, rg, [ -e|-f|-s ]),
-any loop with a sleep of 10 s or more and any sleep of 60 s or more. Short retries pass. The main session ends its turn instead;
-the completion notice wakes it.
+any loop with a sleep of 10 s or more, any sleep of 60 s or more, and a tail that waits (--pid, -f, -F, --follow, --retry) unless it is
+detached or under a timeout below 60 s. Short retries pass. The main session ends its turn instead; the completion notice wakes it.
 Masked exit code (background calls): denies a command that echoes $? and does not restore it, or whose last pipeline has a filter
 (tee, tail, head, cut, sed, ...) and after it only filters and grep, without pipefail: its notice says "exit code 0" whatever failed.
 A plain read (cat, git log, docker ps, ...) into a filter passes. `echo $? > file` passes: the file keeps the code. Not when it is
 appended to the log of the command right before it and only reads (tail, cat, grep, ...) follow: their code is the notice.
+The refusal carries the same command in a form that keeps the code, when safe() is sure of one.
 A subagent (agent_id set) is not checked: it may wait, and it waits on a marker file, not on the notice. A missing agent_id is
 read as the main session; if a client ever sets agent_id there, the guard just allows (fails open)."""
 import json
@@ -21,7 +22,9 @@ QUOTED = re.compile(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|(?<!\S)#[^\n]*", re.S)
 SUBST = re.compile(r"\$\([^()]*\)")
 ANYLOOP = re.compile(r"\b(?:for|until|while)\b[^\n;]*[;\n]\s*do\b(.*?)\bdone\b", re.S)
 SLEEP = re.compile(r"(?:^|[;&|(\n{]|\bdo\b|\bthen\b|\belse\b)\s*(?:rtk\s+)?sleep\s+(\d+(?:\.\d+)?)([smh]?)\b(?!\s*&(?!&))")
-LOOP_S, SLEEP_S = 10, 60
+LOOP_S, SLEEP_S, MAX_FORM = 10, 60, 1500
+GAP = re.compile(r"\n\s+")   # blank lines and indent: thousands of them take seconds in the patterns below
+CODE = re.compile(r"\$\?(?=([\w\[])?)")
 START = r"(?:^|[;|({\n]|(?<!&)&|\b(?:do|then|else)\b)\s*"   # where a command starts, except after &&: that one runs on success only
 ECHO = re.compile(START + r"(?:echo|printf)\b[^\n;&|]*\$(?:\?|\{?PIPESTATUS)(?![^\n;&|)]*(?<!2)>\s*(?!/dev/)[^&>\s])")   # not when it goes to a file
 ERREXIT = re.compile(START + r"set\s+-\w*e")
@@ -33,16 +36,26 @@ PIPE = re.compile(r"(?<!>)\|&?")
 FILTER = re.compile(r"\s*(?:rtk\s+)?(?:tee|tail|head|cut|sed|sort|tr|uniq|cat|wc)\b")   # grep alone passes: its code is an answer
 GREP = re.compile(r"\s*(?:rtk\s+)?grep\b")
 OPTS = r"(?:\s+-[^\s=]+=\S+|\s+-[^\s=]+\s+[^\s-]\S*)*\s+"   # options before a subcommand: --a=b, -n x
-READER = re.compile(   # no code worth keeping, also after VAR=x, sudo, timeout N, rtk or (
-    r"\s*(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
-    r"|timeout(?:\s+-[ks]\s+\S+|\s+-(?![ks]\s)\S+)*\s+\d\S*)\s+)*"
-    r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|printf|ps|rg|sha256sum|sed|sort|ss|stat|tail|tr|uname|uniq|wc|zgrep)\b"
+TIMEOUT = r"timeout(?:\s+-[ks]\s+\S+|\s+-(?![ks]\s)\S+)*\s+"
+PRE = (r"(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
+       r"|" + TIMEOUT + r"\d\S*)\s+)*")   # VAR=x, sudo, timeout N, rtk or ( before a command
+TAIL = re.compile(r"\s*(?:(?:do|then|else|elif|if|while|until|!)\s+)*(" + PRE + r")(?:/\S*/)?tail\s(.*)", re.S)
+FOLLOW = re.compile(r"\s-(?:-(?:pid|follow|retry)\b|[\dcnqsvz+]*[fF])")   # -f, -F, -fn5, -n5f, --pid=N, --pid N
+LIMIT = re.compile(r"\b" + TIMEOUT + r"(\d+(?:\.\d+)?)([smhd]?)")
+CLOSE = re.compile(r"\s*(?:done\b|[)}])")
+ECHO_END = re.compile(r"[;\n][ \t]*((?:echo|printf)\b(?:[^\n;&|<>()`\"'\\#{}]|\"(?:[^\"`\\]|\\[^$`\"\\\n])*\"|'[^'\n]*')*(?:>&2)?)[\s;]*\Z")
+# pipefail turns a good run of these into a failure: SIGPIPE (head, sed 5q), no match (grep), files that differ (diff)
+RISKY = re.compile(r"(?:^|[|;&\n({])\s*(?:rtk\s+)?(?:(?:head|[ef]?grep|rg|diff|cmp)\b|sed\b[^|;\n]*\dq\b)")
+BRANCH = re.compile(r"&&|\|\||\b(?:if|while|until)\b")
+READER = re.compile(   # no code worth keeping
+    r"\s*" + PRE + r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|printf|ps|rg|sha256sum|sed|sort|ss|stat|tail|tr|uname|uniq|wc|zgrep)\b"
     r"|env\s*(?:\||$)|git(?:\s+-[Cc]\s+\S+|\s+--no-pager)*\s+(?:(?:blame|describe|diff|grep|log|ls-files|ls-remote|ls-tree|reflog|rev-list|rev-parse|shortlog|show|status)\b"
     r"|(?:branch|tag)\b(?![^|]*\s-[dDmMcCf]\b)|(?:stash|worktree)\s+list\b)|gh\s+\w+\s+(?:list|view)\b"
     r"|docker(?:\s+compose)?" + OPTS + r"(?:images|inspect|logs|port|ps|stats|top)\b|kubectl" + OPTS + r"(?:describe|get|logs|top)\b"
     r"|systemctl(?:\s+-\S+)*\s+(?:cat|list-\w+|show|status)\b)")
-WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, or a long sleep). Run the wait in the "
-        "background and end the turn with one line: the completion notice wakes you (token-cost section 3). AGENT_WAIT_GUARD=0 turns this off.")
+WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, a long sleep, `tail --pid`, `tail -f`). Send the same command "
+        "with run_in_background and end the turn with one line: the completion notice wakes you (token-cost section 3). A `tail -f` "
+        "never ends by itself: put `timeout N` before it or add `--pid=N`. AGENT_WAIT_GUARD=0 turns this off.")
 MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `<cmd> > file 2>&1` alone, or "
         "`set -o pipefail; <cmd> 2>&1 | tee file` (not with head), or `<cmd> > file 2>&1; rc=$?; tail file; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
 
@@ -58,15 +71,60 @@ def longest(text):
     return max((float(n) * {"m": 60, "h": 3600}.get(u, 1) for n, u in SLEEP.findall(text)), default=0)
 
 
+def follows(cmd):
+    """A tail that waits (--pid, -f, -F, --follow, --retry), not detached with & and not under a short timeout; cmd is bare()."""
+    cut = [m.span() for m in SPLIT.finditer(cmd)] + [(len(cmd), len(cmd))]
+    parts = [(cmd[a:b], cmd[b:c]) for a, (b, c) in zip([0] + [c for _, c in cut], cut)]
+    detached = max((i for i, (part, sep) in enumerate(parts) if sep == "&" and CLOSE.match(part)), default=-1)   # ( ... ) &, done &
+    for i, (part, sep) in enumerate(parts):
+        for m in map(TAIL.match, PIPE.split(part)) if sep != "&" and i > detached else ():
+            if m and FOLLOW.search(" " + m[2].split("-- ")[0]):
+                t = LIMIT.search(m[1])
+                if not t or not 0 < float(t[1]) * {"m": 60, "h": 3600, "d": 86400}.get(t[2], 1) < SLEEP_S:
+                    return True
+    return False
+
+
 def waits(cmd):
-    cmd = HEREDOC.sub(lambda m: " " + m[3], cmd)   # LOOP takes seconds on a long script body
+    cmd = HEREDOC.sub(lambda m: " " + m[3], GAP.sub("\n", cmd))   # LOOP takes seconds on a long script body
     if any("sleep" in m.group(0) and POLL.search(m.group(1)) for m in LOOP.finditer(cmd)):
         return True
     cmd = bare(cmd)
-    return longest(cmd) >= SLEEP_S or any(longest(";" + m.group(1)) >= LOOP_S for m in ANYLOOP.finditer(cmd))
+    return longest(cmd) >= SLEEP_S or any(longest(";" + m.group(1)) >= LOOP_S for m in ANYLOOP.finditer(cmd)) or follows(cmd)
+
+
+def safe(cmd):
+    """The refusal text with this command in a form that keeps its exit code; "" on any doubt. Text, not updatedInput: when two hooks
+    of a call rewrite it only one wins, and the output filter (rtk) rewrites most calls, so the masked command could still run."""
+    flat = HEREDOC.sub(lambda m: " " * (m.start(3) - m.start()) + m[3] + " " * (m.end() - m.end(3)), cmd)
+    flat = QUOTED.sub(lambda m: " " * len(m[0]), flat)   # same length: a position in it is a position in cmd
+    start, end, core, m = "", "", cmd, ECHO_END.search(cmd)
+    if m:
+        quoted, core, flat = flat[m.start()] == " ", cmd[:m.start()], flat[:m.start()].rstrip(" \t\n;")
+        lines = re.split(r"[;\n]", flat)
+        text = re.sub(r"'[^']*'|\"[^\"]*\"|\$\?[\w\[]?", lambda q: q[0] if q[0][0] == "'" else CODE.sub(
+            lambda c: "${rc}" if c[1] else "$rc", q[0]), m[1])
+        if quoted or not flat.strip() or flat[-1] in "&|" or text == m[1] or re.search(r"\$(?:[$(']|\{?rc\b)", m[1]) \
+                or len(lines) > 1 and all(READER.match(s) for part in SPLIT.split(lines[-1]) for s in PIPE.split(part)):
+            return ""   # inside quotes, no command before it, detached, no $?, its own $rc, or the code of a read after the job
+        end = "rc=$?; " + text + "; exit $rc"
+    if masked(core):
+        parts = SPLIT.split(flat)
+        if RISKY.search(cmd) or BRANCH.search(flat) and any(len(PIPE.split(p)) > 1 for p in parts[:-1]):
+            return ""
+        start = "set -o pipefail; "
+        if masked(start + core):
+            return ""
+    form = start + (cmd[:m.start(1)] if m else cmd) + end
+    if form == cmd or masked(form):
+        return ""
+    if len(form) > MAX_FORM:
+        return "\nFor this command: " + " and ".join(w + " it with `" + s + "`" for w, s in (("start", start), ("end", end)) if s)
+    return "\nThis command in its safe form, send it as it is:\n" + form
 
 
 def masked(cmd):
+    cmd = GAP.sub("\n", cmd)
     piped, cmd = "pipefail" in cmd, bare(TARGET.sub(r"\1\3", cmd))
     while SUBST.search(cmd):
         cmd = SUBST.sub("$x", cmd)
@@ -97,9 +155,9 @@ def main():
             return
         cmd = d["tool_input"]["command"]
         if d["tool_input"].get("run_in_background"):
-            reason = MASK if masked(cmd) else ""
-        else:
-            reason = WAIT if waits(cmd) else ""
+            reason = MASK + safe(cmd) if masked(cmd) else ""
+        else:   # sent again in the background it meets masked(): say that too, in one refusal
+            reason = WAIT + (" " + MASK + safe(cmd) if masked(cmd) else "") if waits(cmd) else ""
         if reason:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                               "permissionDecision": "deny", "permissionDecisionReason": reason}}))

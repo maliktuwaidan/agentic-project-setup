@@ -134,6 +134,70 @@ for c in "${MASKED[@]}"; do allow "$c"; done   # foreground: the output is read 
 body="$(for _ in $(seq 300); do printf 'while (x) {\n  do { y(); } while (z);\n}\n'; done)"
 start=$SECONDS; allow "$(printf "cat > a.js <<'EOF'\n%s\nEOF" "$body")" >/dev/null
 [ $((SECONDS - start)) -lt 3 ] && [ -z "$out" ] && ok "allow: a 12 KB heredoc with loops, in time" || no "12 KB heredoc: $((SECONDS - start)) s, $out"
+echo "foreground tail that waits"
+TAILS=(
+  'tail --pid=4242 -f /dev/null' 'tail --pid 4242 g.log' 'tail --pid "$P" g.log' 'tail -f g.log' 'tail -F g.log' 'tail --follow g.log' 'tail --follow=name g.log' 'tail --retry g.log'
+  'tail -fn5 g.log' 'tail -n5f g.log' 'tail -5f g.log' 'tail -n 5 -f g.log' 'tail g.log -f' 'rtk tail -f g.log' 'sudo -u x tail -f g.log' 'sudo timeout 90 tail -f g.log' '/usr/bin/tail -f g.log'
+  'timeout 170 tail --pid=4242 -f /dev/null; cat g.log' 'timeout 60 tail -f g.log' 'timeout 2m tail -f g.log' 'timeout -k 5 1h tail -f g.log' 'timeout 0 tail -f g.log'
+  'cd /x && tail -f g.log | grep -m1 ok' 'cat f | tail -f' 'make > g.log & tail -f g.log' 'if tail --pid=4 g.log; then make; fi' '(tail -f g.log)' 'tail -f g.log 2>&1 && make &> o' 'tail -f a; make &'
+  "$(printf 'make\ntail -f \\\n  g.log')"
+)
+NOTAIL=(
+  'echo "tail -f g.log"' "grep 'tail -f x' run.sh" 'make # then tail -f g.log' "$(printf 'cat > w.sh <<EOF\ntail -f g.log\nEOF')"
+  'tail -n 5 file-f' 'tail -n 5 g.log | grep -f pats' 'tail -5 g.log; rm -f x' 'make | tail -3 && git commit -F m.txt' 'grep tail -f pats' 'tail -n 5 -- -f' 'git log --follow tail' 'head -5 tail -f'
+  'tail -f g.log &' 'cd /x && tail -f g.log | grep ok > o 2>&1 & sleep 3; cat o' '(tail -f g.log) > o 2>&1 &' '{ tail -f "${f}"; make; } > o 2>&1 &' 'tail -f ${f} &' 'for f in a b; do tail -f $f; done > o &'
+  'timeout 30 tail -f g.log' 'timeout 59s tail -f g.log | grep ok' 'timeout 0.5m tail --pid=4 g.log' 'sudo timeout -s KILL 5 tail -f g.log'
+)
+for c in "${TAILS[@]}"; do deny "$c"; allow "$c" '"agent_id":"a1"'; bgx "$c" ""; [ -z "$out" ] && ok "allow in the background: $c" || no "background tail: $c -> $out"; done
+for c in "${NOTAIL[@]}"; do allow "$c"; done
+allow "${TAILS[0]}" "" AGENT_WAIT_GUARD=0
+echo "the refusal carries the same command in its safe form"
+formof() { form="$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$out" 2>/dev/null)"; case "$form" in *"send it as it is:"*) form="${form#*send it as it is:$'\n'}" ;; *) form="" ;; esac; }
+SAFE=(   # command, safe form
+  'make gate > g.log 2>&1; echo "exit $?"' 'make gate > g.log 2>&1; rc=$?; echo "exit $rc"; exit $rc'
+  "$(printf 'cd /x\nmake gate\n  echo EXIT:$?')" "$(printf 'cd /x\nmake gate\n  rc=$?; echo EXIT:$rc; exit $rc')"
+  "make gate; printf 'rc=%s\\n' \$? >&2" "make gate; rc=\$?; printf 'rc=%s\\n' \$rc >&2; exit \$rc"
+  'make gate; echo "it'"'"'s $?s, $?"; ' 'make gate; rc=$?; echo "it'"'"'s ${rc}s, $rc"; exit $rc'
+  "$(printf 'python3 - <<EOF\nmake; echo $?\nEOF\necho "exit $?"')" "$(printf 'python3 - <<EOF\nmake; echo $?\nEOF\nrc=$?; echo "exit $rc"; exit $rc')"
+  'make gate 2>&1 | tee g.log' 'set -o pipefail; make gate 2>&1 | tee g.log'
+  'cd /x && make gate 2>&1 | tail -5' 'set -o pipefail; cd /x && make gate 2>&1 | tail -5'
+  'make gate 2>&1 | tail -5; echo "exit $?"' 'set -o pipefail; make gate 2>&1 | tail -5; rc=$?; echo "exit $rc"; exit $rc'
+  'cat a | sort; make gate | tail -5' 'set -o pipefail; cat a | sort; make gate | tail -5'
+)
+for ((i = 0; i < ${#SAFE[@]}; i += 2)); do
+  bgx "${SAFE[i]}" ""; formof; [ "$form" = "${SAFE[i+1]}" ] && ok "safe form: ${SAFE[i]}" || no "safe form: ${SAFE[i]} -> $form"
+  bgx "$form" ""; [ -n "$form" ] && [ -z "$out" ] && ok "sent again, it passes" || no "sent again: $form -> $out"
+done
+GENERIC=(   # refused, no exact form: the generic text only
+  'make gate | head -5' 'make gate | grep FAIL | tail -5' 'a | head -1 && make | tail -5' 'cat a | sort && make | tail -5' 'make | sed 5q'   # pipefail would fail these on success
+  "$(printf 'make gate &\necho "exit $?"')" "$(printf 'make gate &&\necho "exit $?"')" 'make a; echo "a $?"; make b; echo "b $?"' 'make > g.log; tail g.log; echo "exit $?"'
+  'make gate; echo "exit $?"; tail g.log' '(make gate; echo "exit $?")' 'make gate; echo "$rc $?"' 'make gate; echo "$(date) $?"' 'make gate; echo "$$?" $?' 'make gate; echo '"'"'$?'"'"'; echo ${?}$?'
+  'make gate | tail; echo "${PIPESTATUS[0]}"' 'echo $?'
+)
+for c in "${GENERIC[@]}"; do bgx "$c" ""; formof; grep -q '"deny"' <<<"$out" && [ -z "$form" ] && ok "generic text: $c" || no "generic text: $c -> $out"; done
+pad="$(printf 'x%.0s' $(seq 1600))"
+bgx "make $pad | tail -5; echo \"exit \$?\"" ""; formof
+[ -z "$form" ] && [ ${#out} -lt 1500 ] && grep -qF 'start it with `set -o pipefail; ` and end it with `rc=$?; echo \"exit $rc\"; exit $rc`' <<<"$out" && ok "a long command: only the new parts" || no "long command -> $out"
+run 'timeout 170 tail --pid=4 -f /dev/null; make gate; echo "exit $?"'; formof
+denied && [ "$form" = 'timeout 170 tail --pid=4 -f /dev/null; make gate; rc=$?; echo "exit $rc"; exit $rc' ] && ok "foreground wait that also hides its code: the form to send in the background" || no "foreground and masked -> $out"
+echo "the offered form runs: same output, the real exit code"
+for n in 0 3; do
+  J="sh -c 'echo out; exit $n'"
+  for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" "$(printf 'sh <<EOF\necho out; exit %s\nEOF\necho "exit $?"' "$n")"; do
+    bgx "$c" ""; formof; was="$(bash -c "$c")"; got="$(bash -c "$form")"; rc=$?
+    case "$c" in *'| tail'*echo*) was="${was%0s}${n}s" ;; esac   # the filter's 0 becomes the job's own code
+    [ -n "$form" ] && [ "$rc" = "$n" ] && [ "$got" = "$was" ] && ok "runs, exit $n: $form" || no "runs, exit $n: $form -> ($rc) $got"
+  done
+done
+echo "20 KB commands stay fast"
+for c in 'tail a -f; ' 'echo "$? ' "echo 'a' \"b\" " '; echo $? ' 'make | tail ( ' $'\n' 'x=$( { ' '> 1> &'; do
+  big="$(for _ in $(seq $((20000 / ${#c}))); do printf '%s' "$c"; done; echo .)"
+  jq -nc --arg c "$big" '{tool_name:"Bash",tool_input:{command:$c}}' > "$T/fg.json"; jq -c '.tool_input.run_in_background=true' "$T/fg.json" > "$T/bg.json"
+  for f in fg bg; do
+    a=$(date +%s%N); python3 "$KIT/wait-guard.py" < "$T/$f.json" > /dev/null; ms=$((($(date +%s%N) - a) / 1000000))
+    [ $ms -lt 1000 ] && ok "$f, 20 KB of '${c//$'\n'/\\n}': $ms ms" || no "$f, 20 KB of '$c': $ms ms"   # wide limit: a loaded box
+  done
+done
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?
