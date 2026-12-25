@@ -3,8 +3,8 @@
 # agent-token-audit finds enabled plugins from installed_plugins.json (also ones with no .claude-plugin/plugin.json)
 # and from a plugin.json search; only a plugin found by neither gets the "not measured" warning (temp HOME).
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/token-audit-test
-rm -rf /tmp/token-audit-test; mkdir -p "$T/.claude/plugins"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/.claude/plugins"
 export HOME="$T"; unset CLAUDE_CONFIG_DIR
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 P="$T/.claude/plugins"
@@ -101,4 +101,4 @@ rm "$T/.claude/skills/std-skill/.agent-stack"; sed -i '2i disable-model-invocati
 skill "$R/.claude" legacy-skill "Copy inside a repo"; has "repo/.claude/skills/legacy-skill" --repo . && ! has legacy-skill --global && ok "copy in the repo: warns with --repo only" || no "repo copy: $(twice --repo .)"
 jq '.enabledPlugins["vet@vetted-market"] = false' "$T/.claude/settings.json" > "$T/s.json" && cp "$T/s.json" "$T/.claude/settings.json"
 has vet-skill --global && no "disabled plugin warns" || ok "plugin turned off: no warning"
-echo "fails=$fails"; rm -rf /tmp/token-audit-test; [ "$fails" = 0 ]
+echo "fails=$fails"; [ "$fails" = 0 ]

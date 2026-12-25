@@ -3,8 +3,8 @@
 # Decision 40: web repos run e2e before push (scripts/e2e-push.sh, only when the push has web files);
 # CI e2e runs every 3 days; the server keeps Chromium (bootstrap-browser.sh). Temp repos, temp HOME, stub npx.
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/e2e-push-test
-rm -rf /tmp/e2e-push-test; mkdir -p "$T/home" "$T/bin"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home" "$T/bin"
 export HOME="$T/home" AGENT_TEMPLATE="$KIT/project-template"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fails=0

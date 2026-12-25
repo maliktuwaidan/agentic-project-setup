@@ -2,8 +2,8 @@
 # Usage: tests/install-tty-test.sh <kit dir>
 # install.sh hands bootstrap the terminal only when piped (curl | sh); </dev/null keeps it off, so no prompt waits.
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/install-tty-test
-rm -rf "$T"; mkdir -p "$T/home"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state" AGENT_STACK_REPORT=0
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
@@ -38,4 +38,4 @@ if command -v flock >/dev/null; then
   lock 1 && ok "lock free: install goes on" || no "free lock refused: $(cat "$T/lock.out")"
 fi
 
-rm -rf "$T"; exit "$fails"
+exit "$fails"

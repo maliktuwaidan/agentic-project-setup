@@ -2,8 +2,8 @@
 # Usage: tests/report-test.sh <kit dir>
 # Failure reports: save, redaction, repeat count, off switch, send (stub gh), bootstrap and install.sh traps (temp HOME)
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/report-test
-rm -rf /tmp/report-test; mkdir -p "$T/stub" "$T/home"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export T; trap 'rm -rf "$T"' EXIT   # exported for the stub
+mkdir -p "$T/stub" "$T/home"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state"
 unset AGENT_STACK_REPORT AGENT_STACK_RUN GH_TOKEN
 R="$XDG_STATE_HOME/agent-stack/reports"; fails=0
@@ -15,10 +15,10 @@ fld() { sed -n "s/^$1=//p" "$(one)"; }
 # stub gh: logs each call; auth state, open issue number and api failure set by files
 cat > "$T/stub/gh" <<'EOF'
 #!/bin/sh
-echo "$*" >> /tmp/report-test/gh.log
+echo "$*" >> "$T/gh.log"
 case "$1 $2" in
-  "auth status") [ -f /tmp/report-test/gh-auth ] ;;
-  "api -X") [ ! -f /tmp/report-test/gh-down ] || exit 1; cat /tmp/report-test/gh-issue 2>/dev/null; exit 0 ;;
+  "auth status") [ -f "$T/gh-auth" ] ;;
+  "api -X") [ ! -f "$T/gh-down" ] || exit 1; cat "$T/gh-issue" 2>/dev/null; exit 0 ;;
   "issue create") echo "https://github.com/o/r/issues/9" ;;
   "issue comment") exit 0 ;;
   "--version "*) echo "gh version 2.106.0 (2026-12-01)" ;;

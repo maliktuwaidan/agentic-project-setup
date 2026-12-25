@@ -10,9 +10,11 @@ if ! command -v mcp-proxy >/dev/null 2>&1 || [ "$(mcp-proxy --version 2>/dev/nul
   [ "${MCP_SHARE_TEST_NEEDS_BRIDGE:-0}" = 1 ] && { echo "mcp-share-test: mcp-proxy $V is not on PATH" >&2; exit 1; }
   echo "mcp-share-test: SKIP, mcp-proxy $V is not on PATH"; exit 0
 fi
-T=/tmp/mcp-share-test; rm -rf "$T"; mkdir -p "$T/home"
+T="$(mktemp -d)"; mkdir -p "$T/home"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" AGENT_MCP_SHARE_MODE=plain; unset CLAUDE_CONFIG_DIR
 S=(bash "$KIT/mcp-share.sh"); D="$XDG_CONFIG_HOME/agent-stack/mcp-share"
+# an own free port: two runs at once would both take the first one from 8930
+mkdir -p "$D"; python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' > "$D/port"
 pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
 
 cat > "$T/srv.py" <<'PY'   # a stdio MCP server with the standard library only: one tool that returns its pid
