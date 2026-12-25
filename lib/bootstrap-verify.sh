@@ -124,7 +124,7 @@ verify() {
   chk "secret guard denies ~/.ssh" grep -q '"deny"' <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"cat ~/.ssh"}}' | AGENT_SECRET_GUARD=1 "$BIN_DIR/agent-secret-guard" 2>&1)"
   chk "context nudge hook once" jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "context nudge on every tool call" jq -e '[.hooks.PostToolUse[]? | select(.matcher == "*") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
-  chk "context gate before dispatch and session start" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Agent|Workflow|Bash|mcp__ccd_session__start_session") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
+  chk "context gate before dispatch and session start" jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session") | .hooks[]?.command | select(contains("bin/agent-context-nudge"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "MAIN.md hook once"     jq -e '[.hooks.SessionStart[]?.hooks[]?.command | select(contains("agent-stack/MAIN.md"))] | length == 1' "$CLAUDE_DIR/settings.json"
   chk "token env"              jq -e '.env.PONYTAIL_MAP == "0" and .env.GRAPHIFY_HOOK_NUDGE_CAP == "1"' "$CLAUDE_DIR/settings.json"
   chk "CLAUDE.md imports RTK.md" grep -q "^@RTK.md" "$CLAUDE_DIR/CLAUDE.md"

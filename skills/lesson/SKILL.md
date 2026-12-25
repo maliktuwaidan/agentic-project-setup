@@ -62,4 +62,4 @@ After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted
 
 Applying more than 5 approved rows, or rows in more than one repo: one detached apply session per repo (it reports to the owner), and each row agent lands its own PR and reports one line; the session that ran the retro applies nothing itself. Why: 2026-12-20, one session applied 13 rows in 3 repos: 138 main calls, 122 over 150k context, median 301k, peak 451k, 40.5M main tokens, and it sent a release at 424k. The apply step starts in fresh sessions or agents before the retro passes 200k context, also when the owner says "do all". Why: 2026-12-22, a retro over 15 sessions applied its rows itself, reached 310k and the context gate refused its last landing.
 
-Last, always and without asking: `cleanup.md` in this skill folder. It deletes the finished sessions and removes or lands the branches they left.
+Always and without asking: `cleanup.md` in this skill folder. Its part 1 deletes the finished sessions as soon as the audit has written its entries, before any approval; the rest removes or lands the branches they left, last.

@@ -7,7 +7,8 @@
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
-#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s), then merge N;
+#   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s; for the
+#                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s, github.com only), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
 #   agent-forge ci           CI runs
 set -euo pipefail
@@ -16,7 +17,7 @@ die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,12p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,13p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
 SLUG="$("$SECRETS" slug)"; STATE="$STATE_DIR/$SLUG.json"
@@ -115,6 +116,7 @@ cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact comm
 
 land() { # one land per PR; wait while checks are pending, stop at the first failure, then merge (merge checks again)
   local n="${1:-}" limit="${AGENT_FORGE_LAND_TIMEOUT:-2700}" step="${AGENT_FORGE_POLL:-20}" waited=0 rc br lock
+  local first="${AGENT_FORGE_FIRST_CHECK:-120}" none="" said
   [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr land N"
   case "$POLICY" in none|ask) merge "$n" ;; esac
   lock="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/land"; mkdir -p "$lock"
@@ -123,12 +125,20 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
   [ "$(reviews "$n")" != 0 ] || printf 'agent-forge: warning: no review on PR %s; a hook, guard or settings change needs one before land\n' "$n" >&2
   br="$(head_branch "$n")"
   while :; do
-    rc=0; tool pr checks "$n" >/dev/null 2>&1 || rc=$?
+    rc=0; said="$(tool pr checks "$n" 2>&1 >/dev/null)" || rc=$?   # stderr only: a check's own name is on stdout
     case "$rc" in
-      0) break ;;
-      8) [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
+      0) [ -n "$none" ] || break
+         none=""; sleep "$step" ;;   # the first green can be a fast app check, before the CI run exists: ask once more
+      8) none=""
+         [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
          sleep "$step"; waited=$((waited + step)) ;;
       *) ! conflicts "$n" || die "PR $n conflicts with its base: merge the base in, push, land again"
+         # shortcut: gh's text only; the pinned forge CLI exits 0 when nothing is reported, tell it apart there when it can
+         if grep -q 'no checks reported' <<<"$said"; then   # the CI run is created some seconds after a push
+           none="${none:-$SECONDS}"
+           [ $((SECONDS - none)) -lt "$first" ] || die "no check was reported on PR $n within $first s: see that its CI runs on this branch, then land again (agent-forge pr checks $n)"
+           sleep "${AGENT_FORGE_ASK:-5}"; continue
+         fi
          die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
     esac
   done

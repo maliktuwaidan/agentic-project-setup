@@ -20,6 +20,7 @@ PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; 
   "$T/home/.claude/projects" "$T/repo-a" "$XDG_STATE_HOME/agent-stack/hiccups/live"
 "${H[@]}" scan >/dev/null 2>&1
 for c in "t8a n A8 classifier-denial" "t8b n A8 queue-hold" "t8c n A8 verdict-wait-then-5s" "t8d y A8 130s-from-start" "da1 y A1 three-errors" "da1 n A6 denials-already-in-A1" \
+         "perm1 n A8 permission-wait" "perm1 y D8 permission-wait" "perm2 y A8 idle-notice-only" "perm3 y A8 130s-after-the-prompt" "dup1 n A9 call-stored-twice" \
          "da2 y A6 lone-denial" "rel1 y B5 merge-at-250k" "rel5 y B5 push-main-at-233k" "rel6 y B5 make-deploy-at-424k" "rel2 n B5 merge-at-150k" \
          "rel3 n B5 read-only-at-250k" "rel4 n B5 subagent-at-250k" "rel7 n B5 feature-branch-push" \
          "nam1 n B5 read-a-deploy-file" "nam2 n B5 python-edits-a-deploy-file" "nam3 n B5 quoted-or-syntax-check" "shp1 y B5 ship-script-after-cd" "shp2 y B5 bash-ship-script" \

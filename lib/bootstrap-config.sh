@@ -96,8 +96,8 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
-# PostToolUse on every tool: the same line on the question tool's answer, a detach line on the session-start tool, else one line per 50k past the limit (main session).
-# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses Agent, Workflow, `agent-forge pr land`; lists worktrees before a session start. Not async: its stdout must reach the model.
+# PostToolUse on every tool: the same line on a question's answer, a detach line on a session start, else one line per 50k past the limit.
+# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses Agent, Workflow, `agent-forge pr land`, over AGENT_CONTEXT_PLAN (100000) ExitPlanMode once; lists worktrees. Not async: its stdout must reach the model.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -141,9 +141,9 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
-           {"matcher":"Agent|Workflow|Bash|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
-    # keep one rtk hook
-    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks = [.hooks[]? | select(rtk | not)] else $e end]) | map(select(.hooks != [])))
+           {"matcher":"Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
+    # one rtk hook
+    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks |= map(select(rtk | not)) else $e end]) | map(select(.hooks != [])))
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
