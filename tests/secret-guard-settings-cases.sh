@@ -112,6 +112,8 @@ allow "grep -nE 'status(Line|Bar)' $F"
 allow "grep '\"env\"' $F"
 allow "grep -L TOKEN $F"
 deny "grep -i mcp $F"
+allow "grep -n timeout $F"  # MCP_TIMEOUT is another case, so grep does not print it
+for r in 'grep -ni' 'grep -y' 'grep --ignore-case' 'grep --ig' 'rg -S' 'rg --smart-case' 'ag' "grep -P '(?i)x|timeout'"; do deny "$r timeout $F"; done
 deny "grep -n 'env\\|hooks' -A3 $F"
 deny "grep -A 2 '\"env\"' $F"
 deny "grep -B20 statusLine $F"

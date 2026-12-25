@@ -67,7 +67,7 @@ def unprinted(v, args):
             | {i for i, a in enumerate(args) if a.split("=", 1)[0] in opts and "=" in a and v != "curl"})
 
 
-def regex(p, ext, fixed):
+def regex(p, ext, fixed, icase):
     """The search pattern as a Python regex that matches at least what grep or rg does; raises when it cannot be."""
     def token(m):
         t = m.group()
@@ -77,12 +77,12 @@ def regex(p, ext, fixed):
             return "" if t[1] in "<>`'" else t if ext or t[1] not in "|(){}+?" else t[1]
         return t if ext else "\\" + t  # basic: a plain `|` is text, `\|` the operator
     return re.compile(re.escape(p) if fixed else
-                      re.sub(r"\\.|\[\^?\]?(?:\[:\w+:\]|[^\]])*\]|[|(){}+?]", token, p), re.I)
+                      re.sub(r"\\.|\[\^?\]?(?:\[:\w+:\]|[^\]])*\]|[|(){}+?]", token, p), re.I if icase else 0)
 
 
 def grep_args(v, args):
-    """(patterns, context lines, extended?, fixed?) of a search; None when it prints no line; ValueError on doubt."""
-    pats, plain, ctx, ext, fixed, it = [], [], 0, v not in ("grep", "fgrep"), v == "fgrep", iter(args)
+    """(patterns, context lines, extended?, fixed?, any case?) of a search; None when it prints no line; ValueError on doubt."""
+    pats, plain, ctx, ext, fixed, icase, it = [], [], 0, v not in ("grep", "fgrep"), v == "fgrep", v in ("ag", "ack"), iter(args)
     lines = lambda n: int(n) if n.isdigit() else 10 ** 9
     for a in it:
         if a == "--":
@@ -98,6 +98,7 @@ def grep_args(v, args):
                 pats += [val] if name.startswith("reg") else []
                 ctx = max(ctx, lines(val)) if re.match(r"aft|bef|con", name) else ctx
             ext, fixed = ext or bool(re.match(r"ext|perl|pcre", name)), fixed or bool(re.match(r"fix|lit", name))
+            icase = icase or name.startswith(("i", "sm"))  # --ignore-case, --smart-case and what grep takes as short for them
         elif a.startswith("-") and len(a) > 1:
             num = ""
             for j, c in enumerate(a[1:], 2):
@@ -111,7 +112,7 @@ def grep_args(v, args):
                 if c in "cql" or c == "L" and v != "rg":  # rg -L follows links
                     return None
                 num += c if c.isdigit() else ""
-                ext, fixed = ext or c in "EP", fixed or c in "FQ"
+                ext, fixed, icase = ext or c in "EP", fixed or c in "FQ", icase or c in "iyS"
             ctx = max(ctx, int(num or 0))
         else:
             plain.append(a)
@@ -119,4 +120,4 @@ def grep_args(v, args):
     # a variable, or no pattern at all: not known here. ` ; `: a new line in a quoted pattern, as simple() writes it
     if not pats or any(re.search(r"\$[A-Za-z_{]", p) for p in pats):
         raise ValueError("pattern")
-    return [q for p in pats for q in p.split(" ; ")], ctx, ext, fixed
+    return [q for p in pats for q in p.split(" ; ")], ctx, ext, fixed, icase
