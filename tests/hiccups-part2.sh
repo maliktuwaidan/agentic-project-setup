@@ -74,14 +74,15 @@ for c in "ref1 n C2" "ref1 n C3" "ref1 n C5" "ref1 y C6" "ref1 y A11" "ref2 y C2
   fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $1 refused or failed checks: $2" || no "$3 $1 refused or failed checks: want $2, got $r"
 done
 for p in 'sudo + " -u" * 200 + " ls;"' 'sudo + " -u x" * 200 + " ls"' 'sudo + " -n" * 200 + " ls"' '"a run -- " * 200 + "ls"' '"A=1 " * 200 + "ls"' '"timeout 5 " * 200 + "ls"' '"git push " * 200 + "x"'; do
-  t="$(PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 timeout 5 python3 -c "
+  t="$(cd "$KIT" && PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 timeout 5 python3 -c "
 import time; from hiccup_more import releases
 sudo = 'sudo'; s = time.time(); r = releases($p); print('fast' if not r and time.time() - s < 0.1 else 'slow')")"
   [ "$t" = fast ] && ok "B5 under 0.1 s: $p" || no "B5 slow: $p"
 done
 echo "a done while a scan runs is kept, a session that goes on after it is pending again"
 idx none blk2 blk4
-PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 python3 - >/dev/null 2>&1 <<'EOF'
+# from the kit folder: python looks in the current folder first, which can be another checkout
+(cd "$KIT" && PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 python3 -) >/dev/null 2>&1 <<'EOF'
 import hiccups
 real, n = hiccups.hr.analyse, []
 def analyse(*a):   # the `done` comes at the second analysis: the index is loaded, not yet written
