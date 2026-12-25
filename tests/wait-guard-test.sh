@@ -67,6 +67,12 @@ MASKED=(
   'git push origin x 2>&1 | tail -3'
   "$(printf 'make gate \\\n  2>&1 | tee g.log')"
   "$(printf 'python3 - <<EOF 2>&1 | tail -3\nprint(1)\nEOF')"
+  'cd /x && ./gate.sh 32 --dir y 2>&1 | tail -40 | cut -c1-400'   # a filter after the tail
+  "$(printf 'cat a > b\ncd /x && make gate 2>&1 | tail -25 | grep -v ok')"
+  'make gate 2>&1 | cut -c1-300'
+  'set -o pipefail; make gate > g.log 2>&1; echo "exit $?"; tail g.log'
+  'set -o pipefail; make gate > t/g.log 2>&1; echo "exit $?" >> t/g.log; tail -25 t/g.log | cut -c1-250'   # the code goes in the log of the job, then a reader ends the call
+  'make gate > "$f" 2>&1; echo "exit $?" >> "$f"; grep -vE "^ok" "$f" | tail'
 )
 KEPT=(
   'make gate > g.log 2>&1'
@@ -90,6 +96,11 @@ KEPT=(
   "$(printf "cat > w.sh <<'END-X'\nmake; echo \$?\nEND-X")"
   'git -C /x log | head -5'
   'gh run list | head -5'
+  'cat g.log | tail -40 | cut -c1-400'
+  'set -o pipefail; make gate 2>&1 | tail -40 | cut -c1-400'
+  'make gate > g.log 2>&1; echo "exit $?" >> g.log'
+  'make gate > g.log 2>&1; rc=$?; echo "exit $?" >> g.log; tail g.log | cut -c1-200; exit $rc'
+  'make gate 2>&1 | grep -q PASS'
 )
 bgx() { jq -nc --arg c "$1" --arg a "$2" '{tool_name:"Bash",agent_id:$a,tool_input:{command:$c,run_in_background:true}}' > "$T/in.json"; out="$(env AGENT_WAIT_GUARD="${3:-1}" python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; }
 for c in "${MASKED[@]}"; do bgx "$c" ""; grep -q '"deny"' <<<"$out" && grep -q 'set -o pipefail' <<<"$out" && ok "deny masked: $c" || no "deny masked: $c -> $out"; done
