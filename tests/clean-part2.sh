@@ -4,7 +4,7 @@ echo "== open TODO rows"
 python3 - "$P" "$R" "$XDG_STATE_HOME/agent-stack/hiccups/repo-x/index.json" <<'PY'
 import datetime, json, os, sys, time
 P, R, idx = sys.argv[1:]; now = time.time() - 7200; rows = json.load(open(idx))
-table = lambda *r: "**ANSWER**\nDone.\n\n**TODO**\n\n|#|Todo|Action|\n|-|---|---|\n" + "".join(f"|{i}|{x}|do it|\n" for i, x in enumerate(r, 1)) + "\nfooter |x|"
+table = lambda *r: "**ANSWER**\nDone.\n\n**TODO**\n\n|#|Todo|Action|\n|-|---|---|\n" + "".join(f"|{i}|{x}|do it|\n" for i, x in enumerate(r, 1)) + "\nState: done |x|"
 say = lambda t, who="assistant": {"type": who, "cwd": R, "gitBranch": "main", "message": {"role": who, "content": [{"type": "text", "text": t}]}}
 for sid, recs in {
     "todo-open": [say(table("old row")), say(table("rotate key", "call owner")), say("ok, noted")],
@@ -55,17 +55,22 @@ P, R, idx, T = sys.argv[1:]; now = time.time() - 7200; rows = json.load(open(idx
 FULL, NONE = "\n\n|#|Todo|\n|-|---|\n|1|rotate key|\n", "\n\n|#|Todo|\n|-|---|\n"
 keep = {f"form-{n}": h + FULL for n, h in enumerate((
     "**todo**", "**Todo**", "## Todo", "###### TODO", "> **TODO**", "## 4. Todo", "4. **TODO**", "## **TODO**", "**TODO:**", "**TODO**:",
-    "## TODO:", "Todo table", "**Todo table**", "## Todo table", "TODO", "todo:", "**TODO** (for you)", "Done. **TODO**", "## 4 TODO", "**TO DO (YOU):**", "**YOUR TODO:**"))}
+    "## TODO:", "Todo table", "**Todo table**", "## Todo table", "TODO", "todo:", "**TODO** (for you)", "Done. **TODO**", "## 4 TODO", "**TO DO (YOU):**", "**YOUR TODO:**",
+    "## \U0001f4cb TODO", "## Remaining TODO", "TODO (for you)", "Done. **TODO:**", "**\u2705 TODO**", "**Still TODO:**", "## Next steps / TODO", "## What is left (TODO)", "<b>TODO</b>"))}
 keep |= {
     "body-bullet": "**TODO**\n\n- rotate key", "body-number": "## Todo\n1. rotate key", "body-intro": "**TODO**\nFor you:\n" + FULL,
     "body-indent": "**TODO**" + FULL.replace("|#", "   |#").replace("|-|", "   |-|").replace("|1", "   |1"),
     "body-nopipe": "**TODO**\n\n# | Todo\n- | ---\n1 | rotate key", "body-second": "**TODO**" + NONE + FULL, "body-quoted": "> **TODO**" + FULL.replace("\n", "\n> "),
     "body-prose": "**TODO**\nplease rotate key", "body-inline": "TODO: rotate key", "body-bold-inline": "**TODO:** rotate key" + NONE,
     "body-mixed": "**TODO**" + NONE + "\n- rotate key", "body-sub": "**TODO**\n\n### For you\n- rotate key", "body-long": "**TODO**\nrotate key " + "x" * 9000 + "\nline" * 50,
-    "body-both": "**TODO**" + FULL + "\n- call owner about rotate key", "body-no-none": "**TODO**\nnone\n- rotate key"}
+    "body-both": "**TODO**" + FULL + "\n- call owner about rotate key", "body-no-none": "**TODO**\nnone\n- rotate key",
+    "body-other-list": "**Remaining TODO**\n- rotate key", "body-item": "- **TODO:** rotate key", "body-after": "**TODO**" + NONE + "\nStill open: rotate key before Friday.",
+    "body-split": "**TODO**" + NONE + "\n|1|rotate key|", "body-nohead": "**TODO**\n\n|1|rotate key|\n|-|-|\n", "body-two": "## TODO (me)\n- rotate key\n\n## TODO (YOU)\nnone",
+    "body-fence": "```git push```\n**TODO:** rotate key", "body-fence4": "````\n```\n````\n**TODO:** rotate key"}
 gone = {
     "none-word": "**TODO**\n\nNone.", "none-nothing": "## Todo\nnothing", "none-dash": "TODO\n-", "none-inline": "**TODO:** none", "none-item": "## TODO\n- none",
-    "none-row": "**TODO**" + NONE + "|-|none|\n", "none-next": "## TODO" + NONE + "\n## Notes\n- a note", "none-prose": "TODO files stay as they are\n- a", "none-name": "**TODO.md** is written\n- a"}
+    "none-row": "**TODO**" + NONE + "|-|none|\n", "none-next": "## TODO" + NONE + "\n## Notes\n- a note", "none-foot": "**TODO**" + NONE + "\nState: step 1 of 2", "none-other": "## Remaining TODO\nnone",
+    "none-sub": "**TODO**" + NONE + "\n**For you**\n- a", "none-prose": "TODO files stay as they are\n- a", "none-name": "**TODO.md** is written\n- a"}
 names = {**keep, **gone, "none-later": "x", "broken-todo": "x", "broken-other": "x", "dir-todo": "x"}
 say = lambda t: json.dumps({"type": "assistant", "cwd": R, "gitBranch": "main", "message": {"content": [{"type": "text", "text": "Report."}, {"type": "text", "text": t}]}}) + "\n"
 for sid, t in names.items():
