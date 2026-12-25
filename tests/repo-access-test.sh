@@ -5,19 +5,20 @@
 set -uo pipefail
 [ -n "${2:-}" ] || { echo "usage: $0 <kit dir> <dir with the fnox binary> (CI: distro-install.yml)" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; FNOXBIN="$(cd "$2" && pwd)"
-T=/tmp/repo-access-test; rm -rf /tmp/repo-access-test; mkdir -p "$T/bin" "$T/.ssh"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; mkdir -p "$T/bin" "$T/.ssh"
 export HOME="$T" PATH="$T/bin:$FNOXBIN:/usr/local/bin:/usr/bin:/bin" AGENT_ACCESS_PROBE=0 GIT_TERMINAL_PROMPT=0
 unset FNOX_CONFIG_DIR AGENT_SECRETS_DIR XDG_CONFIG_HOME CLAUDE_CONFIG_DIR AGENT_SSH_SOCK GH_TOKEN GITHUB_TOKEN
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"; ln -s "$KIT/repo-access.sh" "$T/bin/agent-repo-access"; ln -s "$KIT/forge.sh" "$T/bin/agent-forge"
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null >/dev/null 2>&1; }   # owner at a terminal
-# stubs: log their arguments; 'pr checks' says $T/checkserr on stderr and exits with the code in $T/checks; 'pr view' prints $T/reviews, $T/head or $T/mergeable;
+# stubs: log their arguments; 'pr checks' says $T/checkserr on stderr and exits with the code in $T/checks; 'pr view' prints $T/reviews, $T/mergeable or its --jq on $T/head (see pr_head);
 # 'pr merge' fails when $T/mergefail exists; 'api graphql' prints $T/threads
 for s in gh forge; do
-  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) [ -f %s/checkserr ] && cat %s/checkserr >&2; exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) cat %s/head 2>/dev/null ;; *"pr view"*mergeable*) cat %s/mergeable 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
-    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) [ -f %s/checkserr ] && cat %s/checkserr >&2; exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) [ -f %s/head ] && { for q; do :; done; jq -r "$q" %s/head; } ;; *"pr view"*mergeable*) cat %s/mergeable 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
+    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
 done
+pr_head() { jq -n --arg b "$1" --argjson x "${2:-false}" '{headRefName: $b, isCrossRepository: $x}' > "$T/head"; }   # pr_head <branch> [true: from a fork]
 agent-secrets init >/dev/null 2>&1
 echo "git.example.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$T/.ssh/known_hosts"
 
@@ -114,7 +115,7 @@ L="$T/.local/state/agent-stack/land"; mkdir -p "$L"; : > "$T/calls"
 out="$(flock -n -o "$L/github.com__acme__gh-3.lock" agent-forge pr land 3 2>&1)"; rc=$?   # -o: the lock stays with flock, as in another session
 [ "$rc" != 0 ] && grep -q 'land for PR 3 is already running' <<<"$out" && ! grep -q 'pr merge' "$T/calls" \
   && ok "second land of one PR refused, no merge" || no "land lock rc=$rc: $out"
-git commit -q --allow-empty -m init && git worktree add -q -b feat/x "$T/work/gh-x" && echo feat/x > "$T/head"
+git commit -q --allow-empty -m init && git worktree add -q -b feat/x "$T/work/gh-x" && pr_head feat/x
 out="$(cd "$T/work/gh-x" && GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"
 grep -q "git -C $R3 worktree remove $T/work/gh-x" <<<"$out" && grep -q "git -C $R3 branch -D feat/x" <<<"$out" \
   && grep -q 'feat/x on origin: not checked' <<<"$out" && ok "land in the PR worktree: exact cleanup left" || no "cleanup left: $out"
@@ -123,13 +124,23 @@ out="$(GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"; grep -q 'cleanup afte
   && ok "land: cleaned reported" || no "cleaned: $out"
 # the forge names the branch: pasted into a shell, each cleanup line must keep the name as one plain word
 br='feat/x$(touch${IFS}ran);y'; git init -q --bare "$T/bare.git"; git push -q "$T/bare.git" "HEAD:refs/heads/$br"
-git worktree add -q -b "$br" "$T/work/gh x" && echo "$br" > "$T/head"
-out="$(GIT_SSH_VARIANT=ssh GIT_SSH_COMMAND="git-upload-pack $T/bare.git #" agent-forge pr land 3 2>&1)"
+git worktree add -q -b "$br" "$T/work/gh x" && pr_head "$br"
+land_bare() { GIT_SSH_VARIANT=ssh GIT_SSH_COMMAND="git-upload-pack $T/bare.git #" agent-forge pr land 3 2>&1; }   # origin answers with bare.git
+out="$(land_bare)"
 got="$(cd "$T" && a=() && while IFS= read -r l; do eval "a=($l)"; printf '%s\n' "${a[@]: -1}"; done < <(grep '^  git -C ' <<<"$out") 2>/dev/null)"
 [ "$got" = "$T/work/gh x"$'\n'"$br"$'\n'"$br" ] && [ ! -e "$T/ran" ] && ok "land: cleanup lines quote the branch and the worktree" || no "quoting: $got / $out"
 out="$(GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"
 grep -q 'not checked' <<<"$out" && ! grep -qF "$br" <<<"$out" && ok "land: the 'not checked' line quotes the branch too" || no "not checked line: $out"
-git worktree remove "$T/work/gh x" && git branch -q -D "$br"; rm -f "$T/head"
+git worktree remove "$T/work/gh x" && git branch -q -D "$br"
+# a branch name that starts with '-': the printed line, run as it is, deletes it
+git push -q "$T/bare.git" HEAD:refs/heads/-x; pr_head -x; out="$(land_bare)"; line="$(grep -- '--delete' <<<"$out")"; url="$(git remote get-url origin)"
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$T/bare.git.insteadOf" GIT_CONFIG_VALUE_0="$url" sh -c "$line" >/dev/null 2>&1
+[ -n "$line" ] && ! git -C "$T/bare.git" show-ref --verify -q refs/heads/-x && ok "land: the delete line works for a name that starts with -" || no "dash branch: $out"
+# a PR from a fork: its branch name says nothing about this repo's branch of that name
+git branch feat/x; git push -q "$T/bare.git" HEAD:refs/heads/feat/x; pr_head feat/x true; : > "$T/calls"; out="$(land_bare)"
+grep -q 'pr merge 3' "$T/calls" && grep -q 'headRefName,isCrossRepository' "$T/calls" && ! grep -qE 'cleanup|feat/x' <<<"$out" \
+  && ok "land: a PR from a fork gets no cleanup report" || no "fork: $out"
+git branch -q -D feat/x; rm -f "$T/head"
 
 # ---------- private dependencies ----------
 cd "$R" || exit 1
@@ -154,4 +165,4 @@ out="$(agent-repo-access check --all 2>&1)"
 [ -f "$T/wt/.git" ] && ! grep -q "$T/wt: repo folder gone" <<<"$out" && ok "check --all: a worktree is not gone" || no "worktree: $out"
 
 pkill -f "ssh-agent -a $T" 2>/dev/null
-echo "fails=$fails"; rm -rf /tmp/repo-access-test; [ "$fails" = 0 ]
+echo "fails=$fails"; [ "$fails" = 0 ]

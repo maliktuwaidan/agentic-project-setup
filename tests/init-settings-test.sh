@@ -3,15 +3,15 @@
 # agent-project-init leaves .claude/settings.json alone (no project sandbox block, decision 31); --drop-old-sandbox
 # removes an old kit block only when every value in it is one the kit wrote (temp repos, temp HOME)
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/init-settings-test
-rm -rf /tmp/init-settings-test; mkdir -p "$T/home"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home"
 export HOME="$T/home" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fails=0
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 S=.claude/settings.json
 
 init_repo() { # init_repo <printf text or empty>: new repo, optional settings file, one init run (output in $T/out)
-  rm -rf /tmp/init-settings-test/repo; mkdir -p "$T/repo/.claude"
+  rm -rf "${T:?}/repo"; mkdir -p "$T/repo/.claude"
   git -C "$T/repo" init -q
   if [ -n "$1" ]; then printf "$1" > "$T/repo/$S"; cp "$T/repo/$S" "$T/orig.json"; fi
   (cd "$T/repo" && bash "$KIT/project-init.sh" --yes >"$T/out" 2>&1)
@@ -59,10 +59,10 @@ rm "$T/repo/release-please-config.json"; reinit
 
 # project rules: brand rules only in brand repos, and every generated rule file together fits the PROJECT budget
 export AGENT_TEMPLATE="$KIT/project-template"
-rm -rf /tmp/init-settings-test/repo; mkdir -p "$T/repo"; git -C "$T/repo" init -q
+rm -rf "${T:?}/repo"; mkdir -p "$T/repo"; git -C "$T/repo" init -q
 (cd "$T/repo" && bash "$KIT/project-init.sh" --yes >"$T/out" 2>&1)
 [ ! -e "$T/repo/.claude/rules/brands.md" ] && ! grep -q 'Never mix tokens' "$T/repo/CLAUDE.md" && ok "no brands: no brand rules" || no "brand rules in a repo with no brands"
-rm -rf /tmp/init-settings-test/repo; mkdir -p "$T/repo"; git -C "$T/repo" init -q
+rm -rf "${T:?}/repo"; mkdir -p "$T/repo"; git -C "$T/repo" init -q
 (cd "$T/repo" && bash "$KIT/project-init.sh" --yes --with web,brands >"$T/out" 2>&1)
 grep -q 'Never mix tokens' "$T/repo/.claude/rules/brands.md" && ok "brands: rules file written" || no "no brands.md: $(tail -3 "$T/out")"
 sed -n "/forge.md <<'EOF'/,/^EOF/p" "$KIT/lib/access-setup.sh" | sed '1d;$d' > "$T/repo/.claude/rules/forge.md"

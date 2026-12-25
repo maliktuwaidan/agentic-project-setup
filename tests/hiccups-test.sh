@@ -4,8 +4,8 @@
 # Usage: bash tests/hiccups-test.sh <kit dir>
 set -uo pipefail
 KIT="$(cd "${1:?kit dir}" && pwd)"
-T=/tmp/hiccups-test
-rm -rf /tmp/hiccups-test; mkdir -p "$T/home/.claude" "$T/repo-a/.git" "$T/repo-b/.git"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home/.claude" "$T/repo-a/.git" "$T/repo-b/.git"
 export HOME="$T/home" XDG_STATE_HOME="$T/home/.local/state"
 unset CLAUDE_CONFIG_DIR
 pass=0; fail=0

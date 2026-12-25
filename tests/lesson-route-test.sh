@@ -4,8 +4,8 @@
 # repo is public), --force sends anyway, a blocked run changes nothing; the skill and MAIN.md carry the rule;
 # verify finds unpushed lessons/* branches (temp HOME)
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/lesson-route-test
-rm -rf /tmp/lesson-route-test; mkdir -p "$T/home/.claude/agent-stack" "$T/work"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home/.claude/agent-stack" "$T/work"
 export HOME="$T/home" CLAUDE_CONFIG_DIR="$T/home/.claude"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 INBOX="$CLAUDE_CONFIG_DIR/agent-stack/lessons-inbox.md"; HEAD_TXT='# Stack lessons inbox

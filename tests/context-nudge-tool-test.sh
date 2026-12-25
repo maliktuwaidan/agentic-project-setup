@@ -3,8 +3,7 @@
 # Usage: bash tests/context-nudge-tool-test.sh <kit dir>
 set -uo pipefail
 KIT="$(cd "${1:?kit dir}" && pwd)"
-T=/tmp/context-nudge-tool-test
-rm -rf "$T"; mkdir -p "$T"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 ok() { pass=$((pass + 1)); echo "  PASS $*"; }
 no() { fail=$((fail + 1)); echo "  FAIL $*"; }

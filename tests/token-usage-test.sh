@@ -4,8 +4,8 @@
 # Usage: bash tests/token-usage-test.sh <kit dir>
 set -uo pipefail
 KIT="$(cd "${1:?kit dir}" && pwd)"
-T=/tmp/token-usage-test
-rm -rf /tmp/token-usage-test; mkdir -p "$T/home/.claude/agent-stack" "$T/stub" "$T/repo-a" "$T/repo-b"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/home/.claude/agent-stack" "$T/stub" "$T/repo-a" "$T/repo-b"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state"
 unset CLAUDE_CONFIG_DIR
 printf '# Stack lessons inbox\n\n<!-- entries below -->\n' > "$HOME/.claude/agent-stack/lessons-inbox.md"

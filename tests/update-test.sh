@@ -2,8 +2,8 @@
 # Usage: tests/update-test.sh <kit dir>
 # agent-stack-update: enable/disable (cron and systemd stubs), run, skip, fail, lock, idle check, once a day (temp HOME)
 set -uo pipefail
-KIT="$(cd "$1" && pwd)"; T=/tmp/update-test
-rm -rf /tmp/update-test; mkdir -p "$T/stub" "$T/home/.local/bin"
+KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export T   # exported for the stubs
+mkdir -p "$T/stub" "$T/home/.local/bin"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state"
 export TZ=Pacific/Kiritimati LC_ALL=C.UTF-8; unset CLAUDE_CONFIG_DIR   # "today" is server time, not UTC; grep in UTF-8 drops lines with other bytes
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -13,11 +13,11 @@ ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 # stubs: crontab in a file, systemctl and loginctl log their calls
 cat > "$T/stub/crontab" <<'EOF'
 #!/bin/sh
-f=/tmp/update-test/crontab
+f="$T/crontab"
 case "$1" in -l) [ -f "$f" ] && cat "$f" || exit 1 ;; -) cat > "$f.new" && mv "$f.new" "$f" ;; esac  # atomic, like crontab
 EOF
-printf '#!/bin/sh\necho "$*" >> /tmp/update-test/systemctl.log\n' > "$T/stub/systemctl"
-printf '#!/bin/sh\necho "$*" >> /tmp/update-test/loginctl.log\n' > "$T/stub/loginctl"
+printf '#!/bin/sh\necho "$*" >> "$T/systemctl.log"\n' > "$T/stub/systemctl"
+printf '#!/bin/sh\necho "$*" >> "$T/loginctl.log"\n' > "$T/stub/loginctl"
 chmod 755 "$T/stub/"*
 export PATH="$T/stub:$PATH"
 install -m 755 "$KIT/update.sh" "$U"
@@ -119,7 +119,7 @@ status off && "$U" --refresh && cmp -s "$T/want" "$T/crontab" && ok "cron line c
 # crontab -l works once (is it on?), then fails: refresh must not write
 cat > "$T/stub/crontab" <<'EOF'
 #!/bin/sh
-f=/tmp/update-test/crontab
+f="$T/crontab"
 case "$1" in -l) echo x >> "$f.n"; [ "$(wc -l < "$f.n")" -le 1 ] && cat "$f" || exit 1 ;; -) cat > "$f.new" && mv "$f.new" "$f" ;; esac
 EOF
 printf '5 5 * * * other\n7 3 * * * %s --run >/dev/null 2>&1 # agent-stack-update\n' "$U" > "$T/crontab"; cp "$T/crontab" "$T/want"
@@ -136,5 +136,5 @@ grep -q ExecStart "${tm%.timer}.service" && grep -qx 'OnCalendar=hourly' "$tm" &
 "$U" --disable >/dev/null; [ ! -e "$tm" ] && ok "disable removes units" || no "disable systemd"
 "$U" --refresh; [ ! -e "$tm" ] && ! grep -q agent-stack-update "$T/crontab" && ok "refresh does not turn it on" || no "refresh turned it on"
 
-[ "$fails" -eq 0 ] && rm -rf /tmp/update-test
+[ "$fails" -eq 0 ] && rm -rf "$T"
 [ "$fails" -eq 0 ]

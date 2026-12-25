@@ -38,8 +38,8 @@ install_gh() { # official tarball, pinned sha256, into ~/.local/bin
   local a=amd64 sha="GH_SHA_$ARCH" tmp
   [ "$ARCH" = aarch64 ] && a=arm64
   tmp="$(mktemp -d)"
-  fetch_verified "https://github.com/cli/cli/releases/download/v$GH_V/gh_${GH_V}_linux_$a.tar.gz" "${!sha}" "$tmp/gh.tgz"
-  tar -xzf "$tmp/gh.tgz" -C "$tmp"
+  fetch_verified "https://github.com/cli/cli/releases/download/v$GH_V/gh_${GH_V}_linux_$a.tar.gz" "${!sha}" "$tmp/gh.tgz" "$tmp"
+  tar -xzof "$tmp/gh.tgz" -C "$tmp" || { rm -rf "$tmp"; die "cannot unpack gh $GH_V"; }
   mkdir -p "$BIN_DIR"
   install -m 755 "$tmp/gh_${GH_V}_linux_$a/bin/gh" "$BIN_DIR/gh"
   rm -rf "$tmp"
@@ -85,18 +85,18 @@ check_prereqs() {
 }
 
 # ---------- downloads with pinned sha256 ----------
-fetch_verified() { # fetch_verified <url> <sha256> <out>
+fetch_verified() { # fetch_verified <url> <sha256> <out> [dir]: dir, the caller's private folder, is removed when the download fails or is refused
   local tmp; tmp="$(mktemp)"
-  curl -fsSL -o "$tmp" "$1"
-  echo "$2  $tmp" | sha256sum -c - >/dev/null || { rm -f "$tmp"; die "sha256 mismatch for $1"; }
+  curl -fsSL -o "$tmp" "$1" || { rm -rf "$tmp" ${4:+"$4"}; die "cannot download $1"; }
+  echo "$2  $tmp" | sha256sum -c - >/dev/null || { rm -rf "$tmp" ${4:+"$4"}; die "sha256 mismatch for $1"; }
   mv "$tmp" "$3"
 }
 
 unpack_verified() { # unpack_verified <url> <sha256> <dir> [file]: a .tar.gz into dir (only file, when given)
-  # through a private folder: a fixed name in /tmp can be another user's
+  # through a private folder: a fixed name in /tmp can be another user's; -o: root does not restore the archive's owners
   local tmp; tmp="$(mktemp -d)"
-  fetch_verified "$1" "$2" "$tmp/a.tgz"
-  tar -xzf "$tmp/a.tgz" -C "$3" ${4:+"$4"} || { rm -rf "$tmp"; die "cannot unpack $1"; }
+  fetch_verified "$1" "$2" "$tmp/a.tgz" "$tmp"
+  tar -xzof "$tmp/a.tgz" -C "$3" ${4:+"$4"} || { rm -rf "$tmp"; die "cannot unpack $1"; }
   rm -rf "$tmp"
 }
 
@@ -134,7 +134,7 @@ install_security_tools() {
     a=x86_64; [ "$ARCH" = aarch64 ] && a=arm64
     sha="LEFTHOOK_SHA_$ARCH"
     tmp="$(mktemp -d)"
-    fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" "$tmp/lefthook.gz"
+    fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" "$tmp/lefthook.gz" "$tmp"
     gunzip -c "$tmp/lefthook.gz" > "$tmp/lefthook" || { rm -rf "$tmp"; die "cannot unpack lefthook $LEFTHOOK_V"; }
     mv "$tmp/lefthook" "$BIN_DIR/lefthook"; rm -rf "$tmp"
     chmod +x "$BIN_DIR/lefthook"; log "lefthook $LEFTHOOK_V installed"

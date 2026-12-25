@@ -75,9 +75,9 @@ reviews() { # reviews plus comments on PR $1; empty when unknown
   [ "$TOOL" = gh ] && tool pr view "$1" --json reviews,comments --jq '(.reviews | length) + (.comments | length)' 2>/dev/null || true
 }
 
-head_branch() { # the PR's branch as the forge says it; empty when unknown (no cleanup report then)
+head_branch() { # the PR's branch as the forge says it; empty when unknown or in a fork (no cleanup report then)
   # shortcut: gh only; the current worktree's branch may belong to another PR, so it is never guessed
-  [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName --jq .headRefName 2>/dev/null || true
+  [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName' 2>/dev/null || true
 }
 
 conflicts() { # true when the forge says PR $1 conflicts with its base; such a PR gets no CI run
@@ -102,7 +102,7 @@ cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact comm
   if git show-ref --verify -q "refs/heads/$br"; then left+=("$g branch -D $q"); else gone+=("local branch"); fi
   git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1 || rc=$?
   case "$rc" in
-    0) left+=("$g push $REMOTE --delete $q") ;;
+    0) left+=("$g push $REMOTE --delete -- $q") ;;
     2) gone+=("remote branch") ;;
     *) note="remote branch $q on $REMOTE: not checked (git ls-remote failed)" ;;
   esac
