@@ -26,7 +26,7 @@ session gotcha / correction / small decision
 | 4 | Triage + promote | `/retro`, reading the session log and both inboxes (ladder in `/lesson` skill part 4) | branch finish on gate-hit work, or inbox > 15 | ranked proposals, one rung each |
 | 5 | Apply + retire | the agent, after your approval | after retro | the check/ADR/rule, plus a `LOG.md` row |
 | 6 | Share stack lessons | `agent-lessons stack-sync`, then you push | weekly, or when the stack inbox has entries | `lessons/<server>-<date>` branch in the kit repo; `<server>` = `AGENT_STACK_SERVER`, default `server-<hash>`, never the hostname (public repo) |
-| 7 | Clean up | the agent with `agent-clean`, no question (decision 46, lesson skill `cleanup.md`) | last step of `/retro` | finished sessions deleted; their branches removed, landed or listed in `TODO` |
+| 7 | Clean up | the agent with `agent-clean`, no question (decision 46, lesson skill `cleanup.md`) | in `/retro`: sessions as soon as their entries are written, branches last | finished sessions deleted; their branches removed, landed or listed in `TODO` |
 
 **Capture triggers:** the same fix failed twice, you corrected the agent, a tool or hook surprised it, a decision too small for an ADR, an approved ignore, or a subagent returned `Lesson candidate:`.
 
