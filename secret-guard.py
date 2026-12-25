@@ -14,7 +14,7 @@ import re
 import sys
 
 # both are installed beside this hook
-from secret_guard_settings import ENV, env_shown, heredoc_shown, inline_shown, is_settings, to_file
+from secret_guard_settings import ENV, deep_shown, env_shown, heredoc_shown, inline_shown, is_settings, to_file
 from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, simple, within
 
 BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unchecked
@@ -299,7 +299,7 @@ def judge(segs, cwd, rs, lit=False):
                     rule = protected(f, rs)
                     if rule:
                         return f"{said(v, w, p, f)} is protected by {rule}"
-                    if not lit and is_settings(f) and env_shown(*cmd) and not to_file(segs, at):
+                    if not lit and is_settings(f) and env_shown(*cmd, f) and not to_file(segs, at):
                         return f"{said(v, w, p, f)} {ENV}"
         if not lit and inline_shown(v, args, cwd) and not to_file(segs, at):
             return f"the inline script {ENV}"
@@ -320,6 +320,9 @@ def judge(segs, cwd, rs, lit=False):
                 rule = above(r, rs)
                 if rule:
                     return f"{said(v, a, a, r)} reaches a path protected by {rule}"
+                deep = v in SEARCH and words[0] != "xargs" and not to_file(segs, at) and deep_shown(v, args, r, cwd)
+                if deep:
+                    return f"{said(v, a, a, deep)} {ENV}"
         lister = roots if v in ("find", "fd") else lister if v == "<" else []  # `<`: a read redirect (simple())
     return None
 
