@@ -233,13 +233,17 @@ cmd_run() {
 # ---------- agent: list, ci-check, doctor ----------
 cmd_list() {
   need_fnox
-  local r; r="$(repo_slug 2>/dev/null || true)"
+  local r t known=true; r="$(repo_slug 2>/dev/null || true)"
   echo "Secrets (names only; repo: ${r:-none}):"
-  fx -c "$(run_cfg)" list --sources 2>/dev/null | awk 'NR==1 || NF { print "  " $1 "\t" $NF }' || true
+  t="$(fx -c "$(run_cfg)" list --sources 2>/dev/null)" || { known=false; echo "  (the store could not be read)"; }
+  awk 'NF { print "  " $1 "\t" $NF }' <<<"$t"
   echo "Allowed commands:"
-  [ -f "$ALLOW" ] && jq -r --arg r "$r" '
-    ((.global | to_entries[] | "  [global] \(.key): \(.value | join(" | "))"),
-     (if $r == "" then empty else ((.repos[$r] // {}) | to_entries[] | "  [repo]   \(.key): \(.value | join(" | "))") end))' "$ALLOW"
+  # an allow entry says nothing about a stored value: mark a name the store does not have
+  [ -f "$ALLOW" ] && jq -r --arg r "$r" --argjson known "$known" --arg names "$(awk 'NR > 1 && NF { print $1 }' <<<"$t")" '
+    ($names | split("\n")) as $have
+    | def line: .key as $k | "\($k)\(if $known and .value != [] and ($have | index([$k]) == null) then " (allowed, NOT STORED)" else "" end): \(.value | join(" | "))";
+    ((.global | to_entries[] | "  [global] \(line)"),
+     (if $r == "" then empty else ((.repos[$r] // {}) | to_entries[] | "  [repo]   \(line)") end))' "$ALLOW"
 }
 
 cmd_ci_check() {

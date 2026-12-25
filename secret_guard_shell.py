@@ -44,6 +44,7 @@ OPEN, CLOSE = ["\0("], ["\0)"]  # around a substitution body's segments: check()
 RESET = ["\0!"]  # check() starts again from the first folder
 LITERAL = ["\0="]  # a RESET before the loose() reading, the last one: check() judges its words with no glob
 FD = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*")|(?<![^\s;&|()])(?:\d+|\{\w+\})(?=[<>])""")  # quoted text, or the N of `N>`
+NO_FILE = re.compile(r"\d+$|-?$|/dev/(?!null$|shm/)|/proc/|[<>(]")  # a `>` target that is no file: fd, terminal, `>(cmd)`
 ANSI = re.compile(r"\$'((?:\\.|[^\\'])*)'", re.S)
 ESC = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3}|.)", re.S)
 NUM = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c.|[0-7]{1,3})", re.S)  # can spell a name
@@ -219,18 +220,26 @@ def segments(cmd, n=0, r=()):
 
 def simple(s):
     """Word lists, one per simple command, quotes respected; `(`, `)` and new lines start a new one."""
-    s = FD.sub(lambda m: m.group(1) or "", s.replace("\n", " ; "))  # `2>x`: the 2 is no word
+    # `2>x`: the 2 is no word; \3 in its place says that stdout stays where it was. A \3 in the command itself is text
+    s = FD.sub(lambda m: m.group(1) or ("" if m.group() == "1" else "\3"), s.replace("\3", "_").replace("\n", " ; "))
     try:
         lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
         lx.whitespace_split = True
         lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
-        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
-    segs, cur, wr, rd, reads = [], [], False, False, []
+        return [seg.replace("'", "").replace('"', "").replace("\3", "").split() for seg in SEGMENT.split(s)]
+    segs, cur, wr, rd, reads, other = [], [], False, False, [], False
     for t in toks:
+        if t == "\3":
+            other = True
+            continue
         if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
-            wr = False
+            if not other:  # the last redirect of stdout counts: `> f 1>&2` prints
+                reads = [r for r in reads if r != [">"]]
+                if not NO_FILE.match(t):
+                    reads.append([">"])  # stdout goes to a file: to_file() in secret_guard_settings.py
+            wr = other = False
             m = re.sub("[^\0\1]", "", t)
             if m:
                 cur.append("\0" * len(m))

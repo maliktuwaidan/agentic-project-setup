@@ -257,9 +257,9 @@ install_config() {
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
   sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
   chmod 755 "$BIN_DIR/agent-context-nudge"
+  install -m 644 "$HERE/"secret_guard_{args,settings,shell}.py "$BIN_DIR/"   # agent-secret-guard needs them
   sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
   chmod 755 "$BIN_DIR/agent-secret-guard"
-  install -m 644 "$HERE/secret_guard_shell.py" "$BIN_DIR/"   # imported by agent-secret-guard
   sed "1s|.*|#!$py|" "$HERE/wait-guard.py" > "$BIN_DIR/agent-wait-guard"
   chmod 755 "$BIN_DIR/agent-wait-guard"
   sed "1s|.*|#!$py|" "$HERE/call-cap.py" > "$BIN_DIR/agent-call-cap"

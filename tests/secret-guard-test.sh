@@ -72,7 +72,7 @@ allow 'git log --oneline -3'
 echo "false positives seen in a replay of real sessions"
 allow "grep -rn 'alpha\\|beta' ~/notes | head" "$H"
 allow "jq -c 'to_entries[]|{k:.key}' x.json"
-allow "jq '.env.MY' ~/.claude/settings.json"
+allow "jq '.env.MY' x.json"
 allow 'ssh -i ~/.ssh/id_ed25519 -p 22 host true'
 allow 'ssh-keygen -lf ~/.ssh/id_ed25519.pub'
 allow 'ls certs/.pem-notes'
@@ -251,6 +251,16 @@ deny 'echo "$(true)" $(cat .ssh/id_ed25519); cd /; echo $(true)' "$H"
 deny 'echo >$(echo /tmp/o) $(cat .ssh/id_ed25519); cd /; echo $(true); cat /tmp/o' "$H"
 deny 'printf '\''%s\n'\'' "$(cat .ssh/id_ed25519)" && cd /' "$H"
 deny 'echo "$(cd .ssh; cat id_ed25519)"; cd /' "$H"
+echo "a cd behind a shell word may not run, so the folder stays"
+deny 'if [ -d app ]; then cd app; fi; cat .ssh/id_ed25519' "$H"
+deny 'while false; do cd app; done; cat .ssh/id_ed25519' "$H"
+deny '[ -d nope ] && { cd nope; }; { cat .ssh/id_ed25519; }' "$H"
+deny '! cd nope; { cat .ssh/id_ed25519; }' "$H"
+deny 'if cd .ssh; then :; fi; cat id_ed25519' "$H"
+deny 'time { cd app && ls; } 2>&1 | tail -5; cat .ssh/id_ed25519' "$H"
+deny 'time ! cd nope; cat .ssh/id_ed25519' "$H"
+deny 'A=1 ! cd nope; cat .ssh/id_ed25519' "$H"
+allow 'time { cd app && ls; }; git status' "$H"
 deny 'echo "$(echo "$(cat .ssh/id_ed25519)")"; cd /' "$H"
 deny 'echo "$(cat .env)"; cd /'
 deny 'echo "a $(echo "b")" "$(cat .ssh/id_ed25519)"; cd /' "$H"
@@ -285,6 +295,8 @@ out="$(printf '{"tool_name":"Bash","tool_input":{"command":"cd .ssh ; \\"\\u0000
 denied && ok "deny: a NUL byte cannot fake a marker" || no "NUL marker spoof -> ($rc) $out"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
 . "$(dirname "${BASH_SOURCE[0]}")/secret-guard-shell-cases.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/secret-guard-settings-cases.sh"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'
