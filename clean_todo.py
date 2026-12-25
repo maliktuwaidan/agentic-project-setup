@@ -8,7 +8,8 @@ WORD = r"to[- ]?dos?(?!\.?[a-z0-9]|_+[a-z0-9])"
 HEAD = re.compile(r"(?P<hash>#{1,6}\s{0,3})?" + NUM + r"(?P<bold>[*_]{1,3})?\s{0,3}" + NUM + r"(?:(?:your|open)\s{1,3})?" + WORD +
                   r"(?:\s+(?:table|list)\b)?\s*[*_]{0,3}\s*(?P<colon>:?)\s*[*_]{0,3}\s*(?P<rest>.*)", re.I)
 MID = re.compile(r"\*\*TODO\*\*", re.I)   # a heading glued to the end of a sentence counts when a table follows
-SAID = re.compile(r"(?<![\w./`-])(?<!\bno )" + WORD + r"(?P<rest>.*)", re.I)   # the word anywhere in a line
+SAID = re.compile(r"(?<![\w./`-])" + WORD + r"(?P<rest>.*)", re.I)   # the word anywhere in a line
+TABLE = re.compile(r"\|?\s*#\s*\|\s*" + WORD + r"\s*\|.*", re.I)   # the header of a todo table
 LEAD = re.compile(r"#{1,6}\s|(?:[-*+]\s+|\d{1,3}[.)]\s+)?(?:[^\w\s|`*<]{1,4}\s*)?(?:\*\*|__|<(?:b|strong|h\d)>)|[-*+]\s+" + WORD + r"\s*:", re.I)
 NONE = re.compile(r"[\W_]*(?:none|nothing|n/a)[\W_]*|[\s*_>]*[-\u2013\u2014][\s*_.]*", re.I)
 FOOT = re.compile(r"[*_]{0,3}(?:skipped/risk|skipped|lesson|state|skills)\s?:.*", re.I)   # closing lines of the reply contract
@@ -32,10 +33,11 @@ def heading(lines, i, fenced):
 def mention(lines, i):
     """A line that may be a TODO heading in another form: "## Remaining TODO", "- **TODO:** x", "TODO (for you)" over a list."""
     m = None if lines[i].startswith("|") else SAID.search(lines[i])
-    if not m:
+    leads = lines[i].rstrip("*_ ").endswith(":")
+    if not m or (not leads and re.search(r"\bno $", lines[i][:m.start()], re.I)):   # "no TODO left"
         return None
     after = next((x for x in lines[i + 1:] if x), "")
-    alone = re.fullmatch(r"\W*(?:\([^)]*\))?\W*|</\w+>", m["rest"])
+    alone = leads or re.fullmatch(r"\W{0,9}(?:\([^)]{0,200}\))?\W{0,9}|</\w+>", m["rest"])
     if not (LEAD.match(lines[i]) or after.startswith("|") or (alone and ITEM.match(after))):
         return None
     hashes = re.match(r"#{1,6}\s", lines[i])
@@ -71,7 +73,8 @@ def section_rows(lines, i, m):
     """Open rows under the heading at line i; [] only when the section is clearly empty."""
     level = len((m["hash"] or "").strip()) or 6
     end = next((n for n in range(i + 1, len(lines)) if ends(lines[n], level)), len(lines))
-    body = [x for x in lines[i + 1:end] if not RULE.fullmatch(x) and not FOOT.fullmatch(x)]
+    table = next((n for n in range(i + 1, end) if lines[n].startswith("|")), end)
+    body = [x for n, x in enumerate(lines[i + 1:end], i + 1) if not RULE.fullmatch(x) and not (n > table and FOOT.fullmatch(x))]
     rows, text = table_rows(body)
     some = any(body)
     said = [m["rest"]] if m["rest"] and (m["colon"] or not some) else []   # "TODO: rotate the key" is content, "TODO (for you)" is not
@@ -96,6 +99,8 @@ def last_section(text):
             fence = ""
         elif m := heading(lines, i, bool(fence)):
             found = (found or []) + section_rows(lines, i, m)
+        elif TABLE.fullmatch(x) and SEP.fullmatch("".join(lines[i + 1:i + 2])):   # no heading; under one, open_rows drops the copy
+            found = (found or []) + section_rows(lines, i - 1, HEAD.fullmatch("**TODO**"))
         elif not fence and (m := mention(lines, i)):
             maybe += section_rows(lines, i, m)
     return found, maybe

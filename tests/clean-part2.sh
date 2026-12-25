@@ -66,10 +66,11 @@ keep |= {
     "body-both": "**TODO**" + FULL + "\n- call owner about rotate key", "body-no-none": "**TODO**\nnone\n- rotate key",
     "body-other-list": "**Remaining TODO**\n- rotate key", "body-item": "- **TODO:** rotate key", "body-after": "**TODO**" + NONE + "\nStill open: rotate key before Friday.",
     "body-split": "**TODO**" + NONE + "\n|1|rotate key|", "body-nohead": "**TODO**\n\n|1|rotate key|\n|-|-|\n", "body-two": "## TODO (me)\n- rotate key\n\n## TODO (YOU)\nnone",
-    "body-fence": "```git push```\n**TODO:** rotate key", "body-fence4": "````\n```\n````\n**TODO:** rotate key"}
+    "body-headless": "Done." + FULL, "body-headless-top": FULL.strip(), "body-colon": "The remaining todos are:\n- rotate key", "body-no-but": "## No TODO left but:\n- rotate key",
+    "body-state": "**TODO**\nState: rotate key", "body-fence":"```git push```\n**TODO:** rotate key", "body-fence4": "````\n```\n````\n**TODO:** rotate key"}
 gone = {
     "none-word": "**TODO**\n\nNone.", "none-nothing": "## Todo\nnothing", "none-dash": "TODO\n-", "none-inline": "**TODO:** none", "none-item": "## TODO\n- none",
-    "none-row": "**TODO**" + NONE + "|-|none|\n", "none-next": "## TODO" + NONE + "\n## Notes\n- a note", "none-foot": "**TODO**" + NONE + "\nState: step 1 of 2", "none-other": "## Remaining TODO\nnone",
+    "none-row": "**TODO**" + NONE + "|-|none|\n", "none-next": "## TODO" + NONE + "\n## Notes\n- a note", "none-foot": "**TODO**" + NONE + "\nState: step 1 of 2", "none-headless": "Done." + NONE, "none-other": "## Remaining TODO\nnone",
     "none-sub": "**TODO**" + NONE + "\n**For you**\n- a", "none-prose": "TODO files stay as they are\n- a", "none-name": "**TODO.md** is written\n- a"}
 names = {**keep, **gone, "none-later": "x", "broken-todo": "x", "broken-other": "x", "dir-todo": "x"}
 say = lambda t: json.dumps({"type": "assistant", "cwd": R, "gitBranch": "main", "message": {"content": [{"type": "text", "text": "Report."}, {"type": "text", "text": t}]}}) + "\n"
