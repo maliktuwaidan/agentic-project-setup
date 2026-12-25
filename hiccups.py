@@ -165,6 +165,9 @@ def scan(days, project):
     here = {os.path.basename(f)[:-6] for f in files}
     for s, idx in done.items():
         prune(s, idx, here)
+        for sid, r in jload(os.path.join(STATE, s, "index.json"), {}).items():   # a `done` during this scan is kept
+            if sid in idx and r.get("audited") and (idx[sid].get("end") or 0) <= (r.get("audited_end") or 0):
+                idx[sid].update({k: r[k] for k in ("audited", "audited_on", "audited_end", "fp") if k in r})
         jsave(os.path.join(STATE, s, "index.json"), idx)
     for f in glob.glob(os.path.join(STATE, "live", "*.jsonl")):
         if os.path.getmtime(f) < time.time() - LIVE_DAYS * 86400:

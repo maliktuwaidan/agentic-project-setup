@@ -46,6 +46,7 @@ own3|permission_prompt 500 s|D8: a card ends where the command starts
 own4|permission_prompt 500 s|D8: the agent's call, not the Agent call around it
 own5|permission_prompt 500 s Read|D8: the waiting call, not the one already running
 own6|x1 [GP] time 0 s|D8: only a running call, no card to measure
+own7|permission_prompt 498 s Bash|D8: near-equal call times, the first to end
 EOF
 echo "a rule change analyses unchanged sessions again, an audited one stays audited"
 idx() { python3 - "$XDG_STATE_HOME/agent-stack/hiccups" "$@" <<'EOF'
@@ -78,3 +79,26 @@ import time; from hiccup_more import releases
 sudo = 'sudo'; s = time.time(); r = releases($p); print('fast' if not r and time.time() - s < 0.1 else 'slow')")"
   [ "$t" = fast ] && ok "B5 under 0.1 s: $p" || no "B5 slow: $p"
 done
+echo "a done while a scan runs is kept, a session that goes on after it is pending again"
+idx none blk2 blk4
+PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 python3 - >/dev/null 2>&1 <<'EOF'
+import hiccups
+real, n = hiccups.hr.analyse, []
+def analyse(*a):   # the `done` comes at the second analysis: the index is loaded, not yet written
+    n.append(1)
+    len(n) == 2 and hiccups.done(["blk2"], [])
+    return real(*a)
+hiccups.hr.analyse = analyse
+hiccups.scan(0, None)
+EOF
+has "$(idx get blk2)" "] True " "done during a scan: still audited"
+python3 - "$T/home/.claude/projects/-a/blk2.jsonl" <<'EOF'
+import datetime, json, os, sys, time
+p, t = sys.argv[1], time.time() - 3000
+d = json.loads(open(p).read().splitlines()[-1])
+d["message"]["id"] = "later"   # a new message: it moves the session's end
+d.update(uuid="later", timestamp=datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat())
+open(p, "a").write(json.dumps(d) + "\n"); os.utime(p, (t, t))
+EOF
+"${H[@]}" scan >/dev/null 2>&1
+has "$("${H[@]}" pending --json)" '"blk2"' "done, then the session went on: pending again"

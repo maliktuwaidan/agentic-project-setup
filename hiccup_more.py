@@ -163,7 +163,8 @@ def waits(live, threads):
         a, b, tool = t, next((s for s in stamps if s > t), t), ""
         on = [c for c in calls if c["ts"] <= t <= (c.get("sts") or c["rts"])] if kind == "permission_prompt" else []   # began before the notice: it ran, it did not wait
         if on:   # a notice names no call; the app sends it about 6 s after the card opens
-            c = min(on, key=lambda c: abs(t - c["ts"] - 6))
+            near = min(abs(t - c["ts"] - 6) for c in on) + 0.5   # calls of one message are this close: the first to end waited
+            c = min((c for c in on if abs(t - c["ts"] - 6) <= near), key=lambda c: c.get("sts") or c["rts"])
             a, b, tool = c["ts"], c.get("sts") or c["rts"], " " + c["name"]   # call-started: the card was answered, the command runs
             spans.append((a, b))
         ev.append((t, 0, "hook", f"{kind} {int(b - a)} s{tool}"))

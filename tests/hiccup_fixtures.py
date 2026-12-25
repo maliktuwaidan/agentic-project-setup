@@ -150,6 +150,13 @@ def costs(P, A, B0, live):
         v = session(sid); t = v.t; sh(v, "make all", wait=300, start=1); v.save(f"{P}/-a/{sid}.jsonl")
         open(f"{live}/{sid}.jsonl", "w").write(note(t + 16))
     g = S("own5", A, t - 14); g.call("Read", {"file_path": "/elsewhere/b.md"}, wait=500); g.save(f"{P}/-a/own5/subagents/agent-a.jsonl")
+    v = session("own7"); t = v.t + 10   # one message: Agent (900 s, no call-started), then Bash 0.25 s later, its card 498 s
+    for tid, name, dt in (("g", "Agent", 10), ("b", "Bash", 0.25)):
+        v.rec({"type": "assistant", "message": {"id": "m7", "content": [{"type": "tool_use", "id": tid, "name": name, "input": {"command": "tidy"}}]}}, dt)
+    v.rec({"type": "call-started", "toolUseId": "b", "name": "Bash"}, 498)
+    for tid, dt in (("b", 30), ("g", 371.75)):
+        v.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok"}]}}, dt)
+    v.save(f"{P}/-a/own7.jsonl"); open(f"{live}/own7.jsonl", "w").write(note(t + 6))
 
 
 def alarms(P, A, B0):
