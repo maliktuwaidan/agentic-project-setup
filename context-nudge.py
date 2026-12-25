@@ -5,14 +5,15 @@ $XDG_STATE_HOME/agent-context-nudge/<session_id>[.step|.kids|.plan].
 UserPromptSubmit: over AGENT_CONTEXT_NUDGE (default 200000) one line: offer a fresh session first. Over AGENT_CONTEXT_BLOCK
 (600000; decision 53) one block per session and per compaction. A typed `/goal <condition>` gets one line on owner-only
 items (AGENT_GOAL_NUDGE). Only a typed prompt counts: a subagent's report, a scheduled turn or another session's message
-starts with a tag and passes, since a block would drop it. Status notes before a typed prompt are cut first. App notes that name a session this one started add a detach line, once per started session.
+starts with a tag and passes. Status notes before a typed prompt are cut first; a note that names a session this one started
+adds one detach line.
 PostToolUse: the reminder line on the owner's answer to a question, a detach line on the session-start tool, else in the
 main session one line per 50k step past AGENT_CONTEXT_NUDGE.
 PreToolUse, main session only: over AGENT_CONTEXT_GATE (250000; decision 59) an Agent, a Workflow and `agent-forge pr land`
 are refused with the hand-off to a fresh session; a review agent passes (REVIEWER, REVIEW_TASK), a fork never.
 ExitPlanMode over AGENT_CONTEXT_PLAN (100000) is refused once per session unless a question since the last compaction
 offered a fresh session. The session-start tool gets a list of the repo's worktrees, never a refusal.
-Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+Values: 150000, 150k or 0.5M; 1 to 999 means thousands; anything else is the default."""
 import json
 import os
 import re
