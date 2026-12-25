@@ -172,7 +172,7 @@ GENERIC=(   # refused, no exact form: the generic text only
   'make gate | head -5' 'make gate | grep FAIL | tail -5' 'a | head -1 && make | tail -5' 'cat a | sort && make | tail -5' 'make | sed 5q'   # pipefail would fail these on success
   "$(printf 'make gate &\necho "exit $?"')" "$(printf 'make gate &&\necho "exit $?"')" 'make a; echo "a $?"; make b; echo "b $?"' 'make > g.log; tail g.log; echo "exit $?"'
   'make gate; echo "exit $?"; tail g.log' '(make gate; echo "exit $?")' 'make gate; echo "$rc $?"' 'make gate; echo "$(date) $?"' 'make gate; echo "$$?" $?' 'make gate; echo '"'"'$?'"'"'; echo ${?}$?'
-  'make gate | tail; echo "${PIPESTATUS[0]}"' 'echo $?'
+  'make gate | tail; echo "${PIPESTATUS[0]}"' 'echo $?' 'make gate > g.log; rc=$?; echo "$rc"; ./after | sort'
 )
 for c in "${GENERIC[@]}"; do bgx "$c" ""; formof; grep -q '"deny"' <<<"$out" && [ -z "$form" ] && ok "generic text: $c" || no "generic text: $c -> $out"; done
 pad="$(printf 'x%.0s' $(seq 1600))"
@@ -190,7 +190,7 @@ for n in 0 3; do
   done
 done
 echo "20 KB commands stay fast"
-for c in 'tail a -f; ' 'echo "$? ' "echo 'a' \"b\" " '; echo $? ' 'make | tail ( ' $'\n' 'x=$( { ' '> 1> &'; do
+for c in 'tail a -f; ' 'echo "$? ' "echo 'a' \"b\" " '; echo $? ' ';echo "$?' ';make "$?" | tee f' 'make | tail ( ' $'\n' 'x=$( { ' '> 1> &'; do
   big="$(for _ in $(seq $((20000 / ${#c}))); do printf '%s' "$c"; done; echo .)"
   jq -nc --arg c "$big" '{tool_name:"Bash",tool_input:{command:$c}}' > "$T/fg.json"; jq -c '.tool_input.run_in_background=true' "$T/fg.json" > "$T/bg.json"
   for f in fg bg; do

@@ -98,7 +98,9 @@ def safe(cmd):
     of a call rewrite it only one wins, and the output filter (rtk) rewrites most calls, so the masked command could still run."""
     flat = HEREDOC.sub(lambda m: " " * (m.start(3) - m.start()) + m[3] + " " * (m.end() - m.end(3)), cmd)
     flat = QUOTED.sub(lambda m: " " * len(m[0]), flat)   # same length: a position in it is a position in cmd
-    start, end, core, m = "", "", cmd, ECHO_END.search(cmd)
+    start, end, core, m = "", "", cmd, ECHO_END.search(cmd, max(0, len(cmd) - 500))   # a longer echo gets the generic text; a full search is slow
+    if re.search(r"\b\w+=\$(?:\?|\{PIPESTATUS)", flat):   # an earlier code is kept on purpose: which one counts is not ours to say
+        return ""
     if m:
         quoted, core, flat = flat[m.start()] == " ", cmd[:m.start()], flat[:m.start()].rstrip(" \t\n;")
         lines = re.split(r"[;\n]", flat)
