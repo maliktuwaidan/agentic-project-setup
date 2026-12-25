@@ -7,7 +7,8 @@
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
-A session whose last **TODO** table has rows stays, its rows are printed; --open-saved FILE (where you wrote them) deletes it.
+A session whose last TODO section is not empty stays, its rows are printed; --open-saved FILE deletes it when FILE holds the
+rows and the session id (or its first 8 characters).
 No --yes: nothing changes. A deleted transcript cannot be restored; its branch list is saved first, for `branches`.
 No NAME and no --repo: every repo with saved branches of deleted sessions, the current session's branches, and lessons/*
 in the kit clone. Only sessions the owner still sees in Claude Code are deleted: hiccup_list.py decides.
@@ -18,6 +19,7 @@ import argparse, datetime, glob, json, os, re, shutil, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import clean_git as cg  # noqa: E402
+import clean_todo as ct  # noqa: E402
 import hiccup_list as hl  # noqa: E402
 import hiccup_rules as hr  # noqa: E402
 from clean_git import CURRENT, HOME, PROTECTED, Repo, belongs, main_checkout, run  # noqa: E402
@@ -28,7 +30,6 @@ STATE, SAVED = os.path.join(ROOT, "clean"), os.path.join(ROOT, "clean", "branche
 OPEN_S = 600
 PER_SESSION = ("file-history", "tasks", "debug", "session-env", "image-cache", "uploads", "dev-mods")
 USES = re.compile(r"\bgit\b[^\n;&|]*?\b(?:switch\s+(?:-c|-C|--create)|checkout\s+-[bB]|worktree\s+add|push)\b([^\n;&|]*)")
-TODO = re.compile(r"\*\*TODO\*\*[^\n]*\n\s*((?:\|[^\n]*(?:\n|$))+)")
 
 
 def jload(p, default):
@@ -123,17 +124,32 @@ def why_keep(sid, row, known, procs, entries):
     return ""
 
 
+def paths(sid):
+    """Everything a delete of this session removes."""
+    gone = [p for pat in (sid, sid + ".jsonl", sid + ".jsonl.superseded-*", sid + ".orphaned-*.jsonl")
+            for p in glob.glob(os.path.join(CLAUDE, "projects", "*", pat))]
+    gone += [os.path.join(CLAUDE, d, sid + x) for d in PER_SESSION for x in ("", ".txt", ".json")]
+    return gone + [os.path.join(ROOT, "hiccups", "live", sid + ".jsonl")]
+
+
+def saved_text(o, sids, known):
+    """Text of the --open-saved file, None without the flag. Refuses a file that goes away with one of these sessions."""
+    if o.open_saved is None:
+        return None
+    trees = [a["cwd"] for a in known if a.get("id") and a.get("sessionId") in sids and os.path.isfile(os.path.join(a.get("cwd") or "", ".git"))]
+    text, bad = ct.read_saved(o.open_saved, [p for s in sids for p in paths(s)] + trees)   # trees: 'claude rm' drops a linked worktree
+    if bad:
+        sys.exit(f"agent-clean: --open-saved {o.open_saved}: {bad}: nothing changed")
+    return text
+
+
 def delete_session(sid, known):
     for a in known:   # finished background session: Claude Code drops its row and its clean worktree
         if a.get("sessionId") == sid and a.get("id"):
             rc, out, err = run("claude", "rm", str(a["id"]), cwd=HOME)
             if rc:
                 return "claude rm refused: " + ((err or out).splitlines() or ["no reason given"])[0]
-    gone = [p for pat in (sid, sid + ".jsonl", sid + ".jsonl.superseded-*", sid + ".orphaned-*.jsonl")
-            for p in glob.glob(os.path.join(CLAUDE, "projects", "*", pat))]
-    gone += [os.path.join(CLAUDE, d, sid + x) for d in PER_SESSION for x in ("", ".txt", ".json")]
-    gone.append(os.path.join(ROOT, "hiccups", "live", sid + ".jsonl"))
-    for p in gone:
+    for p in paths(sid):
         try:
             shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
         except FileNotFoundError:
@@ -141,23 +157,6 @@ def delete_session(sid, known):
         except OSError as e:
             return f"could not delete {p}: {e.strerror}"
     return ""
-
-
-def open_rows(sid):
-    """Rows of the last **TODO** table the assistant wrote in this session."""
-    rows = []
-    for f in transcripts(sid):
-        last = ""
-        for d in hl.records(f):
-            msg = d.get("message") if d.get("type") == "assistant" else None
-            if tables := TODO.findall(hr.text(msg.get("content"))) if isinstance(msg, dict) else []:
-                last = tables[-1]
-        rows += [r.strip() for r in last.splitlines()[1:] if r.strip("|-: \t")]   # no header, no separator
-    return rows
-
-
-def unsaved(todo, o):
-    return f"{len(todo)} open TODO row(s): write them to a lasting file, then add --open-saved FILE" if todo and not o.open_saved else ""
 
 
 def branches_of(sid, folder, repos):
@@ -196,8 +195,9 @@ def orphans(o):
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
     print("note: the list only covers sessions of the connection it came from")
-    n, total, repos = 0, 0, {}
-    for f in sorted(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))):
+    n, total, repos, files = 0, 0, {}, sorted(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")))
+    saved = saved_text(o, {os.path.basename(f)[:-6] for f in files}, known)
+    for f in files:
         sid = os.path.basename(f)[:-6]
         try:
             if os.path.getmtime(f) > old or sid == CURRENT or any(a.get("sessionId") == sid and cg.alive(a) for a in known) \
@@ -206,12 +206,18 @@ def orphans(o):
             row = {**hl.facts(f), "end": max([hl.stamp(d.get("timestamp")) for d in hl.records(f)] or [0])}
         except FileNotFoundError:   # removed while this runs
             continue
+        except OSError:
+            print(f"KEEP     {sid}  cannot read transcript")
+            continue
         if not row["app"].startswith("claude-desktop") or hl.match(sid, row, entries, loose=True)[0]:
             continue
         why = "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
-        why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
-        todo = [] if why else open_rows(sid)
-        why = why or unsaved(todo, o)
+        try:
+            why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
+            todo = [] if why else ct.open_rows(transcripts(sid))
+        except OSError:
+            why, todo = "cannot read transcript", []
+        why = why or ct.unsaved(todo, sid, saved)
         if not why:
             n, total = n + 1, total + size(sid, [f])
         if not why and o.yes:
@@ -224,8 +230,6 @@ def orphans(o):
 
 
 def sessions(o):
-    if o.open_saved is not None and not (os.path.isfile(o.open_saved) and os.path.getsize(o.open_saved)):
-        sys.exit(f"agent-clean: --open-saved {o.open_saved}: missing or empty, write the open rows there first: nothing changed")
     if o.orphans:
         return orphans(o)
     if bad := [i for i in o.names if not re.fullmatch(r"[0-9A-Za-z_-]{2,64}", i)]:
@@ -237,15 +241,19 @@ def sessions(o):
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
     only, repos, rc, entries = Repo(o.project) if o.project else None, {}, 0, hl.load()
     ids = o.names or sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and (not only or belongs(r.get("repo"), only)))
+    saved = saved_text(o, set(ids), known)
     for sid in ids:
         row, repo, used = rows.get(sid, {}), None, []
-        keep = why_keep(sid, row, known, procs, entries)
-        if not keep and only and not belongs(row.get("repo"), only):
-            keep = "belongs to another repo"
-        if not keep:
-            keep, repo, used = branches_of(sid, row.get("repo"), repos)
-        todo = [] if keep else open_rows(sid)
-        keep = keep or unsaved(todo, o)
+        try:
+            keep = why_keep(sid, row, known, procs, entries)
+            if not keep and only and not belongs(row.get("repo"), only):
+                keep = "belongs to another repo"
+            if not keep:
+                keep, repo, used = branches_of(sid, row.get("repo"), repos)
+            todo = ct.open_rows(transcripts(sid)) if keep in ("", "still open") else []   # still open: the app's own delete comes next
+        except OSError:
+            keep, todo = "cannot read transcript", []
+        keep = keep or ct.unsaved(todo, sid, saved)
         if not keep and o.yes:
             keep = save_and_delete(sid, repo, used, known)
             if not keep:

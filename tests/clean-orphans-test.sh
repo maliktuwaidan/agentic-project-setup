@@ -69,6 +69,22 @@ yes_ "its transcript is still there" test -f "$D/o-todo.jsonl"
 not_ "--yes deletes the old ones and their subagents" test -e "$D/o-old.jsonl" -o -e "$D/o-old2.jsonl" -o -e "$D/o-old" -o -e "$D/o-untitled2.jsonl" -o -e "$D/o-git.jsonl"
 yes_ "--yes keeps the rest" test -f "$D/o-mid.jsonl" -a -f "$D/o-young.jsonl" -a -f "$D/o-match.jsonl" -a -f "$D/o-cur.jsonl" -a -f "$D/c-old.jsonl" -a -f "$D/o-untitled.jsonl" -a -f "$D/o-wt.jsonl"
 has "$(cat "$XDG_STATE_HOME/agent-stack/clean/branches.json" 2>&1)" 'feat/x' "branches of a deleted orphan are saved"
+if [ "$(id -u)" != 0 ]; then   # root reads it anyway
+  cp -p "$D/o-todo.jsonl" "$D/o-locked.jsonl"; chmod 000 "$D/o-locked.jsonl"
+  out="$(C sessions --orphans --yes)"
+  has "$out" '^KEEP +o-locked  cannot read transcript' "an unreadable orphan is kept"; has "$out" '^KEEP +o-todo  1 open TODO row' "the batch goes on after it"
+  rm -f "$D/o-locked.jsonl"
+fi
+cp -p "$D/o-todo.jsonl" "$D/o-plain.jsonl"; mkdir "$D/o-todo"; echo "o-todo o-plain: call owner" > "$D/o-todo/open.md"
+has "$(C sessions --orphans --yes --open-saved "$D/o-todo/open.md")" 'inside a session that would be deleted.*nothing changed' "a saved file in an orphan's own folder: refused"
+yes_ "the refusal deletes nothing" test -f "$D/o-todo.jsonl" -a -f "$D/o-todo/open.md" -a -f "$D/o-plain.jsonl"
+echo "o-plain: call owner" > "$T/open.md"
+out="$(C sessions --orphans --yes --open-saved "$T/open.md")"
+has "$out" '^KEEP +o-todo  .*does not name this session' "an orphan the saved file does not name is kept"; has "$out" '^DELETED +o-plain$' "the one it names is deleted"
+yes_ "the kept one is still there" test -f "$D/o-todo.jsonl"
+echo "o-todo: call owner" > "$T/open.md"
+has "$(C sessions --orphans --yes --open-saved "$T/open.md")" '^DELETED +o-todo$' "named in the saved file: deleted"
+not_ "its transcript and folder are gone" test -e "$D/o-todo.jsonl" -o -e "$D/o-todo"
 python3 - "$LS" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["at"] -= 7200; json.dump(d, open(sys.argv[1], "w"))
