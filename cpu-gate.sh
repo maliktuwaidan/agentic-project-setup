@@ -5,7 +5,9 @@
 #                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
 #                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
 #                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
-#                            passes at once. UserPromptSubmit: the first message of a conversation is never held; over a
+#                            or only reads cheaply (cat, head, tail, sed -n 5,9p, grep and ls without recursion, wc, stat,
+#                            git status, log, diff, show, ...) in every part passes at once; a redirect to a file, $,
+#                            a loop or any other command in the line queues. UserPromptSubmit: the first message of a conversation is never held; over a
 #                            limit it goes in with one line of context that says the server is busy
 #   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 under both limits, 1 over one
 #   agent-cpu-gate run -- <cmd> [args...]
@@ -107,14 +109,23 @@ waiting() { # processes in the queue, its head included
 case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
-    # 4th line "1": a Bash command made only of look or stop commands, and filters after a pipe (try: a jq with no regex says no)
+    # 4th line "1": a Bash command made only of look, stop and cheap read commands, and filters after a pipe (try: a jq with no
+    # regex says no). bare: without redirects to /dev/null, with quoted text as "x" and a new line as ";". \u0027 is a single quote
     f="$(printf '%s' "$in" | jq -r '
       def plain: "( [^;&|`$()<>]*)?$";
+      def bare: gsub("[0-9&]?>>? *(/dev/null(?![\\w/.-])|&1(?!\\w))"; " ")
+        | gsub("\\bsed -n (?<q>[\"\u0027]?)[0-9]+(,([0-9]+|\\$))?p\\k<q>(?=[\\s;&|]|$)"; "sed -n 1p")
+        | gsub("\\\\.|\u0027[^\u0027]*\u0027|\"([^\"$`\\\\]|\\\\.)*\""; "x") | gsub("[;\\s]*\\n\\s*"; "; ") | gsub("^\\s+|\\s+$"; "");
       def look: test("^(rtk )?(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*)" + plain);
+      def reader: (test("/dev/") | not) and (test("^(rtk )?(cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|sed -n 1p)" + plain)
+        or test("^(rtk )?(grep(?!.* (-[a-zA-Z]*[rR]|--(dereference-)?recursive))|ls(?!.* (-[a-zA-Z]*R|--recursive)))" + plain)
+        or test("^(rtk )?git( -C [^ ]+| --no-pager)* ((status|log|diff|show|rev-parse)(?!.* (-[SG]|--output))" + plain
+          + "|branch( (-a|-r|-vv?|--all|--list|--remotes|--show-current|--merged|--no-merged))*$)"));
       def filt: test("^(head|tail|sort|grep|wc|cut)" + plain);
       (.tool_input.command // "" | if type == "string" then gsub("^\\s+|\\s+$"; "") else "" end) as $c
-      | (try (($c | length) > 0 and ($c | length) < 400 and ($c | test("[`$()<>\n]") | not)
-              and ([$c | splits(" *(\\|\\||&&|;|\\|) *")] | (.[0] | look) and all(.[1:][]; look or filt))) catch false) as $p
+      | (try (($c | length) > 0 and ($c | length) < 400
+              and all($c | bare | splits(" *(\\|\\||&&|;) *"); [splits(" *\\| *")]
+                | (.[0] | look or reader) and all(.[1:][]; look or reader or filt))) catch false) as $p
       | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end)] | join("\n")' 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
     if [ "$event" = UserPromptSubmit ]; then   # only a conversation with no answer yet; no path: cannot tell, say nothing
@@ -124,7 +135,7 @@ case "${1:-}" in
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available. First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX" "$F"
       exit 0
     fi
-    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look and stop commands: never held
+    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look, stop and cheap read commands: never held
     # agents sent together: a fresh sample each, so one start counts for the next; a shell command: CPU only (decision 54)
     quick=quick; case "$tool" in Agent|Workflow) quick= ;; *) NOMEM=1 ;; esac
     admit "$WAIT" "$quick" && exit 0
