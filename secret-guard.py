@@ -13,7 +13,9 @@ import os
 import re
 import sys
 
-from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, within  # installed beside this hook
+# both are installed beside this hook
+from secret_guard_settings import ENV, env_shown, heredoc_shown, inline_shown, is_settings, to_file
+from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, simple, within
 
 BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unchecked
 
@@ -238,6 +240,8 @@ def check(cmd, cwd, rs):
     """Each reading cuts() gives, up to a RESET, judged on its own. From LITERAL on (the last, loose() reading) words
     are judged as literal paths."""
     segs, lit = [], False
+    if heredoc_shown(cmd, cwd):
+        return f"the inline script {ENV}"
     for s in cuts(cmd) + [RESET]:
         if s not in (RESET, LITERAL):
             segs.append(s)
@@ -254,7 +258,10 @@ def check(cmd, cwd, rs):
 
 def judge(segs, cwd, rs, lit=False):
     lister, saved = [], []  # lister: roots of a `find`/`fd` whose names may be piped into `xargs`
-    for words in segs:
+    cmd = at = None  # the last command and its place: a `<` or `>` segment after it is its redirect (simple())
+    for n, words in enumerate(segs):
+        if words == [">"]:
+            continue
         if words in (OPEN, CLOSE):  # a substitution body runs in a subshell: its cd and find roots stay in it
             if words == OPEN:
                 saved.append((cwd, lister))
@@ -262,8 +269,12 @@ def judge(segs, cwd, rs, lit=False):
                 cwd, lister = saved.pop()
             continue
         v, args = verb(words)
+        if v != "<":
+            cmd, at = (v, args), n
         if not v:
             continue
+        if v in ("bash", "sh", "zsh", "dash") and "settings" in " ".join(args):
+            segs += [s for i, a in enumerate(args[:-1]) if re.fullmatch(r"-\w*c", a) for s in simple(args[i + 1])]
         rest = args
         while v == "ssh":  # the words after the host run remotely: judge them as a command of their own, once for
             i = 0          # a chain (`ssh h ssh h cmd`): this command judges all of its words, rejudging is quadratic
@@ -288,6 +299,10 @@ def judge(segs, cwd, rs, lit=False):
                     rule = protected(f, rs)
                     if rule:
                         return f"{said(v, w, p, f)} is protected by {rule}"
+                    if not lit and is_settings(f) and env_shown(*cmd) and not to_file(segs, at):
+                        return f"{said(v, w, p, f)} {ENV}"
+        if not lit and inline_shown(v, args, cwd) and not to_file(segs, at):
+            return f"the inline script {ENV}"
         if v == "cd":  # later segments run in the new folder (`cd repo && grep -r x .`)
             cwd = expand(plain[0], cwd) if plain and plain[0] != "-" else HOME
         # whole arguments only: a piece of a pattern (`'a\|claude -p "/'`) is not a folder

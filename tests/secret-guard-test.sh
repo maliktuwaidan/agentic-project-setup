@@ -72,7 +72,7 @@ allow 'git log --oneline -3'
 echo "false positives seen in a replay of real sessions"
 allow "grep -rn 'alpha\\|beta' ~/notes | head" "$H"
 allow "jq -c 'to_entries[]|{k:.key}' x.json"
-allow "jq '.env.MY' ~/.claude/settings.json"
+allow "jq '.env.MY' x.json"
 allow 'ssh -i ~/.ssh/id_ed25519 -p 22 host true'
 allow 'ssh-keygen -lf ~/.ssh/id_ed25519.pub'
 allow 'ls certs/.pem-notes'
@@ -285,6 +285,8 @@ out="$(printf '{"tool_name":"Bash","tool_input":{"command":"cd .ssh ; \\"\\u0000
 denied && ok "deny: a NUL byte cannot fake a marker" || no "NUL marker spoof -> ($rc) $out"
 deny "echo $(printf '$(%.0s' $(seq 1500))cat .ssh/id_ed25519$(printf ')%.0s' $(seq 1500))" "$H"
 . "$(dirname "${BASH_SOURCE[0]}")/secret-guard-shell-cases.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/secret-guard-settings-cases.sh"
 echo "a file used without printing it passes (decision 52); a form that prints it does not"
 allow 'git check-ignore -q .env'
 allow 'git -C . ls-files .env app/.env.local'

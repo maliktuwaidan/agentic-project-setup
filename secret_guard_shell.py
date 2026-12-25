@@ -219,18 +219,24 @@ def segments(cmd, n=0, r=()):
 
 def simple(s):
     """Word lists, one per simple command, quotes respected; `(`, `)` and new lines start a new one."""
-    s = FD.sub(lambda m: m.group(1) or "", s.replace("\n", " ; "))  # `2>x`: the 2 is no word
+    # `2>x`: the 2 is no word; \3 in its place says that stdout stays where it was
+    s = FD.sub(lambda m: m.group(1) or ("" if m.group() == "1" else "\3"), s.replace("\n", " ; "))
     try:
         lx = shlex.shlex(s, posix=True, punctuation_chars=";&|()<>")
         lx.whitespace_split = True
         lx.commenters = ""  # a `#` would hide the rest: new lines are `;` here, so a comment ran to the end
         toks = list(lx)
     except ValueError:  # unbalanced quotes: split on the operators, quotes ignored
-        return [seg.replace("'", "").replace('"', "").split() for seg in SEGMENT.split(s)]
-    segs, cur, wr, rd, reads = [], [], False, False, []
+        return [seg.replace("'", "").replace('"', "").replace("\3", "").split() for seg in SEGMENT.split(s)]
+    segs, cur, wr, rd, reads, other = [], [], False, False, [], False
     for t in toks:
+        if t == "\3":
+            other = True
+            continue
         if wr:  # the word after `>` is a write target, not a read; its substitutions keep their place
-            wr = False
+            if not other and not re.match(r"\d+$|-$|/dev/(std|tty|fd)", t):
+                reads.append([">"])  # stdout goes to a file: to_file() in secret_guard_settings.py
+            wr = other = False
             m = re.sub("[^\0\1]", "", t)
             if m:
                 cur.append("\0" * len(m))
