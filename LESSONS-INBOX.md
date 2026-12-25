@@ -485,3 +485,26 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: one PR added a test that uses a fixed temp folder, another banned fixed temp folders in tests; each was green on its own base, and the default branch failed two suites once both were in.
   Cost: 1 extra PR and CI run
   Rule: right before a merge, compare the branch's base with the default branch; when it moved, merge it in and run the suites again, or let the branch rule "up to date before merging" enforce it.
+
+<!-- from server-b9f5f3, synced 2026-12-26 -->
+- 2026-12-26 | cost | the pull request is the agent's last call
+  What: a build agent kept test, commit, push and pull request for one last call, and the call cap refused it.
+  Cost: 1 extra agent, 1 session
+  Rule: the brief says "open the pull request by call 30, then improve it".
+- 2026-12-26 | gotcha | hook probes with HOME unset
+  What: a probe that unsets HOME still finds the real home through the passwd entry, so it wrote test state into the real state folder.
+  Rule: set `XDG_STATE_HOME` to a scratch folder in every hook probe and hook test.
+- 2026-12-26 | cost | the main session reads the sources before the first agent
+  What: a session that ran 6 pull requests in parallel read the hook sources and doc rows itself before it sent the first agent, and later reached the 250k gate.
+  Cost: about 100k tokens of context before the first agent, re-read on every later call, 1 session
+  Rule: one read-only agent per area returns the facts and line numbers; the briefs point at them.
+- 2026-12-26 | gotcha | a deny list of regexes over shell text
+  What: a hook that rewrites a shell command listed the shapes it must not touch. Two reviews in a row found new shapes that broke it. An allow list of a few shapes passed the third review and kept 116 of 119 real cases.
+  Cost: 2 extra fix rounds and 2 extra reviews, 1 session
+  Rule: code that rewrites or explains a shell command accepts a small list of shapes and gives a general answer for the rest; its test runs the original and the rewrite side by side on generated commands.
+- 2026-12-26 | gotcha | a required install check on a rolling distro image
+  What: the rolling image was newer than its package mirror, so the package manager refused every install and the required check blocked all pull requests for hours. Re-runs within the hour do not help.
+  Rule: on a rolling distro, compare the mirror's snapshot with the image first and wait for the mirror; decide whether that image is a required check or only a scheduled one.
+- 2026-12-26 | gotcha | `agent-forge pr land` in the kit repo itself
+  What: the kit repo was never set up with `agent-repo-access setup`, so `pr land` refuses there and every landing uses the `gh` fallback.
+  Rule: the kit's install or update step says so when its own clone is not set up.
