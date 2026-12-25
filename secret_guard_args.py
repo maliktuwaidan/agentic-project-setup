@@ -12,6 +12,8 @@ BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "
 CLASS = {"space": r"\s", "blank": r"\s", "digit": r"\d", "alnum": r"\w", **dict.fromkeys(("alpha", "upper", "lower"), "a-zA-Z")}
 GREP_LONG = set("include exclude exclude-dir glob iglob type type-not max-count label binary-files directories devices sort "
                 "sortr max-depth encoding replace threads engine max-filesize ignore-file".split())  # each takes a value
+RG_LONG = set("color colors max-columns type-add type-clear pre-glob path-separator field-match-separator "
+              "field-context-separator dfa-size-limit regex-size-limit hyperlink-format hostname-bin generate".split())  # in rg too
 
 
 def pattern_arg(v, args):
@@ -93,7 +95,7 @@ def grep_args(v, args):
                 return None
             if re.match(r"inv|file$|null-data|passthru|pre$|multiline", name):
                 raise ValueError(a)
-            if re.match(r"reg|aft|bef|con", name) or name in GREP_LONG:
+            if re.match(r"reg|aft|bef|con", name) or name in GREP_LONG or v == "rg" and name in RG_LONG:
                 val = val if eq else next(it, "")
                 pats += [val] if name.startswith("reg") else []
                 ctx = max(ctx, lines(val)) if re.match(r"aft|bef|con", name) else ctx
@@ -102,7 +104,7 @@ def grep_args(v, args):
         elif a.startswith("-") and len(a) > 1:
             num = ""
             for j, c in enumerate(a[1:], 2):
-                if c in "vfz":
+                if c in "vfz" or c == "U" and v == "rg":  # rg -U: a match over several lines
                     raise ValueError(a)
                 if c in ("ABCemgtTjMrEd" if v == "rg" else "ABCemdD"):  # it takes a value: the rest, or the next word
                     val = a[j:] or next(it, "")
@@ -118,6 +120,6 @@ def grep_args(v, args):
             plain.append(a)
     pats = pats or plain[:1]
     # a variable, or no pattern at all: not known here. ` ; `: a new line in a quoted pattern, as simple() writes it
-    if not pats or any(re.search(r"\$[A-Za-z_{]", p) for p in pats):
+    if not pats or any(re.search(r"\$[\w{@*]", p) for p in pats):
         raise ValueError("pattern")
     return [q for p in pats for q in p.split(" ; ")], ctx, ext, fixed, icase

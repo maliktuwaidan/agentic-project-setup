@@ -28,7 +28,7 @@ WRITE = re.compile(r"\bopen\(" + NEST + r",\s*(?:mode\s*=\s*)?['\"](?:[wx]\+?b?|
 HANDLE = re.compile(r"\bopen\(" + NEST + r"\)\s+as\s+(\w+)|" + START + r"(\w+)\s*=\s*open\(" + NEST + r"\)", re.M)
 READS = re.compile(r"\bload|\.read|readlines|readFile|\bopen\(|\bcat\b|\b(?:exec|eval|vars|locals|globals)\(|subprocess"
                    r"|popen|system\(|import_module|linecache|fileinput")
-OUTPUT = re.compile(r"print|put|write|log|say|echo|stdout|stderr|exec|system")
+OUTPUT = re.compile(r"print|put|write|log|say|echo|stdout|stderr|exec|system|^(?:-\S+\s+)*-pe?\s")  # node -p prints
 SHOW = set("cat bat batcat head tail less more most tac nl sed awk gawk mawk cut paste sort uniq strings base64 xxd od "
            "hexdump column fold rev tee diff tr dd fmt pr comm read json".split())  # read, json: `rtk read`, `rtk json`
 # `.env | keys` and its kin, to the end of the stage: `.env | keys, .X` still reads a value
@@ -149,6 +149,8 @@ def one_key(p, obj=False):
             out += "" if depth else " 0 "
         elif not depth:
             if c == "|" and p[i + 1:i + 2] != "=":
+                if obj:  # `{h: .hooks | length, env}`: the pipe ends one value, not the object
+                    return False
                 break
             out += c
     if obj:  # `{a, b: .c}` is `{a: .a, b: .c}`

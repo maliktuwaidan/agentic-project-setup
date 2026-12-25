@@ -111,6 +111,11 @@ allow "grep -n statusLine $F"
 allow "grep -nE 'status(Line|Bar)' $F"
 allow "grep '\"env\"' $F"
 allow "grep -L TOKEN $F"
+for r in "{ cat $F; }" "if [ -f $F ]; then cat $F; fi" "if true; then jq . $F; fi" "! cat $F" "{ jq . < $F; }" "f() { cat $F; }; f" "while cat $F; do break; done"; do deny "$r"; done
+allow "if [ -f $F ]; then jq .hooks $F; fi"
+for r in "node -p \"require('$F').env\"" "node -pe \"require('$F')\"" "timeout 5 node -p \"require('$F')\"" "node -p 'require(\"fs\").readFileSync(0)+\"\"' < $F"; do deny "$r"; done
+for r in "rg --color never MARKER $F" "rg --max-columns 200 MARKER $F" "rg -U 'env[^}]*' $F" "grep \"\$1\" $F" "jq '{h: .hooks|length, env}' $F" "jq '{h: .hooks | length, e: .env}' $F"; do deny "$r"; done
+allow "rg --color never statusLine $F"
 deny "grep -i mcp $F"
 allow "grep -n timeout $F"  # MCP_TIMEOUT is another case, so grep does not print it
 for r in 'grep -ni' 'grep -y' 'grep --ignore-case' 'grep --ig' 'rg -S' 'rg --smart-case' 'ag' "grep -P '(?i)x|timeout'"; do deny "$r timeout $F"; done

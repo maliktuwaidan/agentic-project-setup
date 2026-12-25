@@ -22,7 +22,8 @@ BUDGET = 8  # seconds; the hook timeout is 10 s, past which the command runs unc
 
 META = {"ls", "stat", "test", "[", "mkdir", "chmod", "chown", "rm", "rmdir", "touch", "ssh", "ssh-add", "ssh-keygen", "cd"}
 SSH_VAL = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())  # ssh options that take a value
-WRAP = {"sudo", "env", "command", "rtk", "nice", "time", "nohup", "exec", "xargs"}
+WRAP = {"sudo", "env", "command", "rtk", "nice", "time", "nohup", "exec", "xargs",
+        "if", "then", "elif", "else", "while", "until", "do", "!", "{"}  # shell words before a command
 ALWAYS_REC = {"rg", "ag", "ack", "tar", "zip", "rsync"}
 FLAG_REC = {"grep", "egrep", "fgrep", "cp", "scp"}  # recursive only with -r, -R, -a or --recursive
 SEARCH = {"rg", "ag", "ack", "grep", "egrep", "fgrep"}  # with only a pattern, they search the working folder
