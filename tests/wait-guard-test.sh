@@ -162,7 +162,7 @@ SAFE=(   # command, safe form
   'make gate 2>&1 | tee g.log' 'set -o pipefail; make gate 2>&1 | tee g.log'
   'cd /x && make gate 2>&1 | tail -5' 'set -o pipefail; cd /x && make gate 2>&1 | tail -5'
   'make gate 2>&1 | tail -5; echo "exit $?"' 'set -o pipefail; make gate 2>&1 | tail -5; rc=$?; echo "exit $rc"; exit $rc'
-  'cat a | sort; make gate | tail -5' 'set -o pipefail; cat a | sort; make gate | tail -5'
+  'cd a && make gate | tail -5' 'set -o pipefail; cd a && make gate | tail -5'
   # only reads after the echo
   'make gate > g.log 2>&1; echo "exit $?"; tail -5 g.log' 'make gate > g.log 2>&1; rc=$?; echo "exit $rc"; tail -5 g.log; exit $rc'
   "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done; exit $rc')"
@@ -212,6 +212,8 @@ for c in 'tail a -f; ' 'echo "$? ' "echo 'a' \"b\" " '; echo $? ' ';echo "$?' ';
     [ $ms -lt 1000 ] && ok "$f, 20 KB of '${c//$'\n'/\\n}': $ms ms" || no "$f, 20 KB of '$c': $ms ms"   # wide limit: a loaded box
   done
 done
+# shellcheck source=wait-guard-part2.sh
+. "$KIT/tests/wait-guard-part2.sh"
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?

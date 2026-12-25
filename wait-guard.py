@@ -10,6 +10,7 @@ appended to the log of the command right before it and only reads (tail, cat, gr
 The refusal carries the same command in a form that keeps the code, when safe() is sure of one.
 A subagent (agent_id set) is not checked: it may wait, and it waits on a marker file, not on the notice. A missing agent_id is
 read as the main session; if a client ever sets agent_id there, the guard just allows (fails open)."""
+import bisect
 import json
 import os
 import re
@@ -17,7 +18,7 @@ import sys
 
 LOOP = re.compile(r"\b(?:until|while)\b(.*?)[;\n]\s*do\b(.*?)\bdone\b", re.S)
 POLL = re.compile(r"\b(?:grep|rg)\b|\[\s*-[efs]\s|\btest\s+-[efs]\s")
-HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?|\\)([\w-]+)(?:\1|(?<=\w))([^\n]*)\n(?:.*?\n)?\s*\2\b", re.S)
+HERE = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?|\\)([\w-]+)(?:\1|(?<=\w))")
 QUOTED = re.compile(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|(?<!\S)#[^\n]*", re.S)
 SUBST = re.compile(r"\$\([^()]*\)")
 ANYLOOP = re.compile(r"\b(?:for|until|while)\b[^\n;]*[;\n]\s*do\b(.*?)\bdone\b", re.S)
@@ -36,7 +37,7 @@ PIPE = re.compile(r"(?<!>)\|&?")
 FILTER = re.compile(r"\s*(?:rtk\s+)?(?:tee|tail|head|cut|sed|sort|tr|uniq|cat|wc)\b")   # grep alone passes: its code is an answer
 GREP = re.compile(r"\s*(?:rtk\s+)?grep\b")
 OPTS = r"(?:\s+-[^\s=]+=\S+|\s+-[^\s=]+\s+[^\s-]\S*)*\s+"   # options before a subcommand: --a=b, -n x
-TIMEOUT = r"timeout(?:\s+-[ks]\s+\S+|\s+-(?![ks]\s)\S+)*\s+"
+TIMEOUT = r"timeout(?:\s+-(?:[ks]|-signal|-kill-after)\s+\S+|\s+-(?!(?:[ks]|-signal|-kill-after)\s)\S+)*\s+"
 PRE = (r"(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
        r"|" + TIMEOUT + r"\d\S*)\s+)*")   # VAR=x, sudo, timeout N, rtk or ( before a command
 TAIL = re.compile(r"\s*(?:(?:do|then|else|elif|if|while|until|!)\s+)*(" + PRE + r")(?:/\S*/)?tail\s(.*)", re.S)
@@ -44,9 +45,16 @@ FOLLOW = re.compile(r"\s-(?:-(?:pid|follow|retry)\b|[\dcnqsvz+]*[fF])")   # -f, 
 LIMIT = re.compile(r"\b" + TIMEOUT + r"(\d+(?:\.\d+)?)([smhd]?)")
 CLOSE = re.compile(r"\s*(?:done\b|[)}])")
 ECHO_END = re.compile(r"[;\n][ \t]*((?:echo|printf)\b(?:[^\n;&|<>()`\"'\\#{}]|\"(?:[^\"`\\]|\\[^$`\"\\\n])*\"|'[^'\n]*')*(?:>&2)?)\s*")
-# pipefail turns a good run of these into a failure: SIGPIPE (head, sed 5q), no match (grep), files that differ (diff)
-RISKY = re.compile(r"(?:^|[|;&\n({])\s*(?:rtk\s+)?(?:(?:head|[ef]?grep|rg|diff|cmp)\b|sed\b[^|;\n]*\dq\b)")
-BRANCH = re.compile(r"&&|\|\||\b(?:if|while|until)\b")
+# no safe form: a heredoc without its end, a trap (it runs on the exit and sees the code), a detached command, $'...' (QUOTED misreads its end)
+DOUBT = re.compile(r"(?<!<)<<(?!<)|\btrap\b|(?<![<>&|])&(?![>&])|\$(?=\s)")
+STATUS = re.compile(r"\$(?:\?|\{?PIPESTATUS)")
+# the code after these is not the job's own: job || true, if ... fi, { ...; }, ! job
+SWALLOW = re.compile(r"\|\||\b(?:fi|done|esac)\s*$|^\s*[)}]|(?:^|&)\s*!\s")
+IDLE = re.compile(r"\s*(?:(?:cd|chmod|cp|export|false|kill|ln|mkdir|mv|rm|sleep|test|touch|true|unset|wait)\b|\w+=\S*\s*$|[:\[])")
+# not together with pipefail: these can read a status, or run code that is not in the command
+READS = re.compile(r"\|\||\b(?:case|done|eval|exec|if|set|shopt|source|until|while)\b|(?:^|[;&|\n({])\s*[!.]\s")
+# pipefail turns a good run of these into a failure: SIGPIPE (head, yes, sed 5q), no match (grep), files that differ (diff)
+RISKY = re.compile(r"\b(?:head|\w*grep|rg|diff|cmp|yes)\b|\bsed\b[^\n]*[qQ]")
 READER = re.compile(   # no code worth keeping
     r"\s*" + PRE + r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|printf|ps|rg|sha256sum|sed|sort|ss|stat|tail|tr|uname|uniq|wc|zgrep)\b"
     r"|env\s*(?:\||$)|git(?:\s+-[Cc]\s+\S+|\s+--no-pager)*\s+(?:(?:blame|describe|diff|grep|log|ls-files|ls-remote|ls-tree|reflog|rev-list|rev-parse|shortlog|show|status)\b"
@@ -60,10 +68,29 @@ MASK = ("This background command hides its exit code, so a failure is reported a
         "`set -o pipefail; <cmd> 2>&1 | tee file` (not with head), or `<cmd> > file 2>&1; rc=$?; tail file; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
 
 
+def nodoc(cmd, pad=False):
+    """The command without its heredocs (the rest of a first line stays); pad keeps every position. One pass over the lines: a single
+    pattern for start, body and end took 10 s on thousands of starts, longer than the hook may run."""
+    ends, out, at, pos = {}, [], 0, 0
+    for m in re.finditer(r"\n[ \t]*([\w-]+)", cmd) if "<<" in cmd else ():
+        ends.setdefault(m[1], []).append(m.span())
+    while ends:
+        m = HERE.search(cmd, pos)
+        line = cmd.find("\n", m.end()) if m else -1
+        if line < 0:
+            break
+        pos, spans = m.end(), ends.get(m[2], ())
+        i = bisect.bisect_left(spans, (line, 0))
+        if i < len(spans):
+            end = spans[i][1]
+            out += [cmd[at:m.start()], " " * (pos - m.start() if pad else 1), cmd[pos:line], " " * (end - line) if pad else ""]
+            at = pos = end
+    return "".join(out) + cmd[at:]
+
+
 def bare(cmd):
     """The command without heredoc bodies, comments and quoted text, which only mention things; a double-quoted string keeps its variables."""
-    return QUOTED.sub(lambda m: '"%s"' % " ".join(re.findall(r"(?<!\\)\$(?:\?|\{?\w+)", m[0])) if m[0][0] == '"' else " '' " if m[0][0] == "'" else " ",
-                      HEREDOC.sub(lambda m: " " + m[3], cmd))
+    return QUOTED.sub(lambda m: '"%s"' % " ".join(re.findall(r"(?<!\\)\$(?:\?|\{?\w+)", m[0])) if m[0][0] == '"' else " '' " if m[0][0] == "'" else " ", nodoc(cmd))
 
 
 def longest(text):
@@ -86,7 +113,7 @@ def follows(cmd):
 
 
 def waits(cmd):
-    cmd = HEREDOC.sub(lambda m: " " + m[3], GAP.sub("\n", cmd))   # LOOP takes seconds on a long script body
+    cmd = nodoc(GAP.sub("\n", cmd))   # LOOP takes seconds on a long script body
     if any("sleep" in m.group(0) and POLL.search(m.group(1)) for m in LOOP.finditer(cmd)):
         return True
     cmd = bare(cmd)
@@ -96,30 +123,36 @@ def waits(cmd):
 def safe(cmd):
     """The refusal text with this command in a form that keeps its exit code; "" on any doubt. Text, not updatedInput: when two hooks
     of a call rewrite it only one wins, and the output filter (rtk) rewrites most calls, so the masked command could still run."""
-    flat = HEREDOC.sub(lambda m: " " * (m.start(3) - m.start()) + m[3] + " " * (m.end() - m.end(3)), cmd)
-    flat = QUOTED.sub(lambda m: " " * len(m[0]), flat)   # same length: a position in it is a position in cmd
+    doc = nodoc(cmd, True)
+    flat = QUOTED.sub(lambda m: " " * len(m[0]), doc)   # same length: a position in it is a position in cmd
+    if DOUBT.search(flat) or any(m[0][0] == '"' and ("$(" in m[0] or "`" in m[0]) for m in QUOTED.finditer(doc)):
+        return ""   # "$(...)" can hold more quotes, and QUOTED misreads where those end
     start, put, rest, core, last = "", "", "", cmd, cmd.rfind("$?")
     stop = re.compile(r"[;\n]|\Z").search(flat, last).start() if last >= 0 else 0
     m = ECHO_END.fullmatch(cmd, max(0, flat.rfind(";", 0, last), flat.rfind("\n", 0, last)), stop) if last >= 0 else None   # the last $? is in a plain echo
-    if re.search(r"\b\w+=\$(?:\?|\{PIPESTATUS)", flat[:m.start()] + flat[stop:] if m else flat):   # an earlier code is kept on purpose: which one counts is not ours to say
+    if STATUS.search(bare(cmd[:m.start()] + "\n" + cmd[stop:] if m else cmd)):   # another code is read or kept: which one counts is not ours to say
         return ""
     if m:
         quoted, rest, after = flat[m.start()] == " ", cmd[stop:].rstrip(" \t\n;"), flat[stop:].rstrip(" \t\n;")
         if re.search(r"[(){}]", after) or re.search(r"`|\$\(|\brc\b", rest) or any(s not in ";\n" for s in SPLIT.findall(after)) \
                 or not all(READER.match(s) for part in SPLIT.split(after) if part.strip() for s in PIPE.split(part)) \
-                or any(h.end() > stop for h in HEREDOC.finditer(cmd)) or re.search(r"\b(?:echo|printf)\b[^\n;&|]*\$\?", bare(cmd[:m.start()])):
-            return ""   # more than plain reads after the echo, or a second echoed code (also one that goes to a file)
+                or doc[stop:] != cmd[stop:]:
+            return ""   # more than plain reads after the echo
         core, flat = cmd[:m.start()], flat[:m.start()].rstrip(" \t\n;")
         lines = re.split(r"[;\n]", flat)
+        if SWALLOW.search(lines[-1]) or re.search(r"\brc\b", core) or len(PIPE.split(lines[-1])) > 1 and not masked(core) \
+                and not re.search(r"\bset\s+-\w*o\s+pipefail\b", flat):
+            return ""   # the echo prints another code than the job's, or rc is in use
         text = re.sub(r"'[^']*'|\"[^\"]*\"|\$\?[\w\[]?", lambda q: q[0] if q[0][0] == "'" else CODE.sub(
             lambda c: "${rc}" if c[1] else "$rc", q[0]), m[1])
         if quoted or not flat.strip() or flat[-1] in "&|" or text == m[1] or re.search(r"\$(?:[$(']|\{?(?:rc\b|PIPESTATUS))", m[1]) \
-                or len(lines) > 1 and all(READER.match(s) for part in SPLIT.split(lines[-1]) for s in PIPE.split(part)):
-            return ""   # inside quotes, no command before it, detached, no $?, its own $rc, or the code of a read after the job
+                or len(lines) > 1 and all(READER.match(s) or IDLE.match(s) for part in SPLIT.split(lines[-1]) for s in PIPE.split(part)):
+            return ""   # inside quotes, no command before it, detached, no $?, its own $rc, or the code of a read or a sleep after the job
         put = "rc=$?; " + text
     if masked(core):
-        parts = SPLIT.split(flat)
-        if RISKY.search(core) or BRANCH.search(flat) and any(len(PIPE.split(p)) > 1 for p in parts[:-1]):
+        pipes = [p for p in map(PIPE.split, SPLIT.split(flat)) if len(p) > 1]
+        # one pipeline, the last command: pipefail reaches nothing else, and an && before it reads no pipeline. Its filters read to the end
+        if len(pipes) != 1 or READS.search(flat) or RISKY.search(core) or not all(map(FILTER.match, pipes[0][1:])):
             return ""
         start = "set -o pipefail; "
         if masked(start + core):
