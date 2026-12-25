@@ -163,6 +163,12 @@ SAFE=(   # command, safe form
   'cd /x && make gate 2>&1 | tail -5' 'set -o pipefail; cd /x && make gate 2>&1 | tail -5'
   'make gate 2>&1 | tail -5; echo "exit $?"' 'set -o pipefail; make gate 2>&1 | tail -5; rc=$?; echo "exit $rc"; exit $rc'
   'cat a | sort; make gate | tail -5' 'set -o pipefail; cat a | sort; make gate | tail -5'
+  # only reads after the echo
+  'make gate > g.log 2>&1; echo "exit $?"; tail -5 g.log' 'make gate > g.log 2>&1; rc=$?; echo "exit $rc"; tail -5 g.log; exit $rc'
+  "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done; exit $rc')"
+  'make gate 2>&1 | tee g.log; echo "exit $?"; grep FAIL g.log | head -3' 'set -o pipefail; make gate 2>&1 | tee g.log; rc=$?; echo "exit $rc"; grep FAIL g.log | head -3; exit $rc'
+  'make gate > g.log; echo rc=$?; tail g.log' 'make gate > g.log; rc=$?; echo rc=$rc; tail g.log; exit $rc'
+  "make gate; echo \$?; awk '{print \$1; n++}' g.log" "make gate; rc=\$?; echo \$rc; awk '{print \$1; n++}' g.log; exit \$rc"
 )
 for ((i = 0; i < ${#SAFE[@]}; i += 2)); do
   bgx "${SAFE[i]}" ""; formof; [ "$form" = "${SAFE[i+1]}" ] && ok "safe form: ${SAFE[i]}" || no "safe form: ${SAFE[i]} -> $form"
@@ -171,19 +177,27 @@ done
 GENERIC=(   # refused, no exact form: the generic text only
   'make gate | head -5' 'make gate | grep FAIL | tail -5' 'a | head -1 && make | tail -5' 'cat a | sort && make | tail -5' 'make | sed 5q'   # pipefail would fail these on success
   "$(printf 'make gate &\necho "exit $?"')" "$(printf 'make gate &&\necho "exit $?"')" 'make a; echo "a $?"; make b; echo "b $?"' 'make > g.log; tail g.log; echo "exit $?"'
-  'make gate; echo "exit $?"; tail g.log' '(make gate; echo "exit $?")' 'make gate; echo "$rc $?"' 'make gate; echo "$(date) $?"' 'make gate; echo "$$?" $?' 'make gate; echo '"'"'$?'"'"'; echo ${?}$?'
+  # after the echo: not only plain reads, or a place where `; exit $rc` would not run
+  'make a; echo "a $?" >> a.log; make b; echo "b $?"; tail a.log' 'make a; echo "a $?"; make b; tail b.log' 'make a; echo "a $?"; tail a.log; echo "b $?"' 'make; echo "exit $?"; tail g.log && ./after' 'make; echo "exit $?"; tail g.log || true' 'make; echo "exit $?"; tail g.log &'
+  'for i in a b; do make $i; echo "exit $?"; tail g.log; done' '{ make; echo "exit $?"; tail g.log; }' 'f() { make; echo "exit $?"; cat g.log; }; f' 'make; echo "exit $?"; for f in *.log; do tail $f; done' 'make; echo "exit $?"; tail $(ls -t | head -1)'
+  'make; echo "exit $?"; echo "$(./after)"' 'make; echo "exit $?"; echo "$rc"' 'make; echo "exit $?"; tail g.log # the end' 'make; echo "exit $?"; tail g.log \' 'make | tee g.log; echo "$? ${PIPESTATUS[0]}"'
+  "$(printf 'make; echo "exit $?"; cat <<EOF\nend\nEOF')" "$(printf 'make <<EOF; echo "exit $?"; tail g.log\nin\nEOF')"
+  '(make gate; echo "exit $?")' 'make gate; echo "$rc $?"' 'make gate; echo "$(date) $?"' 'make gate; echo "$$?" $?' 'make gate; echo '"'"'$?'"'"'; echo ${?}$?'
   'make gate | tail; echo "${PIPESTATUS[0]}"' 'echo $?' 'make gate > g.log; rc=$?; echo "$rc"; ./after | sort'
 )
 for c in "${GENERIC[@]}"; do bgx "$c" ""; formof; grep -q '"deny"' <<<"$out" && [ -z "$form" ] && ok "generic text: $c" || no "generic text: $c -> $out"; done
 pad="$(printf 'x%.0s' $(seq 1600))"
 bgx "make $pad | tail -5; echo \"exit \$?\"" ""; formof
 [ -z "$form" ] && [ ${#out} -lt 1500 ] && grep -qF 'start it with `set -o pipefail; ` and end it with `rc=$?; echo \"exit $rc\"; exit $rc`' <<<"$out" && ok "a long command: only the new parts" || no "long command -> $out"
+bgx "make $pad; echo \"exit \$?\"; tail g.log" ""; formof
+[ -z "$form" ] && grep -qF 'put `rc=$?; echo \"exit $rc\"` in place of the echo and end it with `; exit $rc`' <<<"$out" && ok "a long command with a read at the end: only the new parts" || no "long command with a read -> $out"
 run 'timeout 170 tail --pid=4 -f /dev/null; make gate; echo "exit $?"'; formof
 denied && [ "$form" = 'timeout 170 tail --pid=4 -f /dev/null; make gate; rc=$?; echo "exit $rc"; exit $rc' ] && ok "foreground wait that also hides its code: the form to send in the background" || no "foreground and masked -> $out"
 echo "the offered form runs: same output, the real exit code"
 for n in 0 3; do
   J="sh -c 'echo out; exit $n'"
-  for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" "$(printf 'sh <<EOF\necho out; exit %s\nEOF\necho "exit $?"' "$n")"; do
+  for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" "$(printf 'sh <<EOF\necho out; exit %s\nEOF\necho "exit $?"' "$n")" \
+    "$J > $T/r.log 2>&1; echo \"exit \$?\"; tail -5 $T/r.log" "$(printf '%s > %s 2>&1\necho "exit $?"\n# look\ngrep -c nothing %s; cat %s | sort\n' "$J" "$T/r.log" "$T/r.log" "$T/r.log")"; do
     bgx "$c" ""; formof; was="$(bash -c "$c")"; got="$(bash -c "$form")"; rc=$?
     case "$c" in *'| tail'*echo*) was="${was%0s}${n}s" ;; esac   # the filter's 0 becomes the job's own code
     [ -n "$form" ] && [ "$rc" = "$n" ] && [ "$got" = "$was" ] && ok "runs, exit $n: $form" || no "runs, exit $n: $form -> ($rc) $got"

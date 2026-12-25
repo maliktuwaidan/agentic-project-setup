@@ -43,7 +43,7 @@ TAIL = re.compile(r"\s*(?:(?:do|then|else|elif|if|while|until|!)\s+)*(" + PRE + 
 FOLLOW = re.compile(r"\s-(?:-(?:pid|follow|retry)\b|[\dcnqsvz+]*[fF])")   # -f, -F, -fn5, -n5f, --pid=N, --pid N
 LIMIT = re.compile(r"\b" + TIMEOUT + r"(\d+(?:\.\d+)?)([smhd]?)")
 CLOSE = re.compile(r"\s*(?:done\b|[)}])")
-ECHO_END = re.compile(r"[;\n][ \t]*((?:echo|printf)\b(?:[^\n;&|<>()`\"'\\#{}]|\"(?:[^\"`\\]|\\[^$`\"\\\n])*\"|'[^'\n]*')*(?:>&2)?)[\s;]*\Z")
+ECHO_END = re.compile(r"[;\n][ \t]*((?:echo|printf)\b(?:[^\n;&|<>()`\"'\\#{}]|\"(?:[^\"`\\]|\\[^$`\"\\\n])*\"|'[^'\n]*')*(?:>&2)?)\s*")
 # pipefail turns a good run of these into a failure: SIGPIPE (head, sed 5q), no match (grep), files that differ (diff)
 RISKY = re.compile(r"(?:^|[|;&\n({])\s*(?:rtk\s+)?(?:(?:head|[ef]?grep|rg|diff|cmp)\b|sed\b[^|;\n]*\dq\b)")
 BRANCH = re.compile(r"&&|\|\||\b(?:if|while|until)\b")
@@ -98,30 +98,39 @@ def safe(cmd):
     of a call rewrite it only one wins, and the output filter (rtk) rewrites most calls, so the masked command could still run."""
     flat = HEREDOC.sub(lambda m: " " * (m.start(3) - m.start()) + m[3] + " " * (m.end() - m.end(3)), cmd)
     flat = QUOTED.sub(lambda m: " " * len(m[0]), flat)   # same length: a position in it is a position in cmd
-    start, end, core, m = "", "", cmd, ECHO_END.search(cmd, max(0, len(cmd) - 500))   # a longer echo gets the generic text; a full search is slow
-    if re.search(r"\b\w+=\$(?:\?|\{PIPESTATUS)", flat):   # an earlier code is kept on purpose: which one counts is not ours to say
+    start, put, rest, core, last = "", "", "", cmd, cmd.rfind("$?")
+    stop = re.compile(r"[;\n]|\Z").search(flat, last).start() if last >= 0 else 0
+    m = ECHO_END.fullmatch(cmd, max(0, flat.rfind(";", 0, last), flat.rfind("\n", 0, last)), stop) if last >= 0 else None   # the last $? is in a plain echo
+    if re.search(r"\b\w+=\$(?:\?|\{PIPESTATUS)", flat[:m.start()] + flat[stop:] if m else flat):   # an earlier code is kept on purpose: which one counts is not ours to say
         return ""
     if m:
-        quoted, core, flat = flat[m.start()] == " ", cmd[:m.start()], flat[:m.start()].rstrip(" \t\n;")
+        quoted, rest, after = flat[m.start()] == " ", cmd[stop:].rstrip(" \t\n;"), flat[stop:].rstrip(" \t\n;")
+        if re.search(r"[(){}]", after) or re.search(r"`|\$\(|\brc\b", rest) or any(s not in ";\n" for s in SPLIT.findall(after)) \
+                or not all(READER.match(s) for part in SPLIT.split(after) if part.strip() for s in PIPE.split(part)) \
+                or any(h.end() > stop for h in HEREDOC.finditer(cmd)) or re.search(r"\b(?:echo|printf)\b[^\n;&|]*\$\?", bare(cmd[:m.start()])):
+            return ""   # more than plain reads after the echo, or a second echoed code (also one that goes to a file)
+        core, flat = cmd[:m.start()], flat[:m.start()].rstrip(" \t\n;")
         lines = re.split(r"[;\n]", flat)
         text = re.sub(r"'[^']*'|\"[^\"]*\"|\$\?[\w\[]?", lambda q: q[0] if q[0][0] == "'" else CODE.sub(
             lambda c: "${rc}" if c[1] else "$rc", q[0]), m[1])
-        if quoted or not flat.strip() or flat[-1] in "&|" or text == m[1] or re.search(r"\$(?:[$(']|\{?rc\b)", m[1]) \
+        if quoted or not flat.strip() or flat[-1] in "&|" or text == m[1] or re.search(r"\$(?:[$(']|\{?(?:rc\b|PIPESTATUS))", m[1]) \
                 or len(lines) > 1 and all(READER.match(s) for part in SPLIT.split(lines[-1]) for s in PIPE.split(part)):
             return ""   # inside quotes, no command before it, detached, no $?, its own $rc, or the code of a read after the job
-        end = "rc=$?; " + text + "; exit $rc"
+        put = "rc=$?; " + text
     if masked(core):
         parts = SPLIT.split(flat)
-        if RISKY.search(cmd) or BRANCH.search(flat) and any(len(PIPE.split(p)) > 1 for p in parts[:-1]):
+        if RISKY.search(core) or BRANCH.search(flat) and any(len(PIPE.split(p)) > 1 for p in parts[:-1]):
             return ""
         start = "set -o pipefail; "
         if masked(start + core):
             return ""
-    form = start + (cmd[:m.start(1)] if m else cmd) + end
-    if form == cmd or masked(form):
+    form = start + (cmd[:m.start(1)] + put + rest + "; exit $rc" if m else cmd)
+    if form == cmd or masked(form) or m and not bare(form).endswith("; exit $rc"):   # the new end is inside a comment or after a backslash
         return ""
     if len(form) > MAX_FORM:
-        return "\nFor this command: " + " and ".join(w + " it with `" + s + "`" for w, s in (("start", start), ("end", end)) if s)
+        steps = ("start it with `%s`" % start if start else "", "put `%s` in place of the echo" % put if rest else "",
+                 "end it with `%s; exit $rc`" % ("" if rest else put) if m else "")
+        return "\nFor this command: " + " and ".join(filter(None, steps))
     return "\nThis command in its safe form, send it as it is:\n" + form
 
 
