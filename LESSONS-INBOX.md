@@ -437,3 +437,51 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-24 | gotcha | agent-project-init, .mcp.json
   What: A repo whose Playwright MCP entry already has the current flags but an older version pin is reported as "wrote 0 items": only entries with older flags get the new pin, and agents may not edit `.mcp.json` by hand.
   Rule: `agent-project-init` should also bump the pin of an unchanged entry that has the current flags.
+
+<!-- from server-b9f5f3, synced 2026-12-25 -->
+- 2026-12-25 | gotcha | parallel reviewers share one scratchpad
+  What: two review agents each exported a parent commit to `scratchpad/parent`; the second overwrote the first, whose results from that folder had to be thrown away.
+  Rule: the brief of each parallel agent names its own scratch folder, by repo and commit.
+- 2026-12-25 | gotcha | bash trap during `IFS= read`
+  What: a trap that fires while `IFS= read` waits runs with the empty IFS, so an unquoted list in the trap's code is not split.
+  Rule: set IFS inside the trap's own code.
+- 2026-12-25 | detector-gap | guards and parsers built on one format
+  What: a guard matched only the newest heading format; older sessions with the same content passed it unseen.
+  Rule: replay a new guard on real history and count the misses, not only the hits.
+- 2026-12-25 | gotcha | `git config` as a read
+  What: `git config <key> --show-origin` does not read: it writes `--show-origin` as the value of the key.
+  Rule: read with `git config --show-origin --get <key>`, and say so in the brief of every agent that looks at git settings.
+- 2026-12-25 | gotcha | agent-clean after the Desktop app's delete tool
+  What: once the app has deleted a session, a list made afterwards no longer holds it, and `agent-clean sessions <id> --yes` answers KEEP; 17 transcripts stayed on disk.
+  Rule: save a fresh `agent-hiccups listed --archived` list before the app's delete tool, then run `agent-clean` within the hour.
+- 2026-12-25 | cost | a module split inside a fix task
+  What: an agent split an oversized module and fixed behaviour in the same task, and hit the 40 call cap in the middle of the split.
+  Cost: 1 agent at the 40 call cap plus a fresh agent to finish
+  Rule: the split comes first, in its own commit (its own agent when large), before any behaviour fix.
+- 2026-12-25 | detector-gap | agent-secret-guard, open cases (Low)
+  What: still let through: a read of a protected file after a multi-line `if ...; then cd app; fi` block and a read inside a block after a real `cd`; `json.dump(d, <stdout handle>)` in inline Python; readers behind `nice -n`, `stdbuf`, `zgrep` and `git grep`. False alarm: a `jq` object that holds `(.env|keys)`.
+  Rule: after a `cd` inside a block judge both folders; add the wrappers and readers to the lists; let `(.env|keys)` pass inside an object. One failing test per case first.
+- 2026-12-25 | hiccup | C10 a command for another host in a `bash` block
+  What: a command meant for a production host stood in a `bash` block; the Desktop app gave it a Run button, which runs on this server, and the owner ran it on the wrong host.
+  Cost: 2 calls, 419k tokens, 1 owner action, 1 session
+  Rule: a command for another host goes in a `text` block with the host named above it; `bash` blocks are for this server only.
+- 2026-12-25 | gotcha | a test that pins a security finding
+  What: tests written for open findings failed on the fixed code: one called a function the fix removes, others assumed a page stays open.
+  Rule: a finding test checks the visible result (status, stored row, blocked or not), never a function or page the fix may remove.
+- 2026-12-25 | hiccup | D8 a release button that hides a second decision
+  What: the button said only "release", but the release also needed an approved scanner ignore, so a second question followed.
+  Cost: 656 s, 1 session
+  Rule: before asking for a release, list every decision it needs and put them in the same question.
+- 2026-12-25 | gotcha | a session that takes over an owner's query
+  What: the next session shortened a three-part check to one part, and the check for misused accounts was lost without a word.
+  Rule: carry over every part of the original check, or list the dropped part as open.
+- 2026-12-25 | detector-gap | agent-hiccups, B5
+  What: all 4 hits in 2 sessions were false: release words inside a `grep` pattern or in test names.
+  Rule: B5 leaves out words inside a search pattern and in test output.
+- 2026-12-25 | detector-gap | clean_todo.py, open cases (Low)
+  What: a later table without a heading replaces the rows printed before it; when the table is the first line, the `raw` slice starts at `i - 1`, which is -1; two "TODO" in one line after "no" are read wrong.
+  Rule: add the rows of a table without a heading with `maybe +=`, not to `found`, clamp the slice start at 0, and add a fixture for each case.
+- 2026-12-25 | hiccup | two green PRs, red default branch
+  What: one PR added a test that uses a fixed temp folder, another banned fixed temp folders in tests; each was green on its own base, and the default branch failed two suites once both were in.
+  Cost: 1 extra PR and CI run
+  Rule: right before a merge, compare the branch's base with the default branch; when it moved, merge it in and run the suites again, or let the branch rule "up to date before merging" enforce it.
