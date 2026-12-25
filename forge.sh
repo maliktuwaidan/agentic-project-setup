@@ -93,20 +93,21 @@ conflicts() { # true when the forge says PR $1 conflicts with its base; such a P
 }
 
 cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact commands, so nobody removes twice
-  local n="$1" br="$2" main wt rc=0 gone=() left=() note=""
+  local n="$1" br="$2" main wt g q rc=0 gone=() left=() note=""
   [ -n "$br" ] || return 0
   main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+  g="git -C $(printf '%q' "$main")" q="$(printf '%q' "$br")"   # the lines get pasted into a shell; the forge names the branch
   wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$br" '/^worktree /{w=substr($0,10)} $0==b{print w}')"
-  if [ -z "$wt" ]; then gone+=(worktree); elif [ "$wt" != "$main" ]; then left+=("git -C $main worktree remove $wt"); fi
-  if git show-ref --verify -q "refs/heads/$br"; then left+=("git -C $main branch -D $br"); else gone+=("local branch"); fi
+  if [ -z "$wt" ]; then gone+=(worktree); elif [ "$wt" != "$main" ]; then left+=("$g worktree remove $(printf '%q' "$wt")"); fi
+  if git show-ref --verify -q "refs/heads/$br"; then left+=("$g branch -D $q"); else gone+=("local branch"); fi
   git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1 || rc=$?
   case "$rc" in
-    0) left+=("git -C $main push $REMOTE --delete $br") ;;
+    0) left+=("$g push $REMOTE --delete $q") ;;
     2) gone+=("remote branch") ;;
-    *) note="remote branch $br on $REMOTE: not checked (git ls-remote failed)" ;;
+    *) note="remote branch $q on $REMOTE: not checked (git ls-remote failed)" ;;
   esac
   if [ "${#left[@]}" = 0 ]; then
-    local g="${gone[*]}"; g="${g// local/, local}"; g="${g// remote/, remote}"; g="${g#, }"
+    g="${gone[*]}"; g="${g// local/, local}"; g="${g// remote/, remote}"; g="${g#, }"
     printf 'agent-forge: cleanup after PR %s: %s gone\n' "$n" "$(sed 's/\(.*\), /\1 and /' <<<"$g")"
   else
     printf 'agent-forge: cleanup left after PR %s, run from outside the worktree, in this order:\n' "$n"; printf '  %s\n' "${left[@]}"
