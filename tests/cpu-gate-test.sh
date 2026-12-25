@@ -104,6 +104,8 @@ setup 30; stat_; [ "$rc" = 0 ] && grep -q '^cpu: 30%.*memory: 10%.*queue: 0: fre
 setup 75; stat_; [ "$rc" = 1 ] && grep -q '75%.*busy' <<<"$out" && ok "status: busy, exit 1" || no "status busy: $rc $out"
 setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000 0 0 900000008900 100 0 0 0 0 0" > "$T/stat"; AGENT_CPU_WAIT=0 hook
 denied && grep -q "CPU 70% " <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
+# shellcheck source=cpu-gate-part2.sh
+. "$KIT/tests/cpu-gate-part2.sh"
 unset AGENT_CPU_STAT AGENT_MEMINFO; out="$(sh "$KIT/cpu-gate.sh" status)"
 grep -Eq '^cpu: [0-9]+% .*memory: [0-9]+% ' <<<"$out" && ok "real /proc: $out" || no "real: $out"
 

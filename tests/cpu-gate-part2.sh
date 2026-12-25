@@ -1,0 +1,55 @@
+# shellcheck shell=bash disable=SC2015,SC2016,SC2154
+# Part 2 of cpu-gate-test.sh (sourced: its stubs, setup, cmd, allowed, denied): the wider cheap filter, the guards before a wait, the hold log.
+long() { printf 'cat a%.0s; ' $(seq "$1"); echo 'cat b'; }   # 7 characters each
+for c in "jq -r '.a[] | select(.b > 1) | \"\\(.c)\"' f.json" 'cat f | jq .a | head -5' "rtk jq -c '.[0]' f" \
+  'gh pr view 12 --json state,title' "gh pr list --state open -L 5 --jq '.[].number'" 'gh pr checks 12' 'gh run view 34 --log-failed | tail -n 40' 'gh run list --branch=x; gh issue view 3 -R a/b' \
+  'cat $F' 'cat "$F" | head -n "${N}"' 'D=/x/y; ls -la $D; cat "$D/a b.txt"' "F='a.log'
+grep -n x \"\$F\"" 'git -C "$D" log --oneline -5 $B' 'echo =====; date' 'echo "=== x"; cat f' 'echo "=== $F ==="' "echo '\$(make)'" 'A=1' 'X=; echo "$X"'; do
+  setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "cheap held: $c: $(sleeps) $out"
+done
+setup 90; cmd "$(long 500)"; allowed && [ "$(sleeps)" = 0 ] && ok "cheap and long (3500 characters): passes at once" || no "long held: $out"
+for c in "$(long 600)" "$(long 400); make" 'gh pr view 12 --web' 'gh pr view -w 12' 'gh pr view 12 -cw' 'gh pr checks 12 --watch' 'gh run watch 3' 'gh pr merge 3' 'gh api /x' 'gh own-extension list' 'gh pr view $(make)' \
+  '$F' '$F a' '"$F" a' '${F} a' 'cat a; $F' 'cat a | $F' 'rtk $F' '/x/$F a' 'cat ${F:-a}' 'cat ${F%/*}' 'cat "${F:-$(make)}"' 'cat "`make`"' 'cat `make`' 'cat $((1+1))' "cat \$'a'" 'cat ${F[0]}' \
+  'F=$(make)' 'F=`make`' 'F="$(make)"; cat $F' 'F=a make' 'F=1 cat a' 'F=-r; grep $F x /' 'F="-r"; grep $F x /' "F='a -r'; grep \$F /" 'F=(a b)' 'F+=a' 'cat $F > b' 'cat a # $F' 'while true; do cat $F; done' 'jqx .' 'jq . f > g' \
+  'cat "$F" & make' "echo \"\$F '\" ; make ; echo '"; do
+  setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: ${c:0:60}" || no "not held: ${c:0:60}: $out"
+done
+# the filter itself stays fast on 4000 characters: the forms that make a regex backtrack (limit 1 s here: a loaded test machine)
+rep() { printf "$1%.0s" $(seq "$2"); }
+for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a" "$(rep 'ps;' 1330)ps" "echo \"$(rep a 3980)(" "$(rep '"$a' 1300)" "grep$(rep ' -a' 1300) (" "ls$(rep ' -a' 1300) -"; do
+  setup 10; s=$(command date +%s%N); AGENT_CPU_MAX=100 AGENT_MEM_MAX=100 cmd "$c"; ms=$((($(command date +%s%N) - s) / 1000000))
+  allowed && [ "$ms" -lt 1000 ] && ok "filter worst case ${c:0:12}: $ms ms" || no "filter slow ${c:0:12}: $ms ms $out"
+done
+
+# guards beside the script: asked once, just before a real wait
+G="$T/g"; mkdir -p "$G"; cp "$KIT/cpu-gate.sh" "$G/agent-cpu-gate"; chmod +x "$G/agent-cpu-gate"; HL="$T/state/agent-stack/cpu-holds.log"
+guard() { printf '#!/bin/sh\necho "%s" >> "$T/asked"\n%s\n' "$1" "$2" > "$G/$1"; chmod +x "$G/$1"; }
+ghook() { : > "$T/asked"; out="$(jq -nc --arg t "$1" --arg c "${2:-}" '{hook_event_name:"PreToolUse",tool_name:$t,tool_input:{command:$c}}' | PATH="$T/bin:$PATH" "$G/agent-cpu-gate" hook)"; rc=$?; }
+asked() { tr '\n' ' ' < "$T/asked"; }
+DENY='echo "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\"}}"'
+guard agent-call-cap "$DENY"
+setup 90; ghook Bash 'make'; denied && [ -z "$(asked)" ] && ok "agent-call-cap is never asked (it counts calls)" || no "call-cap asked: $(asked)"
+guard agent-wait-guard 'cat > "$T/event"; [ ! -e /proc/self/fd/9 ] || echo leak >> "$T/asked"'; guard agent-context-nudge ''; guard agent-secret-guard "$DENY"
+setup 90; ghook Bash 'make x'; allowed && [ "$(sleeps)" = 1 ] && [ ! -e "$HL" ] && ok "a guard refuses: the gate ends after its first look, no output, no hold line" || no "guard refusal: $(sleeps) $out"
+[ "$(asked)" = 'agent-wait-guard agent-secret-guard ' ] && [ "$(jq -r .tool_input.command "$T/event")" = 'make x' ] && ok "a guard gets the same event, not the queue lock" || no "guards asked: $(asked)"
+setup 10; ghook Bash 'make'; allowed && [ -z "$(asked)" ] && ok "the gate passes at once: no guard runs" || no "asked while free: $(asked)"
+: > "$T/gate.lock"; flock "$T/gate.lock" /bin/sleep 20 & holder=$!
+command sleep 0.3; s=$SECONDS; setup 10; ghook Bash 'make'; allowed && [ $((SECONDS - s)) -lt 6 ] && ok "queue lock held, a guard refuses: no wait" || no "lock held: $((SECONDS - s)) s $out"
+pkill -P "$holder" 2>/dev/null; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+guard agent-secret-guard "$DENY; exit 1"; guard agent-wait-guard 'PATH=/usr/bin:/bin; sleep 20'; guard agent-context-nudge 'echo "{\"hookSpecificOutput\": {\"additionalContext\": \"deny\"}}"'
+setup 90; s=$SECONDS; ghook Agent; denied && [ "$(sleeps)" = 30 ] && [ $((SECONDS - s)) -lt 15 ] && ok "a guard that hangs, fails or only talks changes nothing" || no "bad guards: $((SECONDS - s)) s $(sleeps) $out"
+[ "$(asked)" = 'agent-wait-guard agent-secret-guard agent-context-nudge ' ] && ok "guards run once per call, not once per look" || no "asked again: $(asked)"
+rm -f "$G"/agent-wait-guard "$G"/agent-secret-guard "$G"/agent-context-nudge "$G"/agent-call-cap
+
+# hold log: a wait in the queue or on a limit, never the 2 s sample of a call that passes; never an argument, a path or an assignment
+line() { sed -n '$p' "$HL" 2>/dev/null | cut -d' ' -f2-; }
+setup 20; cmd 'make x'; [ ! -e "$HL" ] && ok "one sample, server free: no hold line" || no "sample logged: $(line)"
+setup 90 90 20; cmd 'make x'; [ "$(line)" = '40 Bash make started' ] && [ "$(stat -c %a "$HL")" = 600 ] && ok "held, then started: $(cat "$HL"), mode 0600" || no "hold line: $(line)"
+setup 90; hook Agent; [ "$(line)" = '580 Agent - held' ] && ok "held to the end, an agent: $(line)" || no "held line: $(line)"
+i=0; for c in 'API_TOKEN=fake-0000 make' 'API_TOKEN=/x/fake make' '"/x/fake dir/run" a' '$FAKE/run' '/x/Fake' "$(rep a 40) fake" 'rtk /x/fake-dir/run.sh a' '  rtk make fake'; do
+  i=$((i + 1)); want=-; [ "$i" -lt 7 ] || want=run.sh; [ "$i" -lt 8 ] || want=make
+  setup 90 20; cmd "$c"; [ "$(line)" = "20 Bash $want started" ] && ok "hold line keeps only the program name: $want" || no "hold privacy: $c: $(line)"
+done
+setup 90 20; mkdir -p "${HL%/*}"; for i in $(seq 7000); do echo "$i 20 Bash make-something started"; done > "$HL"; cmd make
+[ "$(wc -c < "$HL")" -lt 150000 ] && [ "$(line)" = '20 Bash make started' ] && [ "$(sed -n 1p "$HL" | cut -d' ' -f1)" -gt 3000 ] && ok "hold log over 200 KB: the oldest half is dropped" || no "cap: $(wc -c < "$HL") $(line)"
+setup 90 20; mkdir -p "$HL"; cmd make; allowed && ok "a hold log that cannot be written changes nothing" || no "log unwritable: $rc $out"
