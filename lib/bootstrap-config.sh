@@ -97,7 +97,7 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
 # PostToolUse on every tool: the same line on a question's answer, a detach line on a session start, else one line per 50k past the limit.
-# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses Agent, Workflow, `agent-forge pr land`, over AGENT_CONTEXT_PLAN (100000) ExitPlanMode once; lists worktrees. Not async: its stdout must reach the model.
+# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses agents, ships and edits, over AGENT_CONTEXT_PLAN (100000) ExitPlanMode once; lists worktrees. Not async: the model needs its stdout.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
@@ -141,7 +141,7 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"Bash","hooks":[{"type":"command","command":$guard,"timeout":10},{"type":"command","command":$wait,"timeout":10}]},
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
-           {"matcher":"Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
+           {"matcher":"Agent|Workflow|Bash|Edit|Write|ExitPlanMode|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
     # one rtk hook
     | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks |= map(select(rtk | not)) else $e end]) | map(select(.hooks != [])))
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
@@ -255,9 +255,9 @@ install_config() {
   install -m 644 "$HERE/"clean_{git,todo}.py "$BIN_DIR/"   # imported by agent-clean
   chmod 755 "$BIN_DIR/agent-clean"
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
+  install -m 644 "$HERE/"{context_gate,secret_guard_{args,settings,shell}}.py "$BIN_DIR/"   # the next two need them
   sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
   chmod 755 "$BIN_DIR/agent-context-nudge"
-  install -m 644 "$HERE/"secret_guard_{args,settings,shell}.py "$BIN_DIR/"   # agent-secret-guard needs them
   sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
   chmod 755 "$BIN_DIR/agent-secret-guard"
   sed "1s|.*|#!$py|" "$HERE/wait-guard.py" > "$BIN_DIR/agent-wait-guard"
