@@ -5,7 +5,10 @@
 #                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
 #                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
 #                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
-#                            passes at once. UserPromptSubmit: the first message of a conversation is never held; over a
+#                            or only reads cheaply (cat, head, tail, sed -n 5,9p, grep and ls without recursion, wc, stat,
+#                            sort without a file, git status, and git log, diff, show with plain options) in every part
+#                            passes at once; a redirect to a file, $, a comment, /dev/, a loop, any other command or a doubt
+#                            queues. UserPromptSubmit: the first message of a conversation is never held; over a
 #                            limit it goes in with one line of context that says the server is busy
 #   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 under both limits, 1 over one
 #   agent-cpu-gate run -- <cmd> [args...]
@@ -107,14 +110,26 @@ waiting() { # processes in the queue, its head included
 case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
-    # 4th line "1": a Bash command made only of look or stop commands, and filters after a pipe (try: a jq with no regex says no)
+    # 4th line "1": a Bash command made only of look, stop and cheap read commands (try: a jq with no regex says no).
+    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character inside them is _), a new line
+    # as ";". What is left of a comment, an open quote, a quoted new line, $, a redirect or {a,b} queues. \u0027 is a single quote
     f="$(printf '%s' "$in" | jq -r '
-      def plain: "( [^;&|`$()<>]*)?$";
-      def look: test("^(rtk )?(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*)" + plain);
-      def filt: test("^(head|tail|sort|grep|wc|cut)" + plain);
+      def view: gsub("[0-9&]?>>? *(?:/dev/null|&1)(?=[\\s;&|]|$)"; " ")
+        | gsub("\\\\(?<e>[^\\n])|\u0027(?<s>[^\u0027\\n]*)\u0027|\"(?<d>(?:[^\"$`\\\\\\n]|\\\\[^\\n])*)\"";
+            (.e // "") + (.s // "") + (.d // "") | gsub("[^\\w/.,:=+@%-]"; "_"))
+        | gsub("[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
+      def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not) and (
+        test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[)( |$)")
+        or test("^sed -n [0-9]+(,([0-9]+|_))?p( [^ -][^ ]*)*$")
+        or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")
+        or test("^sort( -[bdfghkMnrsuVzt0-9,.:_]+| [0-9,.]+)*$")
+        or test("^git( -C [^ ]+| --no-pager)* ((status|rev-parse)( |$)"
+          + "|(log|(diff|show)( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+|[^ -][^ ]*))*)"
+          + "( (-n|-n?[0-9]+|--(oneline|no-merges|decorate|no-color)?|--(format|pretty|date)=[^ ]*|[^ -][^ ]*))*$"
+          + "|branch( (-a|-r|-vv?|--all|--list|--remotes|--show-current|--merged|--no-merged))*$)"));
       (.tool_input.command // "" | if type == "string" then gsub("^\\s+|\\s+$"; "") else "" end) as $c
-      | (try (($c | length) > 0 and ($c | length) < 400 and ($c | test("[`$()<>\n]") | not)
-              and ([$c | splits(" *(\\|\\||&&|;|\\|) *")] | (.[0] | look) and all(.[1:][]; look or filt))) catch false) as $p
+      | (try (($c | length) > 0 and ($c | length) < 400
+              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and all(splits(" *(\\|\\||&&|;|\\|) *"); cheap))) catch false) as $p
       | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end)] | join("\n")' 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
     if [ "$event" = UserPromptSubmit ]; then   # only a conversation with no answer yet; no path: cannot tell, say nothing
@@ -124,7 +139,7 @@ case "${1:-}" in
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available. First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX" "$F"
       exit 0
     fi
-    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look and stop commands: never held
+    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look, stop and cheap read commands: never held
     # agents sent together: a fresh sample each, so one start counts for the next; a shell command: CPU only (decision 54)
     quick=quick; case "$tool" in Agent|Workflow) quick= ;; *) NOMEM=1 ;; esac
     admit "$WAIT" "$quick" && exit 0
@@ -149,5 +164,5 @@ case "${1:-}" in
     admit "$left" || { echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75; }
     { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,20s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,21s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

@@ -23,8 +23,7 @@ server_choice() { # server_choice <file> <flag on|off|""> <question>: sets CHOIC
 install_forge() {
   if tool_is forge "$FORGE_V" version; then log "forge $FORGE_V present"; return 0; fi
   local a=amd64 sha="FORGE_SHA_$ARCH"; [ "$ARCH" = aarch64 ] && a=arm64
-  fetch_verified "https://github.com/git-pkgs/forge/releases/download/v$FORGE_V/forge_${FORGE_V}_linux_$a.tar.gz" "${!sha}" /tmp/forge.tgz
-  tar -xzf /tmp/forge.tgz -C "$BIN_DIR" forge && rm -f /tmp/forge.tgz
+  unpack_verified "https://github.com/git-pkgs/forge/releases/download/v$FORGE_V/forge_${FORGE_V}_linux_$a.tar.gz" "${!sha}" "$BIN_DIR" forge
   chmod +x "$BIN_DIR/forge"; log "forge $FORGE_V installed (PRs and merges on GitLab, Forgejo, Gitea, Bitbucket)"
 }
 
