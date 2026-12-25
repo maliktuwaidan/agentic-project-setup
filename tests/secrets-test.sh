@@ -56,6 +56,13 @@ cd "$R" || exit 1
 
 agent-secrets list 2>&1 | grep 'DB_URL' >/dev/null && ok "list shows names" || no "list"
 agent-secrets list 2>&1 | grep 's3cr3t' >/dev/null && no "list leaks" || ok "list has no values"
+tty "agent-secrets allow NOT_SET 'sh -c *' --global" >/dev/null 2>&1
+tty "agent-secrets allow DB_UR 'printenv DB_UR'" >/dev/null 2>&1   # part of a stored name
+out="$(agent-secrets list 2>&1)"
+grep -qF '[global] NOT_SET (allowed, NOT STORED): sh -c *' <<<"$out" && grep -qF 'DB_UR (allowed, NOT STORED)' <<<"$out" \
+  && ok "list marks an allowed name with no stored value" || no "list NOT STORED: $out"
+grep -qF '[repo]   DB_URL: printenv' <<<"$out" && grep -qF '[global] API_TOKEN: sh' <<<"$out" \
+  && ok "list leaves stored names unmarked" || no "list stored names: $out"
 agent-secrets doctor >/dev/null 2>&1 && ok doctor || { no doctor; agent-secrets doctor; }
 
 # SSH keys: private key only in the store, served by ssh-agent (decision 32)
