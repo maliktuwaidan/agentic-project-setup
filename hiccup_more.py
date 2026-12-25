@@ -38,6 +38,12 @@ def ran(c):
     return c["rts"] - (c.get("sts") or c["ts"])
 
 
+def asked(c, asks):
+    """A8: a permission prompt came while the call ran (after its call-started record, if any): D8 counts that wait."""
+    # shortcut: a prompt names no call, so a slow call beside another call's prompt is left out too; match them when it does
+    return any((c.get("sts") or c["ts"]) <= t <= c["rts"] for t in asks)
+
+
 def in_a1(e, threads, out):
     """A PermissionDenied hook event of a call that A1 already counts: one finding, not two."""
     a1 = {f["evidence"][0]["file"] for f in out if f["id"] == "A1" and f["evidence"]}

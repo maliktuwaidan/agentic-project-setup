@@ -79,7 +79,7 @@ Owner, in the repo, in a terminal: `agent-repo-access setup`, then `agent-repo-a
 | `deps` | Finds git hosts in `.gitmodules`, `package.json`, `requirements*.txt`, `pyproject.toml`, `Cargo.toml`, `composer.json`. Per private host: read-only token `GIT_TOKEN_<HOST>` (global) and a credential helper in the global git config, so every tool that runs git works. github.com with `gh auth setup-git` on: no extra token. npm registries and Go `GOPRIVATE`: printed steps. SSH-form dependency URLs: switch to `https://` or add a deploy key. |
 | `check [--all]`, `rotate`, `remove` | Fetch, dry-run push and token checks (verify runs `--all`); new key or token; undo the git settings (store values stay) |
 
-`agent-forge pr create|view|list|checks N|merge N|land N`, `agent-forge ci`. `pr checks` exits 0 green, 1 failed, 8 pending; `pr merge` refuses unless green; `pr land` waits while pending (`AGENT_FORGE_LAND_TIMEOUT`, default 2700 s), stops at the first failure, then merges.
+`agent-forge pr create|view|list|checks N|merge N|land N`, `agent-forge ci`. `pr checks` exits 0 green, 1 failed, 8 pending; `pr merge` refuses unless green; `pr land` waits while pending (`AGENT_FORGE_LAND_TIMEOUT`, default 2700 s; on github.com up to `AGENT_FORGE_FIRST_CHECK`, default 120 s, for the first check to be reported), stops at the first failure, then merges.
 
 ## Repo: `agent-project-init`
 
