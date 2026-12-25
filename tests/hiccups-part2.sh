@@ -21,6 +21,8 @@ PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; 
 "${H[@]}" scan >/dev/null 2>&1
 for c in "t8a n A8 classifier-denial" "t8b n A8 queue-hold" "t8c n A8 verdict-wait-then-5s" "t8d y A8 130s-from-start" "da1 y A1 three-errors" "da1 n A6 denials-already-in-A1" \
          "da2 y A6 lone-denial" "rel1 y B5 merge-at-250k" "rel5 y B5 push-main-at-233k" "rel6 y B5 make-deploy-at-424k" "rel2 n B5 merge-at-150k" \
-         "rel3 n B5 read-only-at-250k" "rel4 n B5 subagent-at-250k" "rel7 n B5 feature-branch-push"; do set -- $c
+         "rel3 n B5 read-only-at-250k" "rel4 n B5 subagent-at-250k" "rel7 n B5 feature-branch-push" \
+         "nam1 n B5 read-a-deploy-file" "nam2 n B5 python-edits-a-deploy-file" "nam3 n B5 quoted-or-syntax-check" "shp1 y B5 ship-script-after-cd" "shp2 y B5 bash-ship-script" \
+         "shp3 y B5 deploy-over-ssh" "shp4 n B5 ship-at-150k" "img1 n A3 same-path-new-image" "img2 y A3 same-image-4-times"; do set -- $c
   fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"
 done
