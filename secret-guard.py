@@ -223,8 +223,8 @@ def judge(segs, cwd, rs, lit=False):
                 cwd, lister = saved.pop()
             continue
         v, args = verb(words)
-        if v == "cd" and words[0] in WORDS:
-            v = words[0]  # it may not run (`if false; then cd x; fi`): the folder stays, its path is judged
+        if v == "cd" and set(WORDS).intersection(words[:-len(args) - 1]):  # also `time { cd x; }`
+            v = "{"  # it may not run (`if false; then cd x; fi`): the folder stays, its path is judged
         if v != "<":
             cmd, at = unwrap(v, args), n
         if not v:
