@@ -10,6 +10,8 @@ no() { fail=$((fail + 1)); echo "  FAIL $*"; }
 S="$T/state"; D="$S/agent-stack/agent-calls"
 run() { # run <agent_id|-> [env...]; sets out, rc
   local a=""; [ "$1" != - ] && a=",\"agent_id\":\"$1\",\"agent_type\":\"lean-worker\""
+  [ -n "${CWD:-}" ] && a="$a,\"cwd\":\"$CWD\""
+  [ -n "${EDIT:-}" ] && a="$a,\"tool_input\":{\"file_path\":\"$EDIT\"}"
   out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{}%s}' "${TOOL:-Read}" "$a" \
     | env XDG_STATE_HOME="$S" "${@:2}" python3 "$KIT/call-cap.py" 2>&1)"; rc=$?
 }
@@ -61,9 +63,67 @@ out="$(XDG_STATE_HOME="$S" python3 "$KIT/call-cap.py" </dev/null 2>&1)"; rc=$?; 
 # parallel calls in one message: each counts once, no lost update
 for i in $(seq 45); do run p1 & done >/dev/null; wait
 [ "$(stat -c %s "$D/p1")" = 45 ] && ok "45 parallel calls: counted 45" || no "parallel: counted $(stat -c %s "$D/p1" 2>/dev/null)"
-# old counters are pruned when a new agent starts
-: > "$D/old"; touch -d '8 days ago' "$D/old"; run n1
+# old counters and folder notes are pruned when a new agent starts
+: > "$D/old"; : > "$D/old.dir"; touch -d '8 days ago' "$D/old" "$D/old.dir"; run n1
 [ -e "$D/old" ] && no "old counter kept" || ok "counter older than 7 days pruned"
+[ -e "$D/old.dir" ] && no "old folder note kept" || ok "folder note older than 7 days pruned"
+
+# uncommitted files: named at cap-15 (own line) and cap-10 (joined to the 10-left line)
+at() { head -c "$(($2 - 1))" /dev/zero | tr '\0' . > "$D/$1"; } # at <agent_id> <n>: the agent's next call is its n-th
+files() { [ "$rc" = 0 ] && jq -es --arg s "$1 uncommitted in $2;" 'length == 1 and (.[0].hookSpecificOutput | (has("permissionDecision") | not)
+  and (.additionalContext | contains($s) and contains("if they are yours, commit what passes now")))' <<<"$out" >/dev/null; }
+repo() { # repo <name>: a clean repo with one commit
+  git init -q "$T/$1" && echo one > "$T/$1/f1" && git -C "$T/$1" add f1 \
+    && git -C "$T/$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm init; }
+repo clean; repo dirty; mkdir "$T/plain"
+echo changed > "$T/dirty/f1"; echo x > "$T/dirty/secretname"; echo y > "$T/dirty/f3"; git -C "$T/dirty" add f3
+git -C "$T/dirty" config status.branch true   # adds a "## branch" line to --short: not a file
+at u1 24; CWD="$T/dirty" run u1; silent && ok "call 24: silent" || no "call 24: ($rc) $out"
+CWD="$T/dirty" run u1; files "3 files" dirty && ! grep -qF '10 left' <<<"$out" && ok "call 25: 3 files uncommitted" || no "call 25: ($rc) $out"
+grep -qF -e secretname -e "$T" <<<"$out" && no "call 25: file name or full path shown" || ok "call 25: folder name only"
+CWD="$T/dirty" run u1; silent && ok "call 26: silent" || no "call 26: ($rc) $out"
+at u1 30; CWD="$T/dirty" run u1; files "3 files" dirty && warned && ok "call 30: both lines in one JSON" || no "call 30: ($rc) $out"
+quiet() { # quiet <what> <agent_id> <cwd> [env...]: nothing at call 25, the plain 10-left line at call 30
+  at "$2" 25; CWD="$3" run "$2" "${@:4}"; silent && ok "$1: call 25 silent" || no "$1 call 25: ($rc) $out"
+  at "$2" 30; CWD="$3" run "$2" "${@:4}"; warned && ! grep -qF 'uncommitted in' <<<"$out" && ok "$1: call 30 line unchanged" || no "$1 call 30: ($rc) $out"
+}
+quiet "clean repo" u2 "$T/clean"
+quiet "not a repo" u3 "$T/plain"
+quiet "missing folder" u4 "$T/gone"
+mkdir "$T/nogit" "$T/hang"; ln -s "$(python3 -c 'import sys; print(sys.executable)')" "$T/nogit/python3"
+quiet "no git on PATH" u5 "$T/dirty" PATH="$T/nogit"
+printf '#!/bin/sh\nexec sleep 20\n' > "$T/hang/git"; chmod +x "$T/hang/git"
+t0="$(date +%s%N)"; quiet "git hangs" u6 "$T/dirty" PATH="$T/hang:$PATH"; ms=$((($(date +%s%N) - t0) / 2000000))
+[ "$ms" -lt 3500 ] && ok "git hangs: hook back in $ms ms a call" || no "git hangs: $ms ms a call"
+at u7 25; CWD="$T/dirty" run u7 AGENT_CALL_CAP=0; silent && ok "cap 0: silent" || no "cap 0: ($rc) $out"
+at u8 1; CWD="$T/dirty" run u8 AGENT_CALL_CAP=12; silent && ok "cap 12: call 1 silent, cap-15 is below 0" || no "cap 12 call 1: ($rc) $out"
+CWD="$T/dirty" run u8 AGENT_CALL_CAP=12; files "3 files" dirty && warned && ok "cap 12: call 2 has both lines" || no "cap 12 call 2: ($rc) $out"
+at u8 5; CWD="$T/dirty" run u8 AGENT_CALL_CAP=20; files "3 files" dirty && ok "cap 20: call 5 names the files" || no "cap 20 call 5: ($rc) $out"
+n="$(ls "$D" | wc -l)"; TOOL=Edit EDIT="$T/dirty/f1" CWD="$T/dirty" run -
+silent && [ "$(ls "$D" | wc -l)" = "$n" ] && ok "main session edit: silent, no state" || no "main session edit: ($rc) $out"
+# the folder of the last edit wins over the session's cwd
+at e1 23; TOOL=Edit EDIT="$T/dirty/new/sub/f" CWD="$T/clean" run e1; silent && ok "edit call: silent" || no "edit call: ($rc) $out"
+touch -d '1 day ago' "$D/e1.dir"; m="$(stat -c %Y "$D/e1.dir")"
+TOOL=Write EDIT="$T/plain/msg" CWD="$T/clean" run e1   # a scratch file outside git does not replace the work folder
+CWD="$T/clean" run e1; files "3 files" dirty && ok "cwd elsewhere: the last edit's repo is checked" || no "last edit's repo: ($rc) $out"
+TOOL=Edit EDIT="$T/dirty/f1" run e1; [ "$(stat -c %Y "$D/e1.dir")" = "$m" ] && ok "same folder: note not rewritten" || no "note rewritten"
+TOOL=Edit EDIT="$T/clean/f1" run e1; [ "$(cat "$D/e1.dir")" = "$(realpath "$T/clean")" ] && ok "other folder: note replaced" || no "note: $(cat "$D/e1.dir")"
+rm -f "$D/e2.dir"; mkdir "$D/e2.dir"; at e2 41; TOOL=Edit EDIT="$T/dirty/f1" run e2; denied && ok "note not writable: the cap still holds" || no "unwritable note: ($rc) $out"
+# git status must run no program the repo's config names, and must not write the index
+repo evil; E="$T/evil"; echo two > "$E/f1"; echo '* filter=x' > "$E/.gitattributes"
+printf '#!/bin/sh\ntouch "%s/marker"\n[ "$1" = clean ] && cat\nexit 0\n' "$T" > "$T/prog"; chmod +x "$T/prog"
+cfg() { git -C "$E" config "$@"; }
+cfg core.fsmonitor "$T/prog"; git -C "$E" status --short >/dev/null 2>&1
+[ -e "$T/marker" ] && ok "control: plain git status runs core.fsmonitor" || no "control: fsmonitor did not run"
+rm -f "$T/marker"; at g1 25; CWD="$E" run g1; files "2 files" evil && [ ! -e "$T/marker" ] && ok "core.fsmonitor program: not run" || no "fsmonitor: ($rc) $out"
+cfg --unset core.fsmonitor; cfg filter.x.clean "$T/prog clean"; cfg filter.x.required true
+touch -d '1 hour ago' "$E/f1"; git -C "$E" --no-optional-locks status --short >/dev/null 2>&1
+[ -e "$T/marker" ] && ok "control: plain git status runs a clean filter" || no "control: filter did not run"
+rm -f "$T/marker"; h="$(sha256sum < "$E/.git/index")"
+at g1 25; CWD="$E" run g1; files "2 files" evil && [ ! -e "$T/marker" ] && ok "filter driver: not run" || no "filter: ($rc) $out"
+cfg filter.x.process "$T/prog"; at g1 25; CWD="$E" run g1; files "2 files" evil && [ ! -e "$T/marker" ] && ok "filter process: not run" || no "filter process: ($rc) $out"
+touch "$T/clean/f1"; h2="$(sha256sum < "$T/clean/.git/index")"; at g2 25; CWD="$T/clean" run g2
+[ "$h$h2" = "$(sha256sum < "$E/.git/index")$(sha256sum < "$T/clean/.git/index")" ] && silent && ok "index not written" || no "index written: ($rc) $out"
 echo "call-cap-test: $pass passed, $fail failed"
 rm -rf "$T"
 [ "$fail" = 0 ]
