@@ -26,7 +26,7 @@ TRIGGERS = {
 QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
 DENIED = re.compile(r"classifier|auto mode|\bdenied\b", re.I)          # A8: refused by a permission verdict, never ran
 # B5: matched at the start of each command, after its runner (sudo, bash, timeout, ...): a script that is only named does not count
-RELEASE = re.compile(r"(?:(?:then|do|else|!|nohup|time|exec|env|rtk|sudo(?:\s+-u\s+\S+|\s+-\w+)*|(?:ba)?sh(?:\s+-(?!\w*n)\w+)*|timeout\s+\S+|[\w./~-]+ run\b[^\n]*? --|\w+=\S*)\s+)*"
+RELEASE = re.compile(r"(?:(?:then|do|else|!|nohup|time|exec|env|rtk|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*|(?:ba)?sh(?:\s+-(?!\w*n)\w+)*|timeout\s+\S+|[\w./~-]+ run\b(?:(?! --\s)[^\n])* --|\w+=\S*)\s+)*"
                      r"(?:(\S*/)?(agent-forge pr (land|merge)\b|gh pr merge\b|[\w.-]+\.sh (merge|release|deploy)\b|[\w.-]*(deploy|release)[\w-]*\.sh\b"
                      r"|[\w.-]*-ship\.sh\b|[\w.-]*ship\.sh\s+\d)|git\b[^\n]*?\spush\b[^\n]*[\s:+](main|master)(?![\w/.-])|make\b[^\n]*\b(deploy|release)\b)")
 DRY = re.compile(r"--help\b|--dry-run\b")

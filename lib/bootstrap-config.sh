@@ -118,7 +118,8 @@ merge_settings() { # merge_settings <settings.json>
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
-     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" --arg rtk "rtk hook claude" '
+     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" '
+    def rtk: "\(.command)" | test("^(\\w+=[^\\s;&|(`]* )*([^\\s;&|(`]*/)?rtk hook claude$");
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def gfy($m; $k): {"matcher":$m,"hooks":[{"type":"command","command":($gfy + " " + $k),"timeout":10}]};
@@ -141,8 +142,8 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
            {"matcher":"Agent|Workflow|Bash|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
-    # rtk hook twice (older setup): keep the first
-    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if tostring | contains($rtk) then ($e | .hooks = [.hooks[]? | select((.command // "") | contains($rtk) | not)]) else $e end]) | map(select(.hooks != [])))
+    # keep one rtk hook
+    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks = [.hooks[]? | select(rtk | not)] else $e end]) | map(select(.hooks != [])))
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")

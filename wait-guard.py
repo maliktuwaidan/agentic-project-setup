@@ -4,8 +4,9 @@ Wait (foreground calls): denies an until/while loop that sleeps and polls a file
 any loop with a sleep of 10 s or more and any sleep of 60 s or more. Short retries pass. The main session ends its turn instead;
 the completion notice wakes it.
 Masked exit code (background calls): denies a command that echoes $? and does not restore it, or whose last pipeline has a filter
-(tee, tail, head, cut, sed, ...) in any place without pipefail: its notice says "exit code 0" whatever failed. `echo $? > file` passes:
-the file keeps the code. Not when it is appended to the job's own log and another command follows: that one's code is the notice.
+(tee, tail, head, cut, sed, ...) and after it only filters and grep, without pipefail: its notice says "exit code 0" whatever failed.
+A plain read (cat, git log, docker ps, ...) into a filter passes. `echo $? > file` passes: the file keeps the code. Not when it is
+appended to the log of the command right before it and only reads (tail, cat, grep, ...) follow: their code is the notice.
 A subagent (agent_id set) is not checked: it may wait, and it waits on a marker file, not on the notice. A missing agent_id is
 read as the main session; if a client ever sets agent_id there, the guard just allows (fails open)."""
 import json
@@ -25,9 +26,21 @@ START = r"(?:^|[;|({\n]|(?<!&)&|\b(?:do|then|else)\b)\s*"   # where a command st
 ECHO = re.compile(START + r"(?:echo|printf)\b[^\n;&|]*\$(?:\?|\{?PIPESTATUS)(?![^\n;&|)]*(?<!2)>\s*(?!/dev/)[^&>\s])")   # not when it goes to a file
 ERREXIT = re.compile(START + r"set\s+-\w*e")
 RESTORE = re.compile(r"(?:^|[;&|({\n]|\b(?:do|then|else)\b)\s*(?:(?:exit|return)\s+(?!0\b|\"?\$\?)[\"$\w]|(?:\[|\(\(|test\s|false\b)[^\n;|]*$)")
-LOGGED = re.compile(START + r"(?:echo|printf)\b[^\n;&|]*\$(?:\?|\{?PIPESTATUS)[^\n;&|]*>>\s*([^\s;&|)]+)")   # the code goes at the end of a file
-CUT = re.compile(r"\|&?\s*(?:rtk\s+)?(?:tee|tail|head|cut|sed|sort|tr|uniq|cat|wc)\b")   # anywhere in the last pipeline; grep alone passes: its code is an answer
-READER = re.compile(r"\s*(?:rtk\s+(?:bypass\s+)?)?(?:cat|curl|df|du|echo|find|grep|head|jq|ls|ps|rg|sed|sort|tail|wc|git\s+(?:-C\s+\S+\s+)?(?:diff|log|show|status)|gh\s+\w+\s+(?:list|view))\b")   # no code worth keeping
+LOGGED = re.compile(START + r"(?:echo|printf)\b[^\n;&|]*\$(?:\?|\{?PIPESTATUS)[^\n;&|]*>>\s*([^\s;&|)'\"]+)[^\n;&|]*")   # the code goes at the end of a file
+TARGET = re.compile(r"(>\s*)(['\"])([^\s'\"`()]+)\2")   # a quoted file name after a redirect
+SPLIT = re.compile(r";|\n|&&|\|\||(?<![>|])&(?!>)")
+PIPE = re.compile(r"(?<!>)\|&?")
+FILTER = re.compile(r"\s*(?:rtk\s+)?(?:tee|tail|head|cut|sed|sort|tr|uniq|cat|wc)\b")   # grep alone passes: its code is an answer
+GREP = re.compile(r"\s*(?:rtk\s+)?grep\b")
+OPTS = r"(?:\s+-[^\s=]+=\S+|\s+-[^\s=]+\s+[^\s-]\S*)*\s+"   # options before a subcommand: --a=b, -n x
+READER = re.compile(   # no code worth keeping, also after VAR=x, sudo, timeout N, rtk or (
+    r"\s*(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
+    r"|timeout(?:\s+-[ks]\s+\S+|\s+-(?![ks]\s)\S+)*\s+\d\S*)\s+)*"
+    r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|ps|rg|sed|sort|ss|stat|tail|tr|uniq|wc|zgrep)\b"
+    r"|env\s*(?:\||$)|git(?:\s+-[Cc]\s+\S+|\s+--no-pager)*\s+(?:(?:blame|describe|diff|grep|log|ls-files|ls-remote|ls-tree|reflog|rev-list|rev-parse|shortlog|show|status)\b"
+    r"|(?:branch|tag)\b(?![^|]*\s-[dDmMcCf]\b)|(?:stash|worktree)\s+list\b)|gh\s+\w+\s+(?:list|view)\b"
+    r"|docker(?:\s+compose)?" + OPTS + r"(?:images|inspect|logs|port|ps|stats|top)\b|kubectl" + OPTS + r"(?:describe|get|logs|top)\b"
+    r"|systemctl(?:\s+-\S+)*\s+(?:cat|list-\w+|show|status)\b)")
 WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, or a long sleep). Run the wait in the "
         "background and end the turn with one line: the completion notice wakes you (token-cost section 3). AGENT_WAIT_GUARD=0 turns this off.")
 MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `<cmd> > file 2>&1` alone, or "
@@ -54,7 +67,7 @@ def waits(cmd):
 
 
 def masked(cmd):
-    piped, cmd = "pipefail" in cmd, bare(cmd)
+    piped, cmd = "pipefail" in cmd, bare(TARGET.sub(r"\1\3", cmd))
     while SUBST.search(cmd):
         cmd = SUBST.sub("$x", cmd)
     cmd = cmd.rstrip(" \t\n;)}")
@@ -63,14 +76,16 @@ def masked(cmd):
         pass
     if last and not ERREXIT.search(cmd[:last.start()]) and not RESTORE.search(cmd[last.end():]):
         return True
-    last = None
-    for last in LOGGED.finditer(cmd):
-        pass
-    if last and cmd[last.end():].strip(" \n;") and re.search(r">\s*" + re.escape(last[1]) + r"(?![\w./-])", cmd[:last.start()]) \
-            and not ERREXIT.search(cmd[:last.start()]) and not RESTORE.search(cmd[last.end():]):
-        return True
-    end = re.split(r";|\n|&&|\|\||(?<![>|])&(?!>)", cmd)[-1]
-    return not piped and bool(CUT.search(end)) and not READER.match(end)
+    for m in LOGGED.finditer(cmd):   # in the log of the job itself, then only reads: nothing carries the code out
+        after = [s for part in SPLIT.split(cmd[m.end():]) for s in PIPE.split(part) if s.strip()]
+        if after and all(READER.match(s) for s in after) and not ERREXIT.search(cmd[:m.start()]) \
+                and re.search(r">\s*" + re.escape(m[1]) + r"(?![\w./-])", SPLIT.split(cmd[:m.start()])[-1]):
+            return True
+    end = SPLIT.split(cmd)[-1]
+    stages = PIPE.split(end)[1:]
+    while stages and GREP.match(stages[-1]):
+        stages.pop()
+    return not piped and bool(stages) and bool(FILTER.match(stages[-1])) and not READER.match(end)
 
 
 def main():

@@ -26,3 +26,9 @@ for c in "t8a n A8 classifier-denial" "t8b n A8 queue-hold" "t8c n A8 verdict-wa
          "shp3 y B5 deploy-over-ssh" "shp4 n B5 ship-at-150k" "img1 n A3 same-path-new-image" "img2 y A3 same-image-4-times"; do set -- $c
   fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"
 done
+for p in 'sudo + " -u" * 200 + " ls;"' 'sudo + " -u x" * 200 + " ls"' 'sudo + " -n" * 200 + " ls"' '"a run -- " * 200 + "ls"' '"A=1 " * 200 + "ls"' '"timeout 5 " * 200 + "ls"' '"git push " * 200 + "x"'; do
+  t="$(PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 timeout 5 python3 -c "
+import time; from hiccup_more import releases
+sudo = 'sudo'; s = time.time(); r = releases($p); print('fast' if not r and time.time() - s < 0.1 else 'slow')")"
+  [ "$t" = fast ] && ok "B5 under 0.1 s: $p" || no "B5 slow: $p"
+done

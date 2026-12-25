@@ -73,6 +73,15 @@ MASKED=(
   'set -o pipefail; make gate > g.log 2>&1; echo "exit $?"; tail g.log'
   'set -o pipefail; make gate > t/g.log 2>&1; echo "exit $?" >> t/g.log; tail -25 t/g.log | cut -c1-250'   # the code goes in the log of the job, then a reader ends the call
   'make gate > "$f" 2>&1; echo "exit $?" >> "$f"; grep -vE "^ok" "$f" | tail'
+  'make > "t/o" 2>&1; echo "exit $?" >> t/o; cat t/o'
+  'make | tail -5'
+  'make 2>&1 | tail -20 | cut -c1-200'
+  'make | tee f | tail'
+  './dump | sed s/a/b/ | psql x | tail'   # a command after one filter, hidden by the last one
+  'env A=1 make | tail'   # a prefix or an env in front does not make it a read
+  'sudo timeout 60 make | tail'
+  'docker compose up | tail'
+  'git branch -D x | cat'
 )
 KEPT=(
   'make gate > g.log 2>&1'
@@ -101,6 +110,16 @@ KEPT=(
   'make gate > g.log 2>&1; echo "exit $?" >> g.log'
   'make gate > g.log 2>&1; rc=$?; echo "exit $?" >> g.log; tail g.log | cut -c1-200; exit $rc'
   'make gate 2>&1 | grep -q PASS'
+  'zcat d.sql.gz | sed s/a/b/ | psql x'   # the last stage does the work: its code is the notice
+  'openssl rand -hex 8 | tr -d x | docker login --password-stdin'
+  'cut -c1 f | sort | xargs -n1 ./go'
+  'yes | head -5 | make'
+  'git ls-files | wc -l' 'git grep foo | wc -l' "git branch -a | sed 's/x//'" 'docker ps | sort' 'docker compose logs -f | cut -c1-200'   # plain reads
+  'docker compose -f a.yml logs web | tail' 'kubectl get pods | sort' 'kubectl -n x get pods | sort' 'journalctl -f | sed '"'s/a/b/'" 'env | sort' 'zcat f | wc -l'
+  'timeout 60 git log | tail' 'timeout -k 5 60s journalctl -f | cut -c1-9' 'sudo journalctl -u x | tail' 'sudo -u x ls | wc -l' "LC_ALL=C A='b c' sort f | uniq" '(git log | head -5)'
+  'make > o 2>&1; echo "exit $?" >> o; touch o.done'   # the marker is for a reader that waits
+  'a > s; make > o 2>&1; echo rc=$? >> s; make2 > o2 2>&1'
+  'make > "$D/o" 2>&1; echo rc=$? >> "$D/s"; tail "$D/o"'   # a code file of its own
 )
 bgx() { jq -nc --arg c "$1" --arg a "$2" '{tool_name:"Bash",agent_id:$a,tool_input:{command:$c,run_in_background:true}}' > "$T/in.json"; out="$(env AGENT_WAIT_GUARD="${3:-1}" python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; }
 for c in "${MASKED[@]}"; do bgx "$c" ""; grep -q '"deny"' <<<"$out" && grep -q 'set -o pipefail' <<<"$out" && ok "deny masked: $c" || no "deny masked: $c -> $out"; done
