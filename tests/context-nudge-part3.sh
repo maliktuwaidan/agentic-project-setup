@@ -39,6 +39,36 @@ for t in mcp__ccd_session__hand_off_to_session mcp__ccd_turn__wrap_up AskUserQue
   rpre "$T/g251.jsonl" "$t" '{}'; quiet && ok "gate: $t passes" || no "gate $t: $out"
 done
 rpre "$T/nope.jsonl" Agent '{"prompt":"x"}'; quiet && ok "gate: missing transcript passes" || no "gate missing: $out"
+# 3. PreToolUse on ExitPlanMode: over AGENT_CONTEXT_PLAN (default 100k) refused once per session unless a question offered a fresh session
+quest() { jq -nc --arg l "$1" --arg d "$2" '{type:"assistant",message:{content:[{type:"text",text:"x"},{type:"tool_use",name:"AskUserQuestion",input:{questions:[{question:"Where to build?",options:[{label:"Build here",description:"y"},{label:$l,description:$d}]}]}}]}}'; }
+PB='{"type":"system","subtype":"compact_boundary"}'
+asst 5 100000 0 > "$T/p100.jsonl"; asst 5 254000 0 > "$T/p254.jsonl"; asst 5 99000 0 > "$T/p99.jsonl"
+{ quest 'Fresh session (recommended)' 'reads only the plan path'; cat "$T/p254.jsonl"; } > "$T/pasked.jsonl"
+{ quest 'Start over' 'a new session reads only the plan path'; cat "$T/p254.jsonl"; } > "$T/pdesc.jsonl"
+{ quest 'Blue' 'a fresh look'; cat "$T/p254.jsonl"; } > "$T/pother.jsonl"
+{ quest 'Fresh session' 'x'; echo "$PB"; cat "$T/p254.jsonl"; } > "$T/pcomp.jsonl"
+{ echo "$PB"; quest 'Fresh session' 'x'; cat "$T/p254.jsonl"; } > "$T/pcomp2.jsonl"
+{ jq -nc '{type:"user",message:{content:"AskUserQuestion: Fresh session"}}'; echo '{"AskUserQuestion'; cat "$T/p254.jsonl"; } > "$T/pquote.jsonl"
+rplan() { rpre "$1" ExitPlanMode '{"plan":"x"}' "{\"session_id\":\"$2\"}" "${@:3}"; }
+pdenied() { jq -e --arg k "$1" '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains($k) and contains("over 100k") and contains("65M tokens") and contains("Fresh session on the plan path (recommended)") and contains("ExitPlanMode again"))' <<<"$out" >/dev/null && [ "$rc" = 0 ]; }
+rplan "$T/p99.jsonl" pa; quiet && ok "plan: under 100k passes" || no "plan under: $out"
+rplan "$T/p254.jsonl" pa; pdenied 254k && ok "plan: over 100k refused, names size, price and question" || no "plan over: ($rc) $out"
+rplan "$T/p254.jsonl" pa; quiet && ok "plan: second call passes" || no "plan second: $out"
+rplan "$T/p100.jsonl" pb; pdenied 100k && ok "plan: another session is refused on its own" || no "plan other session: $out"
+rplan "$T/pasked.jsonl" pc; quiet && ok "plan: fresh session already offered (label) passes" || no "plan asked: $out"
+rplan "$T/pdesc.jsonl" pd; quiet && ok "plan: new session already offered (description) passes" || no "plan asked, description: $out"
+rplan "$T/pother.jsonl" pe; pdenied 254k && ok "plan: an unrelated question does not count" || no "plan other question: $out"
+rplan "$T/pcomp.jsonl" pf; pdenied 254k && ok "plan: an offer before a compaction does not count" || no "plan offer before compaction: $out"
+rplan "$T/pcomp2.jsonl" pg; quiet && ok "plan: an offer after a compaction counts" || no "plan offer after compaction: $out"
+rplan "$T/pquote.jsonl" ph; pdenied 254k && ok "plan: text that only names the tool, or a cut line, does not count" || no "plan quote: $out"
+rplan "$T/p254.jsonl" pi AGENT_CONTEXT_PLAN=0; quiet && ok "plan: switch off (0) passes" || no "plan off: $out"
+rplan "$T/p254.jsonl" pi AGENT_CONTEXT_PLAN=300k; quiet && ok "plan: limit raised to 300k passes" || no "plan 300k: $out"
+rplan "$T/p254.jsonl" pi AGENT_CONTEXT_GATE=0 AGENT_CONTEXT_NUDGE=0 AGENT_CONTEXT_BLOCK=0; pdenied 254k && ok "plan: works with the other switches off" || no "plan alone: $out"
+rpre "$T/p254.jsonl" ExitPlanMode '{}' '{"session_id":"pj","agent_id":"a1"}'; quiet && ok "plan: subagent passes" || no "plan subagent: $out"
+mkdir -p "$T/subagents"; cp "$T/p254.jsonl" "$T/subagents/a.jsonl"; rplan "$T/subagents/a.jsonl" pj; quiet && ok "plan: subagent transcript passes" || no "plan subagents path: $out"
+rplan "$T/nope.jsonl" pk; quiet && ok "plan: unreadable transcript passes" || no "plan missing: $out"
+rplan "$T/p254.jsonl" ""; quiet && ok "plan: no session id passes" || no "plan no sid: $out"
+rplan "$T/p254.jsonl" pl XDG_STATE_HOME=/dev/null; quiet && ok "plan: unusable state dir passes (else it would refuse every time)" || no "plan no state: $out"
 # 4. PreToolUse on the session-start tool: lists the repo's other worktrees (branch, last commit subject); never refuses
 G=(git -c user.name=t -c user.email=t@t -c init.defaultBranch=main)
 mkdir -p "$T/repo" "$T/plain" && "${G[@]}" -C "$T/repo" init -q && "${G[@]}" -C "$T/repo" commit -q --allow-empty -m 'chore: base'

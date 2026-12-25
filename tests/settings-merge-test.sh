@@ -39,7 +39,7 @@ chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(con
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
 chk "context nudge hook once, not async" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].hooks[0].timeout == 5 and (.[0].hooks[0] | has("async") | not)'
 chk "context nudge on every tool call, once after 2 merges" '[.hooks.PostToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
-chk "context gate and worktree list: nudge once before dispatch, Bash and session start" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash|mcp__ccd_session__start_session" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
+chk "context gate and worktree list: nudge once before dispatch, Bash, plan approval and session start" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
 chk "own PostToolUse hook kept" '[.hooks.PostToolUse[].hooks[].command] | index("my-post-hook") != null'
 chk "hiccup wait matcher"    '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
 chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
@@ -74,12 +74,20 @@ merge_settings "$s2" >/dev/null
 chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
-chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards, call cap and graphify reminders in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*", "Bash|Grep", "Read|Glob", "Agent|Workflow|Bash|mcp__ccd_session__start_session"])'
+chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards, call cap and graphify reminders in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*", "Bash|Grep", "Read|Glob", "Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session"])'
 chk "call cap hook once, every tool" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-call-cap"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
 jq '.env.AGENT_CPU_MAX = "80"' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
 chk "own AGENT_CPU_MAX kept" '.env.AGENT_CPU_MAX == "80"'
 jq '.hooks.PreToolUse = [{"matcher":"Agent","hooks":[{"type":"command","command":"\"$HOME/.local/bin/agent-cpu-gate\" hook","timeout":60}]}]' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
 chk "old Agent-only CPU gate replaced" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate")) | .matcher] == ["Agent|Workflow|Bash"]'
+# an older setup left the rtk hook twice (own path or env prefix): the first stays, a hook beside the second too
+echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"X=1 rtk hook claude"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"},{"type":"command","command":"my-pre-hook"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}' > "$s2"
+merge_settings "$s2" >/dev/null
+chk "rtk hook twice: only the first kept, own hook kept" '[.hooks.PreToolUse[].hooks[].command | select(test("rtk hook claude|my-pre-hook"))] == ["X=1 rtk hook claude", "my-pre-hook"]'
+# a command that only names the rtk hook is the user's: it stays and is not the first rtk hook
+jq -n '{hooks:{PreToolUse:[["mine --note \"rtk hook claude\"","rtk hook claude-code-guard.sh"],["/opt/bin/rtk hook claude"],["rtk hook claude && my-audit"],["A=1 B=2 rtk hook claude"]] | map({matcher:"Bash",hooks:map({type:"command",command:.})})}}' > "$s2"
+merge_settings "$s2" >/dev/null
+chk "rtk hook only named: kept" '[.hooks.PreToolUse[].hooks[].command | select(test("rtk hook claude"))] == ["mine --note \"rtk hook claude\"", "rtk hook claude-code-guard.sh", "/opt/bin/rtk hook claude", "rtk hook claude && my-audit"]'
 # opt out: WITH_HICCUP_HOOKS=0 removes the kit hiccup hooks and keeps a user Notification hook
 echo '{"hooks":{"Notification":[{"matcher":"","hooks":[{"type":"command","command":"notify-send x"}]}]}}' > "$s2"
 merge_settings "$s2" >/dev/null

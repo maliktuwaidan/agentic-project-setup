@@ -1,27 +1,19 @@
 #!/usr/bin/env python3
-"""agent-context-nudge: UserPromptSubmit and PostToolUse hook. Over AGENT_CONTEXT_NUDGE tokens (default 200000, 0 = off) of
-context, adds one line telling the model to offer a fresh session first. Observer: always exits 0, silent on
-any problem. A typed `/goal <condition>` prompt gets one line on owner-only items, at any context size
-(AGENT_GOAL_NUDGE=0 = off). Context = last assistant usage in the transcript tail (input + cache read + cache creation).
-Over AGENT_CONTEXT_BLOCK (default 600000, 0 = off; decision 53) the first prompt of a session (session_id) is blocked once,
-and once more after each compaction, with a reason to start fresh or resend; a marker file under
-$XDG_STATE_HOME/agent-context-nudge/ holds the transcript size at that block. Each switch works without the other.
-Only a prompt the owner typed counts: Claude Code also runs this hook for a background subagent's report, a scheduled
-or /loop turn and a message from another session, whose prompt starts with a tag (<task-notification ...); those
-pass in silence, since a block would drop the report. Status notes the app puts before a typed prompt (<system-reminder>
-blocks) are cut first: what follows them decides. Also wired as PostToolUse on the question tool: the owner's answer
-gets the reminder line, never the block or the goal line. As PostToolUse on the session-start tool: one detach line when
-a session started, at any context size, nothing else (AGENT_CONTEXT_NUDGE=0 = off). As PostToolUse on any other tool,
-in the main session only: one line per 50k step past the limit, to hand the rest to a fresh agent (a .step file per session).
-A typed prompt or a side-session note whose app notes name a session this one started (a card the owner clicked, or its
-first note) gets the same detach line, once per started session (a .kids file per session).
-PreToolUse, main session only: over AGENT_CONTEXT_GATE (default 250000, 0 = off) an Agent or Workflow dispatch and a ship
-tail (`agent-forge pr land`) are refused with the hand-off to a fresh session; the hand-off tools are not matched. A review
-agent passes (token-cost section 4): a word starting "review" in its subagent_type, or a description that starts with
-"Review" or "Re-review", alone or after Code, Spec, Security, Quality, Final or Branch; never a fork. Other spellings
-("Spec-review", "Reviewer pass") are refused. A tool_input that is not an object counts as empty. On the
-session-start tool: one line listing the repo's worktrees (branch, last commit subject), never a refusal.
-Values: 150000, 150k or 0.5M; a number from 1 to 999 means thousands; anything else counts as unset (the default)."""
+"""agent-context-nudge: UserPromptSubmit, PostToolUse and PreToolUse hook. Always exits 0, silent on any problem.
+Context = last assistant usage in the transcript tail. Each switch works without the others, 0 = off. State files:
+$XDG_STATE_HOME/agent-context-nudge/<session_id>[.step|.kids|.plan].
+UserPromptSubmit: over AGENT_CONTEXT_NUDGE (default 200000) one line: offer a fresh session first. Over AGENT_CONTEXT_BLOCK
+(600000; decision 53) one block per session and per compaction. A typed `/goal <condition>` gets one line on owner-only
+items (AGENT_GOAL_NUDGE). Only a typed prompt counts: a subagent's report, a scheduled turn or another session's message
+starts with a tag and passes. Status notes before a typed prompt are cut first; a note that names a session this one started
+adds one detach line.
+PostToolUse: the reminder line on the owner's answer to a question, a detach line on the session-start tool, else in the
+main session one line per 50k step past AGENT_CONTEXT_NUDGE.
+PreToolUse, main session only: over AGENT_CONTEXT_GATE (250000; decision 59) an Agent, a Workflow and `agent-forge pr land`
+are refused with the hand-off to a fresh session; a review agent passes (REVIEWER, REVIEW_TASK), a fork never.
+ExitPlanMode over AGENT_CONTEXT_PLAN (100000) is refused once per session unless a question since the last compaction
+offered a fresh session. The session-start tool gets a list of the repo's worktrees, never a refusal.
+Values: 150000, 150k or 0.5M; 1 to 999 means thousands; anything else is the default."""
 import json
 import os
 import re
@@ -48,6 +40,10 @@ GATE = ("Context is {}k tokens (over {}k): no new agent, workflow or ship from t
         "an Agent call passes when its subagent_type holds a word starting \"review\" (pr-reviewer, code-reviewer, "
         "differential-review:...) or its description starts with \"Review\" or \"Re-review\" (also after Code, Spec, Security, "
         "Quality, Final or Branch); a fork never (token-cost section 4).")
+PLAN = ("Context is {}k tokens (over {}k) and no question offered a fresh session. Every build call re-reads the whole context: "
+        "a plan approved at 254k and built in the same session cost about 65M tokens. Ask the owner first (AskUserQuestion): "
+        "\"Fresh session on the plan path (recommended)\" or \"Build here\". Then call ExitPlanMode again, it passes (DETAIL 2.5).")
+FRESH = re.compile(r"(?i)\b(?:fresh|new)\s+(?:[\w-]+\s+)?session")
 REVIEWER = re.compile(r"(?i)(?:^|[^a-z])review")   # pr-reviewer, x:code-reviewer, differential-review:...; not preview
 REVIEW_TASK = re.compile(r"(?i)\s*(?:(?:code|spec|security|quality|final|branch)\s+)?(?:re-?)?review\b")   # "Re-review Task 2"; not "Fix review findings"
 # shortcut: both rules trust the model's own label ("Review and fix ..." passes); the gate is a cost control, tighten if misused
@@ -135,8 +131,42 @@ def gate(hook, limit):
     ctx = context_tokens(hook["transcript_path"]) if main_session(hook) else None
     if ctx is None or ctx <= limit:
         return None
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                   "permissionDecisionReason": GATE.format(ctx // 1000, limit // 1000)}}
+    return deny(GATE.format(ctx // 1000, limit // 1000))
+
+
+def deny(why):
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
+
+
+def fresh_offered(path):
+    """True when a question since the last compaction had an option naming a fresh or new session."""
+    hit = False
+    with open(path, "rb") as f:
+        for raw in f:
+            if b"compact_boundary" not in raw and b"AskUserQuestion" not in raw:
+                continue
+            try:
+                rec = json.loads(raw)
+                if rec["type"] == "system" and rec.get("subtype") == "compact_boundary":
+                    hit = False
+                elif rec["type"] == "assistant":
+                    hit = hit or any(FRESH.search(f"{o.get('label')}. {o.get('description')}") for c in rec["message"]["content"]
+                                     if c.get("name") == "AskUserQuestion" for q in c["input"]["questions"] for o in q["options"])
+            except Exception:   # a cut line or another shape is no offer
+                continue
+    return hit
+
+
+def plan_gate(hook, limit):
+    """ExitPlanMode: one refusal per session over limit when no fresh session was offered, else None."""
+    path, sid = hook.get("transcript_path"), hook.get("session_id")
+    ctx = context_tokens(path) if limit > 0 and sid and main_session(hook) else None
+    if ctx is None or ctx <= limit or fresh_offered(path):
+        return None
+    os.makedirs(state_dir(), exist_ok=True)
+    # "x" fails (refused before, or no state dir): the handler around main() lets the call pass
+    open(os.path.join(state_dir(), os.path.basename(str(sid)) + ".plan"), "x").close()
+    return deny(PLAN.format(ctx // 1000, limit // 1000))
 
 
 def worktrees(hook):
@@ -242,6 +272,8 @@ def main():
     if hook.get("hook_event_name") == "PreToolUse":
         cap = limit_of("AGENT_CONTEXT_GATE", 250000)
         r = gate(hook, cap) if cap > 0 else None
+        if hook.get("tool_name") == "ExitPlanMode":
+            r = plan_gate(hook, limit_of("AGENT_CONTEXT_PLAN", 100000))
         line = worktrees(hook) if not r and hook.get("tool_name") == START else None
         if line:
             r = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": line}}

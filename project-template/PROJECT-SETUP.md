@@ -21,7 +21,7 @@ agent-project-init               # write (asks first)
 | `renovate.json` (GitHub only, Renovate app) | dependency and action SHA updates, 3-day wait on new releases |
 | `.opengrep/rules/` | home for project SAST rules |
 | `.graphifyrc` | `query_budget=1200`: smaller graph answers |
-| `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed |
+| `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed. The kit's deny rule keeps an agent from editing or removing it, so only the owner can undo it: before the first run on an existing repo, tell the owner it may be written |
 
 Running `agent-project-init` again keeps your work: it never overwrites a file, never re-creates one you deleted, keeps your keys in `.agent-stack.json` and your entries in `.claude/settings.json` and `.mcp.json`, and leaves your own git hooks alone. Turn a detected component off with `--without <name>`; it stays off.
 

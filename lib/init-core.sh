@@ -116,11 +116,12 @@ add_sec "  secrets:
           persist-credentials: false
       - name: Install gitleaks $GITLEAKS_V (sha256 pinned)
         run: |
-          curl -sSfL -o /tmp/gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_V/gitleaks_${GITLEAKS_V}_linux_x64.tar.gz
-          echo \"$GITLEAKS_SHA  /tmp/gl.tgz\" | sha256sum -c -
-          tar -xzf /tmp/gl.tgz -C /tmp gitleaks
+          curl -sSfL -o \"\$RUNNER_TEMP/gl.tgz\" https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_V/gitleaks_${GITLEAKS_V}_linux_x64.tar.gz
+          echo \"$GITLEAKS_SHA  \$RUNNER_TEMP/gl.tgz\" | sha256sum -c -
+          tar -xzf \"\$RUNNER_TEMP/gl.tgz\" -C \"\$RUNNER_TEMP\" gitleaks
       - name: Scan history
-        run: /tmp/gitleaks git --redact --no-banner -v
+        run: |
+          \"\$RUNNER_TEMP/gitleaks\" git --redact --no-banner -v
 "
 add_job "  size:
     name: File size (code and scripts under 5,000 tok)
@@ -145,14 +146,14 @@ add_sec "  sast:
           persist-credentials: false
       - name: Install opengrep $OPENGREP_V (sha256 pinned)
         run: |
-          curl -sSfL -o /tmp/opengrep https://github.com/opengrep/opengrep/releases/download/v$OPENGREP_V/opengrep_manylinux_x86
-          echo \"$OPENGREP_SHA  /tmp/opengrep\" | sha256sum -c -
-          chmod +x /tmp/opengrep
+          curl -sSfL -o \"\$RUNNER_TEMP/opengrep\" https://github.com/opengrep/opengrep/releases/download/v$OPENGREP_V/opengrep_manylinux_x86
+          echo \"$OPENGREP_SHA  \$RUNNER_TEMP/opengrep\" | sha256sum -c -
+          chmod +x \"\$RUNNER_TEMP/opengrep\"
       - name: Scan
         run: |
           cfg=(--config p/default)
           if compgen -G \".opengrep/rules/*.y*ml\" >/dev/null; then cfg+=(--config .opengrep/rules); fi
-          /tmp/opengrep scan \"\${cfg[@]}\" --error .
+          \"\$RUNNER_TEMP/opengrep\" scan \"\${cfg[@]}\" --error .
 "
 add_sec "  deps:
     name: Dependency advisories (osv-scanner)
@@ -163,12 +164,12 @@ add_sec "  deps:
           persist-credentials: false
       - name: Install osv-scanner $OSV_V (sha256 pinned)
         run: |
-          curl -sSfL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v$OSV_V/osv-scanner_linux_amd64
-          echo \"$OSV_SHA  /tmp/osv-scanner\" | sha256sum -c -
-          chmod +x /tmp/osv-scanner
+          curl -sSfL -o \"\$RUNNER_TEMP/osv-scanner\" https://github.com/google/osv-scanner/releases/download/v$OSV_V/osv-scanner_linux_amd64
+          echo \"$OSV_SHA  \$RUNNER_TEMP/osv-scanner\" | sha256sum -c -
+          chmod +x \"\$RUNNER_TEMP/osv-scanner\"
       - name: Scan lockfiles
         run: |
-          set +e; /tmp/osv-scanner scan source -r .; rc=\$?; set -e
+          set +e; \"\$RUNNER_TEMP/osv-scanner\" scan source -r .; rc=\$?; set -e
           if [ \"\$rc\" -eq 128 ]; then echo \"No lockfiles found: nothing to scan.\"; exit 0; fi
           exit \"\$rc\"
 "
@@ -237,13 +238,13 @@ add_sec "  image:
           persist-credentials: false
       - name: Install osv-scanner $OSV_V (sha256 pinned)
         run: |
-          curl -sSfL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v$OSV_V/osv-scanner_linux_amd64
-          echo \"$OSV_SHA  /tmp/osv-scanner\" | sha256sum -c -
-          chmod +x /tmp/osv-scanner
+          curl -sSfL -o \"\$RUNNER_TEMP/osv-scanner\" https://github.com/google/osv-scanner/releases/download/v$OSV_V/osv-scanner_linux_amd64
+          echo \"$OSV_SHA  \$RUNNER_TEMP/osv-scanner\" | sha256sum -c -
+          chmod +x \"\$RUNNER_TEMP/osv-scanner\"
       - name: Build and scan image
         run: |
           docker build -t app:ci -f $DOCKERFILE $(dirname "$DOCKERFILE")
-          /tmp/osv-scanner scan image app:ci
+          \"\$RUNNER_TEMP/osv-scanner\" scan image app:ci
 "
 fi
 if [ "${ON[api]}" = 1 ]; then

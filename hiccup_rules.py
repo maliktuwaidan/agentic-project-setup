@@ -25,7 +25,6 @@ EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
 CODE = re.compile(r"\.(py|sh|js|mjs|ts|tsx|jsx|go|rs|rb|java|kt|php|c|h|cpp|cs|swift|sql|yml|yaml|json|toml)$")
 TESTF = re.compile(r"(^|/)(tests?|spec|__tests__)/|(_test|\.test|\.spec|test_)[^/]*$")
-OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 EXIT1 = re.compile(r"Exit code 1\b"); QUIET1 = re.compile(r"(^|[|;&(])\s*(rtk\s+)?(e|f|z|ug)?(grep|rg|diff|cmp)\b([^|;&]|>&)*$")   # exit 1 of grep, diff, cmp = no match or a difference, not a failure
 HOST_NOTICE = re.compile(r"Not shown: you are a subagent|hook did not respond before its timeout \(host client may be unreachable\)")   # the host app's, not the agent's
 R = {k: re.compile(v, re.I) for k, v in {
@@ -104,6 +103,8 @@ def read(path):
                 if d.get("isApiErrorMessage"):
                     sysev.append({"kind": "api_error", "ts": t, "line": n, "text": clean(text(content))})
                 for b in tools:
+                    if b.get("id") and b["id"] in by_id:   # one call stored twice
+                        continue
                     inp = b.get("input") or {}
                     c = {"name": b.get("name", ""), "input": inp, "ts": t, "line": n, "err": False, "res": "", "rts": None,
                          "key": hashlib.sha1((b.get("name", "") + json.dumps(inp, sort_keys=True)).encode()).hexdigest()[:12],
@@ -117,7 +118,7 @@ def read(path):
                         if c:
                             body = text(b.get("content"))
                             c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
-                                     rhash=hashlib.sha1(body.encode(errors="replace")).hexdigest()[:12])
+                                     rhash=hm.res_hash(b.get("content"), body))
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
                     if tur.get("interrupted") or "[Request interrupted by user" in rest:
@@ -151,7 +152,7 @@ def hit(out, tid, ev, note="", need=0):
                 "evidence": [{"line": e[1], "file": e[2], "text": clean(e[3])} for e in ev[:8]]})
 
 
-def rules(th, label, out):
+def rules(th, label, out, asks):   # asks: times of the permission prompts
     cs, E = th["calls"], lambda c, s="": (c["ts"], c["line"], label, s or c["cmd"] or c["file"] or c["name"])
     ER = lambda c: (c["ts"], c.get("rline") or c["line"], label, c["res"])   # result text: the line of the result record
     errs = [c for c in cs if c["err"] and "CPU gate: " not in c["res"] and not HOST_NOTICE.search(c["res"])]   # intended waits and host notices
@@ -173,7 +174,7 @@ def rules(th, label, out):
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s {c['cmd'][:80]}") for c in cs if hm.ran(c) >= SLOW_S and not OWNER_WAIT.search(c["name"]) and not hm.WAIT.match(c["cmd"])])
+    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s {c['cmd'][:80]}") for c in cs if hm.slow(c, SLOW_S, asks)])
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
         if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]) and not c["input"].get("run_in_background"):
@@ -219,8 +220,9 @@ def analyse(main, live=()):
     out, files = [], hm.session_files(main)
     threads = [read(f) for f in files]
     m = threads[0]
+    asks = [e["ts"] for e in live if e.get("notification_type") == "permission_prompt" and e.get("ts")]
     for i, th in enumerate(threads):
-        rules(th, "main" if i == 0 else os.path.basename(th["path"]), out)
+        rules(th, "main" if i == 0 else os.path.basename(th["path"]), out, asks)
         if i and len(th["msgs"]) > AGENT_CAP:
             hit(out, "C8", [(th["msgs"][0]["ts"] if th["msgs"] else None, 1, os.path.basename(th["path"]), f"{len(th['msgs'])} calls")])
     P = lambda p: (p["ts"], p["line"], "main", p["text"])
