@@ -206,5 +206,7 @@ mkdir -p "$HOME/.claude/agent-stack"; echo "$R" > "$HOME/.claude/agent-stack/kit
 out="$(C branches)"
 has "$out" '^MERGED +lessons/s-1' "lessons branch landed by a triage PR"; has "$out" '^LEFTOVER +lessons/s-2' "lessons branch not landed"
 
+# shellcheck source=clean-part2.sh
+. "$KIT/tests/clean-part2.sh"
 echo "clean: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

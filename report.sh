@@ -26,6 +26,16 @@ field() { sed -n "s/^$1=//p" "$2" | head -n 1 | tr '`|' "'/"; }
 waiting() { compgen -G "$REPORT_DIR/*.report" || true; }
 gh_ready() { have gh && to gh auth status -h github.com >/dev/null 2>&1; }
 
+sudo_no_terminal() { # sudo_no_terminal <report file>: the run failed because sudo could not ask for a password
+  case "$(field msg "$1")" in
+    *"a terminal is required"*) return 0 ;;
+    # the summary holds the command name only, so ask sudo now: 'send' runs right after the failure
+    # shortcut: a host that allows only some commands without a password looks the same, save sudo's own message when that matters
+    "command failed: sudo") have sudo && ! (: </dev/tty) 2>/dev/null && ! sudo -n true 2>/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
 title() { echo "install failure: $(field step "$1") on $(field os "$1") (kit $(field kit "$1" | cut -d' ' -f1))"; }
 
 body() { # body <report file> <first line>
@@ -54,7 +64,13 @@ find_issue() { # find_issue <fingerprint>: number of the open issue with this fi
 do_send() {
   local f fp n url files=()
   report_on || return 0
-  mapfile -t files < <(waiting)
+  while IFS= read -r f; do
+    if [ -n "$f" ] && sudo_no_terminal "$f"; then
+      warn "$(field step "$f") failed on sudo and there is no terminal: sudo may need a password, no issue sent, report kept: $f. Run in your own terminal: $HERE/install.sh --install-prereqs"
+    elif [ -n "$f" ]; then
+      files+=("$f")
+    fi
+  done < <(waiting)
   [ "${#files[@]}" -gt 0 ] || return 0
   if ! gh_ready; then
     log "failure report waiting in $REPORT_DIR: it is sent when gh is logged in (gh auth login, then agent-stack-report send)"

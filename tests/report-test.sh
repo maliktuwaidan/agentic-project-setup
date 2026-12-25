@@ -69,7 +69,21 @@ rm -f "$T/gh-down"; : > "$T/gh.log"; send
 save s 1 m w "$KIT"; echo 42 > "$T/gh-issue"; : > "$T/gh.log"; send
 [ "$(n_reports)" = 0 ] && grep -q '^issue comment 42 ' "$T/gh.log" && ! grep -q '^issue create' "$T/gh.log" \
   && ok "repeat: comment on open issue #42" || no "repeat comment"
-rm -f "$T/gh-issue" "$T/gh-auth"
+rm -f "$T/gh-issue"
+
+# sudo without a terminal: the owner's command instead of a public issue; any other sudo failure is still reported
+printf '#!/bin/sh\n[ -f /tmp/report-test/sudo-ok ]\n' > "$T/stub/sudo"; chmod 755 "$T/stub/sudo"
+no_tty() { if command -v setsid >/dev/null; then setsid "$@"; else "$@"; fi; }
+for m in "sudo: a terminal is required to read the password" "command failed: sudo"; do
+  save install_browsers 1 "$m" "install.sh:38 as_root" "$KIT"; : > "$T/gh.log"
+  out="$(no_tty bash "$KIT/report.sh" send 2>&1)"
+  [ "$(n_reports)" = 1 ] && ! grep -q '^issue' "$T/gh.log" && grep -q 'sudo may need a password.*install.sh --install-prereqs' <<<"$out" \
+    && ok "no issue, report kept, owner command printed: $m" || no "sudo without a terminal ($m): $out"
+  rm -f "$R"/*.report
+done
+touch "$T/sudo-ok"; save install_browsers 1 "command failed: sudo" "install.sh:38 as_root" "$KIT"; : > "$T/gh.log"; no_tty bash "$KIT/report.sh" send >/dev/null 2>&1
+grep -q '^issue create' "$T/gh.log" && ok "sudo works, its command failed: reported" || no "real sudo command failure not reported"
+rm -f "$T/stub/sudo" "$T/gh-auth" "$R"/*.report
 
 # bootstrap: die and a failed command become a summary with the main step; exit code kept
 boot() { # boot <step to fail> <body>: run bootstrap main with every step stubbed
