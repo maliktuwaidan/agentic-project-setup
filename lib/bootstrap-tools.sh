@@ -15,9 +15,8 @@ install_node() { # official tarball, pinned sha256, into ~/.local
   [ "$ARCH" = aarch64 ] && a=arm64
   dir="$HOME/.local/share/agent-stack/node-v$NODE_V-linux-$a"
   if [ ! -x "$dir/bin/node" ]; then
-    fetch_verified "https://nodejs.org/dist/v$NODE_V/node-v$NODE_V-linux-$a.tar.gz" "${!sha}" /tmp/node.tgz
     mkdir -p "$(dirname "$dir")"
-    tar -xzf /tmp/node.tgz -C "$(dirname "$dir")" && rm -f /tmp/node.tgz
+    unpack_verified "https://nodejs.org/dist/v$NODE_V/node-v$NODE_V-linux-$a.tar.gz" "${!sha}" "$(dirname "$dir")"
   fi
   "$dir/bin/node" --version >/dev/null 2>&1 || die "node $NODE_V does not run here (missing shared library?): ldd $dir/bin/node"
   mkdir -p "$BIN_DIR"
@@ -93,6 +92,14 @@ fetch_verified() { # fetch_verified <url> <sha256> <out>
   mv "$tmp" "$3"
 }
 
+unpack_verified() { # unpack_verified <url> <sha256> <dir> [file]: a .tar.gz into dir (only file, when given)
+  # through a private folder: a fixed name in /tmp can be another user's
+  local tmp; tmp="$(mktemp -d)"
+  fetch_verified "$1" "$2" "$tmp/a.tgz"
+  tar -xzf "$tmp/a.tgz" -C "$3" ${4:+"$4"} || { rm -rf "$tmp"; die "cannot unpack $1"; }
+  rm -rf "$tmp"
+}
+
 tool_is() { # tool_is <bin> <version> [version-flag]
   # capture first: "cmd | grep -q" under pipefail fails at random when grep exits early (SIGPIPE)
   local out
@@ -103,12 +110,11 @@ tool_is() { # tool_is <bin> <version> [version-flag]
 
 install_security_tools() {
   mkdir -p "$BIN_DIR"
-  local sha a
+  local sha a tmp
   if tool_is gitleaks "$GITLEAKS_V"; then log "gitleaks $GITLEAKS_V present"; else
     a=x64; [ "$ARCH" = aarch64 ] && a=arm64
     sha="GITLEAKS_SHA_$ARCH"
-    fetch_verified "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_V/gitleaks_${GITLEAKS_V}_linux_$a.tar.gz" "${!sha}" /tmp/gitleaks.tgz
-    tar -xzf /tmp/gitleaks.tgz -C "$BIN_DIR" gitleaks && rm -f /tmp/gitleaks.tgz
+    unpack_verified "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_V/gitleaks_${GITLEAKS_V}_linux_$a.tar.gz" "${!sha}" "$BIN_DIR" gitleaks
     log "gitleaks $GITLEAKS_V installed"
   fi
   if tool_is osv-scanner "$OSV_V" --version; then log "osv-scanner $OSV_V present"; else
@@ -127,15 +133,15 @@ install_security_tools() {
   if tool_is lefthook "$LEFTHOOK_V"; then log "lefthook $LEFTHOOK_V present"; else
     a=x86_64; [ "$ARCH" = aarch64 ] && a=arm64
     sha="LEFTHOOK_SHA_$ARCH"
-    fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" /tmp/lefthook.gz
-    gunzip -c /tmp/lefthook.gz > "$BIN_DIR/lefthook" && rm -f /tmp/lefthook.gz
+    tmp="$(mktemp -d)"
+    fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" "$tmp/lefthook.gz"
+    gunzip -c "$tmp/lefthook.gz" > "$BIN_DIR/lefthook"; rm -rf "$tmp"
     chmod +x "$BIN_DIR/lefthook"; log "lefthook $LEFTHOOK_V installed"
   fi
   if tool_is fnox "$FNOX_V" --version; then log "fnox $FNOX_V present"; else
     local flibc=gnu; sha="FNOX_SHA_$ARCH"
     is_musl && { flibc=musl; sha="FNOX_MUSL_SHA_$ARCH"; }
-    fetch_verified "https://github.com/jdx/fnox/releases/download/v$FNOX_V/fnox-$ARCH-unknown-linux-$flibc.tar.gz" "${!sha}" /tmp/fnox.tgz
-    tar -xzf /tmp/fnox.tgz -C "$BIN_DIR" fnox && rm -f /tmp/fnox.tgz
+    unpack_verified "https://github.com/jdx/fnox/releases/download/v$FNOX_V/fnox-$ARCH-unknown-linux-$flibc.tar.gz" "${!sha}" "$BIN_DIR" fnox
     chmod +x "$BIN_DIR/fnox"; log "fnox $FNOX_V installed"
   fi
   log "installing zizmor $ZIZMOR_PY"

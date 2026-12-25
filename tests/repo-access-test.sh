@@ -109,6 +109,13 @@ grep -q "git -C $R3 worktree remove $T/work/gh-x" <<<"$out" && grep -q "git -C $
 git worktree remove "$T/work/gh-x" && git branch -q -D feat/x
 out="$(GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"; grep -q 'cleanup after PR 3: worktree and local branch gone' <<<"$out" \
   && ok "land: cleaned reported" || no "cleaned: $out"
+# the forge names the branch: pasted into a shell, each cleanup line must keep the name as one plain word
+br='feat/x$(touch${IFS}ran);y'; git init -q --bare "$T/bare.git"; git push -q "$T/bare.git" "HEAD:refs/heads/$br"
+git worktree add -q -b "$br" "$T/work/gh x" && echo "$br" > "$T/head"
+out="$(GIT_SSH_VARIANT=ssh GIT_SSH_COMMAND="git-upload-pack $T/bare.git #" agent-forge pr land 3 2>&1)"
+got="$(cd "$T" && a=() && while IFS= read -r l; do eval "a=($l)"; printf '%s\n' "${a[@]: -1}"; done < <(grep '^  git -C ' <<<"$out") 2>/dev/null)"
+[ "$got" = "$T/work/gh x"$'\n'"$br"$'\n'"$br" ] && [ ! -e "$T/ran" ] && ok "land: cleanup lines quote the branch and the worktree" || no "quoting: $got / $out"
+git worktree remove "$T/work/gh x" && git branch -q -D "$br"; rm -f "$T/head"
 
 # ---------- private dependencies ----------
 cd "$R" || exit 1

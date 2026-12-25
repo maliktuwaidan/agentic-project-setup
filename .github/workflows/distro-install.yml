@@ -81,6 +81,7 @@ jobs:
           bash tests/init-settings-test.sh "$PWD"
           bash tests/token-audit-test.sh "$PWD"
           bash tests/fetch-src-test.sh "$PWD"
+          bash tests/private-download-test.sh "$PWD"
           bash tests/headless-check-test.sh "$PWD"
           # the real bridge at the pin of mcp-share.sh (PyPI), in its own venv
           pipx install "mcp-proxy==$(sed -n 's/^PROXY_V="\([^"]*\)".*/\1/p' mcp-share.sh)" >/dev/null
