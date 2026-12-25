@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2015,SC2016,SC2154
 # Part 2 of cpu-gate-test.sh (sourced: its stubs, setup, cmd, allowed, denied): the wider cheap filter, the guards before a wait, the hold log.
 long() { printf 'cat a%.0s; ' $(seq "$1"); echo 'cat b'; }   # 7 characters each
-for c in "jq -r '.a[] | select(.b > 1) | \"\\(.c)\"' f.json" 'cat f | jq .a | head -5' "rtk jq -c '.[0]' f" \
+for c in "jq -r '.a[] | select(.b > 1) | \"\\(.c)\"' f.json" 'cat f | jq .a | head -5' "rtk jq -c '.[0]' f" "jq '.a * 2 | .b?' f; ls *.json" \
   'gh pr view 12 --json state,title' "gh pr list --state open -L 5 --jq '.[].number'" 'gh pr checks 12' 'gh run view 34 --log-failed | tail -n 40' 'gh run list --branch=x; gh issue view 3 -R a/b' \
   'cat $F' 'cat "$F" | head -n "${N}"' 'D=/x/y; ls -la $D; cat "$D/a b.txt"' "F='a.log'
 grep -n x \"\$F\"" 'git -C "$D" log --oneline -5 $B' 'echo =====; date' 'echo "=== x"; cat f' 'echo "=== $F ==="' "echo '\$(make)'" 'A=1' 'X=; echo "$X"'; do
@@ -10,7 +10,7 @@ done
 setup 90; cmd "$(long 500)"; allowed && [ "$(sleeps)" = 0 ] && ok "cheap and long (3500 characters): passes at once" || no "long held: $out"
 for c in "$(long 600)" "$(long 400); make" 'gh pr view 12 --web' 'gh pr view -w 12' 'gh pr view 12 -cw' 'gh pr checks 12 --watch' 'gh run watch 3' 'gh pr merge 3' 'gh api /x' 'gh own-extension list' 'gh pr view $(make)' \
   '$F' '$F a' '"$F" a' '${F} a' 'cat a; $F' 'cat a | $F' 'rtk $F' '/x/$F a' 'cat ${F:-a}' 'cat ${F%/*}' 'cat "${F:-$(make)}"' 'cat "`make`"' 'cat `make`' 'cat $((1+1))' "cat \$'a'" 'cat ${F[0]}' \
-  'F=$(make)' 'F=`make`' 'F="$(make)"; cat $F' 'F=a make' 'F=1 cat a' 'F=-r; grep $F x /' 'F="-r"; grep $F x /' "F='a -r'; grep \$F /" 'F=(a b)' 'F+=a' 'cat $F > b' 'cat a # $F' 'while true; do cat $F; done' 'jqx .' 'jq . f > g' \
+  'F=$(make)' 'F=`make`' 'F="$(make)"; cat $F' 'F=a make' 'F=1 cat a' 'F=-r; grep $F x /' 'F="-r"; grep $F x /' "F='a -r'; grep \$F /" 'F=(a b)' 'F+=a' 'cat $F > b' 'cat a # $F' 'while true; do cat $F; done' 'jqx .' 'jq . f > g' 'jq .a *.jsonl' "cat a; rtk jq -r '.a' /x/b?.json" \
   "$(printf 'cat a%s; ' $(seq 61))cat b" 'git log --oneline --stat' 'git log -U3' 'git show --stat -p --oneline' "echo '\$F'; '\$F'" 'cat "$F" & make' "echo \"\$F '\" ; make ; echo '"; do
   setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: ${c:0:60}" || no "not held: ${c:0:60}: $out"
 done

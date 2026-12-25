@@ -6,7 +6,7 @@
 #                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
 #                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
 #                            or only reads cheaply (cat, head, tail, sed -n 5,9p, grep and ls without recursion, wc, stat,
-#                            sort without a file, jq, git status, git log, diff, show and gh <noun> view, list, checks with
+#                            sort without a file, jq without a glob, git status, git log, diff, show and gh <noun> view, list, checks with
 #                            plain options, NAME=value alone) in every part passes at once, a plain $NAME as an argument too;
 #                            a redirect to a file, $(...), a comment, /dev/, a loop, any other command or a doubt queues.
 #                            Before a real wait the kit's own guards beside this script see the call: one refuses it = no wait.
@@ -144,7 +144,7 @@ case "${1:-}" in
             | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%^-]"; if (.v // "") != "" then "^" else "_" end))
         | gsub("(?<![;\\s])[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
       def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not) and (
-        test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq)( |$)")
+        test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq(?!.*[*?]))( |$)")   # jq reads about 90 MB per CPU second: no file glob
         or test("^[A-Za-z_]\\w*=(?!-|.*_-)[\\w/.,:=+@%~-]*$")
         or test("^gh (pr|issue|run|release|repo|workflow|label|cache|variable|secret|gist|project|ruleset) (view|list|checks)(?!.* (-[a-zA-Z0-9]*w|--w(eb|atch)))( |$)")
         or test("^sed -n [0-9]+(,([0-9]+|_))?p( [^ -][^ ]*)*$")
