@@ -72,7 +72,7 @@ save s 1 m w "$KIT"; echo 42 > "$T/gh-issue"; : > "$T/gh.log"; send
 rm -f "$T/gh-issue"
 
 # sudo without a terminal: the owner's command instead of a public issue; any other sudo failure is still reported
-printf '#!/bin/sh\n[ -f /tmp/report-test/sudo-ok ]\n' > "$T/stub/sudo"; chmod 755 "$T/stub/sudo"
+printf '#!/bin/sh\n[ -f "$T/sudo-ok" ]\n' > "$T/stub/sudo"; chmod 755 "$T/stub/sudo"
 no_tty() { if command -v setsid >/dev/null; then setsid "$@"; else "$@"; fi; }
 for m in "sudo: a terminal is required to read the password" "command failed: sudo"; do
   save install_browsers 1 "$m" "install.sh:38 as_root" "$KIT"; : > "$T/gh.log"
