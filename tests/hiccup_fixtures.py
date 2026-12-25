@@ -79,6 +79,15 @@ def timing(P, A, B0, live):
         if n == 2:
             v.call("Read", {"file_path": f"{A}/gone.md"}, "File does not exist.", True)
         v.save(f"{P}/-a/{sid}.jsonl"); open(f"{live}/{sid}.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+    # A8: perm1 waited on a permission prompt (D8 has it); perm2 had an idle notice only; perm3 ran 130 s after its prompt was answered
+    for sid, kind, start, wait in (("perm1", "permission_prompt", None, 300), ("perm2", "idle_prompt", None, 300), ("perm3", "permission_prompt", 60, 130)):
+        v = S(sid, A, B0); v.prompt("read it"); t = v.t + 16   # the call comes 10 s after the prompt, its notice 6 s later
+        v.call("Read", {"file_path": "/elsewhere/a.md"}, "text", wait=wait, start=start); v.save(f"{P}/-a/{sid}.jsonl")
+        open(f"{live}/{sid}.jsonl", "w").write(json.dumps({"hook_event_name": "Notification", "notification_type": kind, "ts": t}) + "\n")
+    v = S("dup1", A, B0); v.prompt("look")   # A9: 2 calls, one stored twice under the same tool_use id, are no 3 polls
+    for _ in range(2):
+        v.call("Bash", {"command": "git status"}, "clean")
+    v.rec(dict(v.lines[-2])); v.save(f"{P}/-a/dup1.jsonl")
     for sid, cmd, ctx in (("rel1", "gh pr checks 7 --watch && gh pr merge 7 --squash", 250_000), ("rel2", "gh pr merge 7 --squash", 150_000),
                           ("rel3", "gh pr view 7; ./deploy.sh --dry-run", 250_000), ("rel4", "git status", 250_000),
                           ("rel5", "git push -u origin main", 233_000), ("rel6", "make deploy", 424_000), ("rel7", "git push origin feat/main-fix", 250_000)):
