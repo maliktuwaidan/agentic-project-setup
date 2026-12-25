@@ -77,6 +77,9 @@ MASKED=(
   'make | tail -5'
   'make 2>&1 | tail -20 | cut -c1-200'
   'make | tee f | tail'
+  'zcat d.gz | psql x 2>&1 | tail -5'
+  'cat f | ./run | tail'
+  'find . -name x | xargs make | tail'
   './dump | sed s/a/b/ | psql x | tail'   # a command after one filter, hidden by the last one
   'env A=1 make | tail'   # a prefix or an env in front does not make it a read
   'sudo timeout 60 make | tail'
@@ -110,6 +113,7 @@ KEPT=(
   'make gate > g.log 2>&1; echo "exit $?" >> g.log'
   'make gate > g.log 2>&1; rc=$?; echo "exit $?" >> g.log; tail g.log | cut -c1-200; exit $rc'
   'make gate 2>&1 | grep -q PASS'
+  'sha256sum f | cut -c1-9'
   'zcat d.sql.gz | sed s/a/b/ | psql x'   # the last stage does the work: its code is the notice
   'openssl rand -hex 8 | tr -d x | docker login --password-stdin'
   'cut -c1 f | sort | xargs -n1 ./go'

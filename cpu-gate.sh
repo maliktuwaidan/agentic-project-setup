@@ -118,7 +118,7 @@ case "${1:-}" in
         | gsub("\\\\(?<e>[^\\n])|\u0027(?<s>[^\u0027\\n]*)\u0027|\"(?<d>(?:[^\"$`\\\\\\n]|\\\\[^\\n])*)\"";
             (.e // "") + (.s // "") + (.d // "") | gsub("[^\\w/.,:=+@%-]"; "_"))
         | gsub("[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
-      def cheap: sub("^rtk "; "") | (test("&|/dev(/|\\s|$)") | not) and (
+      def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not) and (
         test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[)( |$)")
         or test("^sed -n [0-9]+(,([0-9]+|_))?p( [^ -][^ ]*)*$")
         or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")

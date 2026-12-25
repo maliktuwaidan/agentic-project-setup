@@ -82,7 +82,7 @@ for c in 'cat /x/deploy.log' 'tail -n 50 a.log 2>/dev/null | cut -c1-200' "cd /x
   'ps aux | sort -k2 -rn | head' 'grep "a\.b" f &>/dev/null; echo ok'; do
   setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, reader passes at once: $c" || no "reader held: $c: $(sleeps) $out"
 done
-for c in 'npm test' 'ps aux; npm test' 'kill $(pgrep node)' 'ps aux > /tmp/x' 'head -c 1G /dev/zero | wc -c' 'top' \
+for c in 'npm test' 'rtk test npm test' 'cd /x && rtk test cargo test' 'ps aux; npm test' 'kill $(pgrep node)' 'ps aux > /tmp/x' 'head -c 1G /dev/zero | wc -c' 'top' \
   'cat a; npm test' 'cat a > b' 'echo x >> b' 'cat a | sh' 'cat a & npm test' 'find / -name a' 'rg -r /' 'grep -rn x /' 'grep --recursive x /' 'ls -lR /' 'sed -i s/a/b/ f' "sed -n '1e make' f" "sed -n '1,5w b' f" 'cat $(make)' 'cat <(make)' \
   'for f in a b; do cat $f; done' 'git push' 'git branch -D x' 'git log -S foo' 'git diff --output=x' 'echo "$(make)"' 'catalog build' "$(printf 'cat a\nmake')" \
   "$(printf "cd /x # it's the repo\nnpm test\necho 'done'")" "$(printf "cat a # x 'b\nnpm test\necho '")" "$(printf "echo 'a\nb'")" "$(printf 'cat a \\\n b')" 'echo "a $x '"'"'b" ; npm test ; echo '"'" \

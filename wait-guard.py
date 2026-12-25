@@ -36,7 +36,7 @@ OPTS = r"(?:\s+-[^\s=]+=\S+|\s+-[^\s=]+\s+[^\s-]\S*)*\s+"   # options before a s
 READER = re.compile(   # no code worth keeping, also after VAR=x, sudo, timeout N, rtk or (
     r"\s*(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
     r"|timeout(?:\s+-[ks]\s+\S+|\s+-(?![ks]\s)\S+)*\s+\d\S*)\s+)*"
-    r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|ps|rg|sed|sort|ss|stat|tail|tr|uniq|wc|zgrep)\b"
+    r"(?:(?:[bxz]?zcat|awk|cat|curl|cut|date|df|diff|dmesg|du|echo|find|free|grep|head|journalctl|jq|ls|printenv|printf|ps|rg|sha256sum|sed|sort|ss|stat|tail|tr|uname|uniq|wc|zgrep)\b"
     r"|env\s*(?:\||$)|git(?:\s+-[Cc]\s+\S+|\s+--no-pager)*\s+(?:(?:blame|describe|diff|grep|log|ls-files|ls-remote|ls-tree|reflog|rev-list|rev-parse|shortlog|show|status)\b"
     r"|(?:branch|tag)\b(?![^|]*\s-[dDmMcCf]\b)|(?:stash|worktree)\s+list\b)|gh\s+\w+\s+(?:list|view)\b"
     r"|docker(?:\s+compose)?" + OPTS + r"(?:images|inspect|logs|port|ps|stats|top)\b|kubectl" + OPTS + r"(?:describe|get|logs|top)\b"
@@ -82,10 +82,12 @@ def masked(cmd):
                 and re.search(r">\s*" + re.escape(m[1]) + r"(?![\w./-])", SPLIT.split(cmd[:m.start()])[-1]):
             return True
     end = SPLIT.split(cmd)[-1]
-    stages = PIPE.split(end)[1:]
-    while stages and GREP.match(stages[-1]):
+    stages = PIPE.split(end)
+    if piped or all(READER.match(s) or FILTER.match(s) for s in stages):
+        return False
+    while GREP.match(stages[-1]) and len(stages) > 1:
         stages.pop()
-    return not piped and bool(stages) and bool(FILTER.match(stages[-1])) and not READER.match(end)
+    return len(stages) > 1 and bool(FILTER.match(stages[-1]))
 
 
 def main():
