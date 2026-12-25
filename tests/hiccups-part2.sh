@@ -27,9 +27,78 @@ for c in "t8a n A8 classifier-denial" "t8b n A8 queue-hold" "t8c n A8 verdict-wa
          "shp3 y B5 deploy-over-ssh" "shp4 n B5 ship-at-150k" "img1 n A3 same-path-new-image" "img2 y A3 same-image-4-times"; do set -- $c
   fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"
 done
+
+echo "cost of a refusal and of an owner wait, refused checks"
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; from hiccup_fixtures import costs; costs(sys.argv[1], sys.argv[2], int(time.time()) - 9000, sys.argv[3])' \
+  "$T/home/.claude/projects" "$T/repo-a" "$XDG_STATE_HOME/agent-stack/hiccups/live"
+"${H[@]}" scan >/dev/null 2>&1
+while IFS='|' read -r sid want what; do has "$("${H[@]}" show "$sid" 2>&1)" "$want" "$sid $what"; done <<'EOF'
+blk1|x2 [G] time 40 s, tokens 40020 |A11: two far refusals do not span the gap
+blk2|x2 [G] time 40 s, tokens 40020 |A11: two close refusals count once
+blk3|x1 [G] time 20 s, tokens 60030 |A11: no good call after it, to the last record, idle left out
+blk4|x1 [G] time 10 s, tokens 20010 |A11: an agent's refusal counts in its own thread
+own1|x1 [GP] time 2000 s, tokens 20010 |D8: seconds and tokens of a long card
+own1|permission_prompt 2000 s Bash|D8: text of a long card names its tool
+own2|x1 [GP] time 0 s|D8: an idle notice has no seconds
+own2|idle_prompt 2004 s|D8: an idle notice counts to the next record
+own3|x2 [GP] time 900 s, tokens 40020 |D8: two cards, without the work between them
+own3|permission_prompt 500 s|D8: a card ends where the command starts
+own4|permission_prompt 500 s|D8: the agent's call, not the Agent call around it
+own5|permission_prompt 500 s Read|D8: the waiting call, not the one already running
+own6|x1 [GP] time 0 s|D8: only a running call, no card to measure
+own7|permission_prompt 498 s Bash|D8: near-equal call times, the first to end
+EOF
+echo "a rule change analyses unchanged sessions again, an audited one stays audited"
+idx() { python3 - "$XDG_STATE_HOME/agent-stack/hiccups" "$@" <<'EOF'
+import glob, json, sys
+root, what, *sids = sys.argv[1:]
+for p in glob.glob(root + "/*/index.json"):
+    d = json.load(open(p))
+    for sid in sids:
+        r = d.get(sid)
+        if r and what == "get":
+            print(sid, r["ids"], r["audited"], r.get("audited_on"), r.get("audited_end") == r["end"], r["mtime"], r["fp"])
+        elif r:   # as a kit with other rules left it; "same": this kit's own row
+            r["ids"] = ["Z9"]; r.update({"old": {"rules": 0}}.get(what, {}))
+            what == "none" and r.pop("rules", None); r["audited"] and r.update(audited_on="2026-01-02")
+    json.dump(d, open(p, "w"))
+EOF
+}
+"${H[@]}" done blk1 --fp A9 >/dev/null; idx same blk2; a="$(idx get blk1 | sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2}/2026-01-02/')"; idx none blk1; idx old blk3
+"${H[@]}" scan >/dev/null 2>&1
+[ "$(idx get blk1)" = "$a" ] && has "$a" "True 2026-01-02 True" "rules: audited row analysed again, its audit kept" || no "rules: audited row: want $a, got $(idx get blk1)"
+has "$(idx get blk3)" "['A11'] False" "rules: another version is analysed again"
+has "$(idx get blk2)" "['Z9'] False" "rules: the same version is not analysed again"
+o="$("${H[@]}" pending --json)"; hasnt "$o" '"blk1"' "rules: an audited session is not pending again"
+for c in "ref1 n C2" "ref1 n C3" "ref1 n C5" "ref1 y C6" "ref1 y A11" "ref2 y C2" "ref2 y C3" "ref2 y C5" "ref2 n C6"; do set -- $c
+  fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $1 refused or failed checks: $2" || no "$3 $1 refused or failed checks: want $2, got $r"
+done
 for p in 'sudo + " -u" * 200 + " ls;"' 'sudo + " -u x" * 200 + " ls"' 'sudo + " -n" * 200 + " ls"' '"a run -- " * 200 + "ls"' '"A=1 " * 200 + "ls"' '"timeout 5 " * 200 + "ls"' '"git push " * 200 + "x"'; do
   t="$(PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 timeout 5 python3 -c "
 import time; from hiccup_more import releases
 sudo = 'sudo'; s = time.time(); r = releases($p); print('fast' if not r and time.time() - s < 0.1 else 'slow')")"
   [ "$t" = fast ] && ok "B5 under 0.1 s: $p" || no "B5 slow: $p"
 done
+echo "a done while a scan runs is kept, a session that goes on after it is pending again"
+idx none blk2 blk4
+PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 python3 - >/dev/null 2>&1 <<'EOF'
+import hiccups
+real, n = hiccups.hr.analyse, []
+def analyse(*a):   # the `done` comes at the second analysis: the index is loaded, not yet written
+    n.append(1)
+    len(n) == 2 and hiccups.done(["blk2"], [])
+    return real(*a)
+hiccups.hr.analyse = analyse
+hiccups.scan(0, None)
+EOF
+has "$(idx get blk2)" "] True " "done during a scan: still audited"
+python3 - "$T/home/.claude/projects/-a/blk2.jsonl" <<'EOF'
+import datetime, json, os, sys, time
+p, t = sys.argv[1], time.time() - 3000
+d = json.loads(open(p).read().splitlines()[-1])
+d["message"]["id"] = "later"   # a new message: it moves the session's end
+d.update(uuid="later", timestamp=datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat())
+open(p, "a").write(json.dumps(d) + "\n"); os.utime(p, (t, t))
+EOF
+"${H[@]}" scan >/dev/null 2>&1
+has "$("${H[@]}" pending --json)" '"blk2"' "done, then the session went on: pending again"
