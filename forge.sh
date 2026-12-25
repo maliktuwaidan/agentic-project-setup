@@ -103,7 +103,7 @@ cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact comm
   case "$rc" in
     0) left+=("$g push $REMOTE --delete $q") ;;
     2) gone+=("remote branch") ;;
-    *) note="remote branch $br on $REMOTE: not checked (git ls-remote failed)" ;;
+    *) note="remote branch $q on $REMOTE: not checked (git ls-remote failed)" ;;
   esac
   if [ "${#left[@]}" = 0 ]; then
     g="${gone[*]}"; g="${g// local/, local}"; g="${g// remote/, remote}"; g="${g#, }"

@@ -48,6 +48,15 @@ rm -f "$BIN_DIR/forge"; echo changed > "$T/dl/forge"; : > "$T/seen"
 [ "$rc" != 0 ] && grep -q 'sha256 mismatch' "$T/out" && [ ! -s "$T/seen" ] && [ ! -e "$BIN_DIR/forge" ] \
   && ok "changed download: refused before the unpack" || no "changed download rc=$rc: $(cat "$T/out")"
 
+# right sha256, but not an archive: a clear stop, nothing left behind
+echo broken > "$T/dl/gitleaks"; pin GITLEAKS gitleaks; echo broken > "$T/dl/lefthook"; pin LEFTHOOK lefthook
+for n in gitleaks lefthook; do
+  rm -rf "${TMPDIR:?}"/*
+  (set -e; tool_is() { [ "$1" != "$n" ]; }; install_security_tools) >"$T/out" 2>&1; rc=$?
+  [ "$rc" != 0 ] && grep -q "cannot unpack .*$n" "$T/out" && [ -z "$(ls -A "$TMPDIR")" ] \
+    && ok "broken $n archive: stops, nothing left behind" || no "broken $n rc=$rc, left '$(ls -A "$TMPDIR")': $(tail -1 "$T/out")"
+done
+
 # no script or generated workflow names a file directly in /tmp
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"
 [ -z "$bad" ] && ok "no fixed /tmp name in the install and init scripts" || no "fixed /tmp name: $(cut -c1-140 <<<"$bad")"

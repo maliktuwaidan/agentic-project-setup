@@ -115,6 +115,8 @@ git worktree add -q -b "$br" "$T/work/gh x" && echo "$br" > "$T/head"
 out="$(GIT_SSH_VARIANT=ssh GIT_SSH_COMMAND="git-upload-pack $T/bare.git #" agent-forge pr land 3 2>&1)"
 got="$(cd "$T" && a=() && while IFS= read -r l; do eval "a=($l)"; printf '%s\n' "${a[@]: -1}"; done < <(grep '^  git -C ' <<<"$out") 2>/dev/null)"
 [ "$got" = "$T/work/gh x"$'\n'"$br"$'\n'"$br" ] && [ ! -e "$T/ran" ] && ok "land: cleanup lines quote the branch and the worktree" || no "quoting: $got / $out"
+out="$(GIT_SSH_COMMAND=false agent-forge pr land 3 2>&1)"
+grep -q 'not checked' <<<"$out" && ! grep -qF "$br" <<<"$out" && ok "land: the 'not checked' line quotes the branch too" || no "not checked line: $out"
 git worktree remove "$T/work/gh x" && git branch -q -D "$br"; rm -f "$T/head"
 
 # ---------- private dependencies ----------

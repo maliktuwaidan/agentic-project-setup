@@ -135,7 +135,8 @@ install_security_tools() {
     sha="LEFTHOOK_SHA_$ARCH"
     tmp="$(mktemp -d)"
     fetch_verified "https://github.com/evilmartians/lefthook/releases/download/v$LEFTHOOK_V/lefthook_${LEFTHOOK_V}_Linux_$a.gz" "${!sha}" "$tmp/lefthook.gz"
-    gunzip -c "$tmp/lefthook.gz" > "$BIN_DIR/lefthook"; rm -rf "$tmp"
+    gunzip -c "$tmp/lefthook.gz" > "$BIN_DIR/lefthook" || { rm -rf "$tmp" "$BIN_DIR/lefthook"; die "cannot unpack lefthook $LEFTHOOK_V"; }
+    rm -rf "$tmp"
     chmod +x "$BIN_DIR/lefthook"; log "lefthook $LEFTHOOK_V installed"
   fi
   if tool_is fnox "$FNOX_V" --version; then log "fnox $FNOX_V present"; else
