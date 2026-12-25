@@ -56,7 +56,7 @@ For each entry pick the first rung that fits, then ask for approval:
 
 For a `cost` entry the first rung is a script or check (one command for repeated hand runs, a budget in `agent-token-audit`); next a row in the `token-cost` skill (stack; `SKILL.md` stays under 4,500 tok, tool gotchas and handover rows go in its `gotchas.md`) or a project rule, with its `Why:` numbers and date. Never drop a cost entry without numbers that show it is gone. After promotion, the next `agent-token-usage` run must show the drop; no drop: back to the inbox with `(no drop YYYY-MM-DD)`.
 
-Also read the newest weekly report (`agent-token-usage --last --project .`) for this repo's cost findings, and offer each as a `cost` entry.
+Also read the newest weekly report (`agent-token-usage --last --project .`) for this repo's cost findings, and offer each as a `cost` entry. The report can be switched off (`agent-token-usage --status` prints "token report: off"): then run `agent-token-usage --days 7 --project .` instead. Never skip the cost part in silence.
 
 After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
 
