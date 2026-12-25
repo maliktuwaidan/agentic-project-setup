@@ -7,6 +7,7 @@
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
+A session whose last **TODO** table has rows stays, its rows are printed; --open-saved FILE (where you wrote them) deletes it.
 No --yes: nothing changes. A deleted transcript cannot be restored; its branch list is saved first, for `branches`.
 No NAME and no --repo: every repo with saved branches of deleted sessions, the current session's branches, and lessons/*
 in the kit clone. Only sessions the owner still sees in Claude Code are deleted: hiccup_list.py decides.
@@ -27,6 +28,7 @@ STATE, SAVED = os.path.join(ROOT, "clean"), os.path.join(ROOT, "clean", "branche
 OPEN_S = 600
 PER_SESSION = ("file-history", "tasks", "debug", "session-env", "image-cache", "uploads", "dev-mods")
 USES = re.compile(r"\bgit\b[^\n;&|]*?\b(?:switch\s+(?:-c|-C|--create)|checkout\s+-[bB]|worktree\s+add|push)\b([^\n;&|]*)")
+TODO = re.compile(r"\*\*TODO\*\*[^\n]*\n\s*((?:\|[^\n]*(?:\n|$))+)")
 
 
 def jload(p, default):
@@ -141,6 +143,23 @@ def delete_session(sid, known):
     return ""
 
 
+def open_rows(sid):
+    """Rows of the last **TODO** table the assistant wrote in this session."""
+    rows = []
+    for f in transcripts(sid):
+        last = ""
+        for d in hl.records(f):
+            msg = d.get("message") if d.get("type") == "assistant" else None
+            if tables := TODO.findall(hr.text(msg.get("content"))) if isinstance(msg, dict) else []:
+                last = tables[-1]
+        rows += [r.strip() for r in last.splitlines()[1:] if r.strip("|-: \t")]   # no header, no separator
+    return rows
+
+
+def unsaved(todo, o):
+    return f"{len(todo)} open TODO row(s): write them to a lasting file, then add --open-saved FILE" if todo and not o.open_saved else ""
+
+
 def branches_of(sid, folder, repos):
     """(why it stays or '', repo, branches the session used). repos: one fetch per repo."""
     if not os.path.isdir(folder or "/nonexistent"):
@@ -191,18 +210,22 @@ def orphans(o):
             continue
         why = "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
         why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
+        todo = [] if why else open_rows(sid)
+        why = why or unsaved(todo, o)
         if not why:
             n, total = n + 1, total + size(sid, [f])
         if not why and o.yes:
             why = save_and_delete(sid, repo, used, known)
             if not why:
                 log("session", repo.path if repo else "-", sid, ",".join(used) or "orphan")
-        print(f"KEEP     {sid}  {why}" if why else f"{'DELETED' if o.yes else 'DELETE':8} {sid}")
+        print("\n         ".join([f"KEEP     {sid}  {why}" if why else f"{'DELETED' if o.yes else 'DELETE':8} {sid}"] + todo))
     print(f"{n} orphan sessions older than {o.days} days, {total / 1e6:.1f} MB" + ("" if o.yes else " (--yes deletes them)"))
     return 0
 
 
 def sessions(o):
+    if o.open_saved is not None and not (os.path.isfile(o.open_saved) and os.path.getsize(o.open_saved)):
+        sys.exit(f"agent-clean: --open-saved {o.open_saved}: missing or empty, write the open rows there first: nothing changed")
     if o.orphans:
         return orphans(o)
     if bad := [i for i in o.names if not re.fullmatch(r"[0-9A-Za-z_-]{2,64}", i)]:
@@ -221,13 +244,15 @@ def sessions(o):
             keep = "belongs to another repo"
         if not keep:
             keep, repo, used = branches_of(sid, row.get("repo"), repos)
+        todo = [] if keep else open_rows(sid)
+        keep = keep or unsaved(todo, o)
         if not keep and o.yes:
             keep = save_and_delete(sid, repo, used, known)
             if not keep:
                 log("session", repo.path if repo else row.get("repo") or "-", sid, ",".join(used) or "-")
         rc |= bool(keep and o.names)
         word = "KEEP" if keep else "DELETED" if o.yes else "DELETE"
-        print(f"{word:8} {sid}  {keep or (os.path.basename(row.get('repo') or '') or '-') + ', branches: ' + (', '.join(used) or 'none')}")
+        print(f"{word:8} {sid}  {keep or (os.path.basename(row.get('repo') or '') or '-') + ', branches: ' + (', '.join(used) or 'none')}", *todo, sep="\n         ")
     if not ids:
         print("no audited session to delete")
     return rc
@@ -303,6 +328,7 @@ def main():
     s.add_argument("--project")
     s.add_argument("--orphans", action="store_true")
     s.add_argument("--days", type=int, default=14)
+    s.add_argument("--open-saved", metavar="FILE")
     b.add_argument("--repo")
     b.add_argument("--drop", nargs="+", default=[], metavar="NAME")
     for p in (s, b):

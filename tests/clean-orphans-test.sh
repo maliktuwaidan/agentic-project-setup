@@ -62,7 +62,10 @@ for s in o-mid o-young o-match o-cur c-old o-wt o-gone; do has "$(grep -c "$s" <
 yes_ "dry run deletes nothing" test -f "$D/o-old.jsonl"
 has "$(C sessions --orphans --days 5)" '^DELETE +o-mid$' "--days 5 adds the 10 day old one"
 not_ "dry run saves no branches" test -f "$XDG_STATE_HOME/agent-stack/clean/branches.json"
-C sessions --orphans --yes >/dev/null
+cp "$D/o-old.jsonl" "$D/o-todo.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"**TODO**\n\n|#|Todo|\n|-|-|\n|1|call owner|"}]}}' >> "$D/o-todo.jsonl"; touch -r "$D/o-old.jsonl" "$D/o-todo.jsonl"
+has "$(C sessions --orphans --yes)" '^KEEP +o-todo  1 open TODO row' "an orphan with open rows is kept"
+yes_ "its transcript is still there" test -f "$D/o-todo.jsonl"
 not_ "--yes deletes the old ones and their subagents" test -e "$D/o-old.jsonl" -o -e "$D/o-old2.jsonl" -o -e "$D/o-old" -o -e "$D/o-untitled2.jsonl" -o -e "$D/o-git.jsonl"
 yes_ "--yes keeps the rest" test -f "$D/o-mid.jsonl" -a -f "$D/o-young.jsonl" -a -f "$D/o-match.jsonl" -a -f "$D/o-cur.jsonl" -a -f "$D/c-old.jsonl" -a -f "$D/o-untitled.jsonl" -a -f "$D/o-wt.jsonl"
 has "$(cat "$XDG_STATE_HOME/agent-stack/clean/branches.json" 2>&1)" 'feat/x' "branches of a deleted orphan are saved"
