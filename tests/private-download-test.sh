@@ -68,7 +68,7 @@ done
 # no script or generated workflow names a file directly in /tmp, and no test works in a fixed folder there
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"
 [ -z "$bad" ] && ok "no fixed /tmp name in the install and init scripts" || no "fixed /tmp name: $(cut -c1-140 <<<"$bad")"
-bad="$(cd "$KIT" && grep -lE '/tmp/[a-z0-9-]+-test|(T=|rm -rf |mkdir -p )/tmp' tests/*)"
+bad="$(cd "$KIT" && grep -lE '/tmp/[a-z0-9-]+-test|(T=|rm -rf |mkdir -p )"?/tmp' tests/*)"
 [ -z "$bad" ] && ok "no test works in a fixed /tmp folder" || no "fixed /tmp folder in: $(tr '\n' ' ' <<<"$bad")"
 
 echo "fails=$fails"; exit "$fails"
