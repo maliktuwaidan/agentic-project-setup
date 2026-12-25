@@ -77,8 +77,8 @@ no_tty() { if command -v setsid >/dev/null; then setsid "$@"; else "$@"; fi; }
 for m in "sudo: a terminal is required to read the password" "command failed: sudo"; do
   save install_browsers 1 "$m" "install.sh:38 as_root" "$KIT"; : > "$T/gh.log"
   out="$(no_tty bash "$KIT/report.sh" send 2>&1)"
-  [ "$(n_reports)" = 0 ] && ! grep -q '^issue' "$T/gh.log" && grep -q 'install.sh --install-prereqs' <<<"$out" \
-    && ok "no issue, owner command printed: $m" || no "sudo without a terminal ($m): $out"
+  [ "$(n_reports)" = 1 ] && ! grep -q '^issue' "$T/gh.log" && grep -q 'sudo may need a password.*install.sh --install-prereqs' <<<"$out" \
+    && ok "no issue, report kept, owner command printed: $m" || no "sudo without a terminal ($m): $out"
   rm -f "$R"/*.report
 done
 touch "$T/sudo-ok"; save install_browsers 1 "command failed: sudo" "install.sh:38 as_root" "$KIT"; : > "$T/gh.log"; no_tty bash "$KIT/report.sh" send >/dev/null 2>&1

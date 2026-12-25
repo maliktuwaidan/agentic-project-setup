@@ -66,11 +66,11 @@ do_send() {
   report_on || return 0
   while IFS= read -r f; do
     if [ -n "$f" ] && sudo_no_terminal "$f"; then
-      warn "$(field step "$f") needs sudo and there is no terminal: not a kit fault, no issue sent. Run in your own terminal: $HERE/install.sh --install-prereqs"
-      rm -f "$f"
+      warn "$(field step "$f") failed on sudo and there is no terminal: sudo may need a password, no issue sent, report kept: $f. Run in your own terminal: $HERE/install.sh --install-prereqs"
+    elif [ -n "$f" ]; then
+      files+=("$f")
     fi
   done < <(waiting)
-  mapfile -t files < <(waiting)
   [ "${#files[@]}" -gt 0 ] || return 0
   if ! gh_ready; then
     log "failure report waiting in $REPORT_DIR: it is sent when gh is logged in (gh auth login, then agent-stack-report send)"
