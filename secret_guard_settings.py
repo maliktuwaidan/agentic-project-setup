@@ -7,7 +7,9 @@ import os
 import re
 from itertools import takewhile
 
-from secret_guard_shell import braces  # installed beside this file
+# both are installed beside this file
+from secret_guard_args import grep_args, regex
+from secret_guard_shell import NO_FILE, braces
 
 ENV = ("can print the values of the `env` block in a Claude settings file. Key names: `jq '.env | keys' <file>`; "
        "another part: `jq '.hooks' <file>`")
@@ -18,20 +20,17 @@ NAMED = re.compile(r"(?<![\w./~${}-])[\w./~${}-]*settings(?:\.local)?\.json")  #
 KEY = r"['\"](?!env['\"])[\w.$-]+['\"]\s*(?=[\],)])"
 NEST = r"[^()]*(?:\([^()]*(?:\([^()]*\)[^()]*)*\)[^()]*)*"  # text with parens, two deep
 LOAD = r"json\.loads?\(" + NEST + r"\)"
-START = r"(?m)(?:^|(?<=;)|(?<=[\w)\]]:)|(?<=-c\s))\s*"  # a statement starts here, so `f(a=json.load(...))` is none
+START = r"(?:^|(?<=;)|(?<=[\w)\]]:)|(?<=-c\s))\s*"  # a statement starts here, so `f(a=json.load(...))` is none
 KEYED = re.compile(LOAD + r"\s*(?:\[|\.get\()\s*" + KEY)  # json.load(open(f))['hooks']
-BOUND = re.compile(START + r"(\w+)\s*=\s*" + LOAD)
-UNUSED = re.compile(START + LOAD + r"\s*(?=;|$)")
+BOUND = re.compile(START + r"(\w+)\s*=\s*" + LOAD, re.M)
+UNUSED = re.compile(START + LOAD + r"\s*(?=;|$)", re.M)
 WRITE = re.compile(r"\bopen\(" + NEST + r",\s*(?:mode\s*=\s*)?['\"](?:[wx]\+?b?|ab?)['\"]")
-HANDLE = re.compile(r"\bopen\(" + NEST + r"\)\s+as\s+(\w+)|" + START[4:] + r"(\w+)\s*=\s*open\(" + NEST + r"\)", re.M)
+HANDLE = re.compile(r"\bopen\(" + NEST + r"\)\s+as\s+(\w+)|" + START + r"(\w+)\s*=\s*open\(" + NEST + r"\)", re.M)
 READS = re.compile(r"\bload|\.read|readlines|readFile|\bopen\(|\bcat\b|\b(?:exec|eval|vars|locals|globals)\(|subprocess"
                    r"|popen|system\(|import_module|linecache|fileinput")
-CLASS = {"space": r"\s", "blank": r"\s", "digit": r"\d", "alnum": r"\w", **dict.fromkeys(("alpha", "upper", "lower"), "a-zA-Z")}
-GREP_LONG = set("include exclude exclude-dir glob iglob type type-not max-count label binary-files directories devices sort "
-                "sortr max-depth encoding replace threads engine max-filesize ignore-file".split())  # each takes a value
 OUTPUT = re.compile(r"print|put|write|log|say|echo|stdout|stderr|exec|system")
 SHOW = set("cat bat batcat head tail less more most tac nl sed awk gawk mawk cut paste sort uniq strings base64 xxd od "
-           "hexdump column fold rev tee diff read json".split())  # read, json: `rtk read`, `rtk json`
+           "hexdump column fold rev tee diff tr dd fmt pr comm read json".split())  # read, json: `rtk read`, `rtk json`
 # `.env | keys` and its kin, to the end of the stage: `.env | keys, .X` still reads a value
 KEYS = re.compile(r"\.env\??\s*(?://\s*\{\s*\}\s*)?(\)?)\s*\|\s*(?:keys|keys_unsorted|length|type|has\(\s*\))\s*"
                   r"(?:\[\s*\])?\s*(?=$|[|)\]}])")
@@ -112,18 +111,27 @@ def code_shown(text, cwd):
 
 
 def heredoc_shown(cmd, cwd):
-    """code_shown() for the script a heredoc feeds to an interpreter."""
-    for _, m in zip(range(20), HEREDOC.finditer(cmd)):  # shortcut: the first 20, for the hook timeout
+    """code_shown() for the script a heredoc feeds to an interpreter, in the folder a leading `cd` names."""
+    cd = re.match(r"\s*cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|]+)\s*(?:&&|;|\n)", cmd)
+    if cd:
+        cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(os.path.expandvars(cd.group(1).strip("\"'")))))
+    flat = re.sub(r"(?<=>)&|&(?=>)", " ", cmd)  # the `&` of `2>&1` or `&>f` ends no command; same length as cmd
+    for _, m in zip(range(20), HEREDOC.finditer(flat)):  # shortcut: the first 20, for the hook timeout
         end = cmd.find("\n" + m.group(1), m.end() - 1)
-        if not re.search(r"(?<![2&])>\s*[^&\s]", m.group(2)) and code_shown(cmd[m.start():end if end > 0 else len(cmd)], cwd):
+        outs = re.findall(r"(?<![\d>])1?>>?\s*([^\s;&|<>]*)", m.group())  # the last redirect of stdout counts
+        if (not outs or NO_FILE.match(outs[-1])) and code_shown(cmd[m.start():end if end > 0 else len(cmd)], cwd):
             return True
     return False
 
 
+def inline(v, args):
+    """`python3 -c`, `node -e` and the like."""
+    return bool(re.fullmatch(CODE, v) and any(re.match(r"-[A-Za-z0-9]*[ceEpr]$|--(eval|print)\b|eval$", a) for a in args))
+
+
 def inline_shown(v, args, cwd):
-    """code_shown() for `python3 -c`, `node -e` and the like; what a script file prints is not known here."""
-    return bool(re.fullmatch(CODE, v) and any(re.match(r"-[A-Za-z0-9]*[ceEpr]$|--(eval|print)\b|eval$", a) for a in args)
-                and code_shown(" ".join(args), cwd))
+    """code_shown() for inline code; what a script file prints is not known here."""
+    return inline(v, args) and code_shown(" ".join(args), cwd)
 
 
 def one_key(p, obj=False):
@@ -160,6 +168,8 @@ def jq_shown(args):
         return True
     p = re.sub(r'(?<=\.)"(\w+)"', r"\1", re.sub(r'\.?\[\s*"(\w+)"\s*\]', r".\1", p))  # `.["x"]`, `."x"` -> `.x`
     p = re.sub(r'"(?:[^"\\]|\\[^(])*"', " ", p)  # a string; one with `\(...)` in it stays, and counts as not understood
+    if re.search(r"(?<![\w.$])inputs?\b", p):  # reads the file in any stage, `-n` or not
+        return True
     return not one_key(re.sub(r"\bdel\(\s*\.env\s*\)", " 0 ", KEYS.sub(r" 0 \1", p)))
 
 
@@ -176,61 +186,6 @@ def env_lines(text):
             a = text.count("\n", 0, end - 1 - len(inner.lstrip()))
             out |= set(range(a, a + inner.strip().count("\n") + 1))
     return out
-
-
-def regex(p, ext, fixed):
-    """The search pattern as a Python regex that matches at least what grep or rg does; raises when it cannot be."""
-    def token(m):
-        t = m.group()
-        if t[0] == "[":  # a bracket expression
-            return "[" + re.sub(r"(?<!\\)\[", r"\\[", re.sub(r"\[:(\w+):\]", lambda c: CLASS[c.group(1)], t[1:]))
-        if t[0] == "\\":
-            return "" if t[1] in "<>`'" else t if ext or t[1] not in "|(){}+?" else t[1]
-        return t if ext else "\\" + t  # basic: a plain `|` is text, `\|` the operator
-    return re.compile(re.escape(p) if fixed else
-                      re.sub(r"\\.|\[\^?\]?(?:\[:\w+:\]|[^\]])*\]|[|(){}+?]", token, p), re.I)
-
-
-def grep_args(v, args):
-    """(patterns, context lines, extended?, fixed?) of a search; None when it prints no line; ValueError on doubt."""
-    pats, plain, ctx, ext, fixed, it = [], [], 0, v not in ("grep", "fgrep"), v == "fgrep", iter(args)
-    lines = lambda n: int(n) if n.isdigit() else 10 ** 9
-    for a in it:
-        if a == "--":
-            plain += it
-        elif a.startswith("--"):
-            name, eq, val = a[2:].partition("=")
-            if re.match(r"count|quiet|silent|files", name):
-                return None
-            if re.match(r"inv|file$|null-data|passthru|pre$|multiline", name):
-                raise ValueError(a)
-            if re.match(r"reg|aft|bef|con", name) or name in GREP_LONG:
-                val = val if eq else next(it, "")
-                pats += [val] if name.startswith("reg") else []
-                ctx = max(ctx, lines(val)) if re.match(r"aft|bef|con", name) else ctx
-            ext, fixed = ext or bool(re.match(r"ext|perl|pcre", name)), fixed or bool(re.match(r"fix|lit", name))
-        elif a.startswith("-") and len(a) > 1:
-            num = ""
-            for j, c in enumerate(a[1:], 2):
-                if c in "vfz":
-                    raise ValueError(a)
-                if c in ("ABCemgtTjMrEd" if v == "rg" else "ABCemdD"):  # it takes a value: the rest, or the next word
-                    val = a[j:] or next(it, "")
-                    pats += [val] if c == "e" else []
-                    ctx = max(ctx, lines(val)) if c in "ABC" else ctx
-                    break
-                if c in "cql" or c == "L" and v != "rg":  # rg -L follows links
-                    return None
-                num += c if c.isdigit() else ""
-                ext, fixed = ext or c in "EP", fixed or c in "FQ"
-            ctx = max(ctx, int(num or 0))
-        else:
-            plain.append(a)
-    pats = pats or plain[:1]
-    # a variable, or no pattern at all: not known here. ` ; `: a new line in a quoted pattern, as simple() writes it
-    if not pats or any(re.search(r"\$[A-Za-z_{]", p) for p in pats):
-        raise ValueError("pattern")
-    return [q for p in pats for q in p.split(" ; ")], ctx, ext, fixed
 
 
 def grep_shown(v, args, path):
@@ -275,15 +230,18 @@ def deep_shown(v, args, root, cwd):
 
 
 def env_shown(v, args, path):
-    """This command, given a settings file as an argument or on stdin, can print its env values."""
-    if v == "bypass" and args:  # `rtk bypass cat f`
-        v, args = os.path.basename(args[0]), args[1:]
+    """This command (unwrap()ped), given a settings file as an argument or on stdin, can print its env values.
+    shortcut: a loop (`while read`), xargs, `find -exec`, eval and `curl file://` are not covered; add one when a real
+    leak uses it."""
     if v in ("jq", "yq", "gojq", "jaq"):
         return jq_shown(args)
     if v in ("grep", "egrep", "fgrep", "rg", "ag", "ack"):
         return grep_shown(v, args, path)
     if v == "sed" and any(re.match(r"-[nErsuz]*i|--in-place", a) for a in args):
         return False
-    if v in ("perl", "ruby"):  # -n, -p: the file is the input of the inline code
-        return any(re.match(r"-[A-Za-z0-9]*[np][A-Za-z0-9]*e$|-[np]$", a) for a in args)
+    if v in ("perl", "ruby") and any(re.match(r"-[A-Za-z0-9]*[np][A-Za-z0-9]*e$|-[np]$", a) for a in args):
+        return True  # -n, -p: the file is the input of the inline code
+    if inline(v, args):  # the code may read stdin
+        code = " ".join(args)
+        return bool(OUTPUT.search(code)) and not other_keys(code)
     return v in SHOW or not v or "json.tool" in args  # no command: `$(< file)`

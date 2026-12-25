@@ -13,7 +13,8 @@ import os
 import re
 import sys
 
-# both are installed beside this hook
+# all are installed beside this hook
+from secret_guard_args import pattern_arg, program_args, unprinted
 from secret_guard_settings import ENV, deep_shown, env_shown, heredoc_shown, inline_shown, is_settings, to_file
 from secret_guard_shell import CLOSE, LITERAL, OPEN, RESET, Late, braces, cuts, simple, within
 
@@ -26,13 +27,6 @@ ALWAYS_REC = {"rg", "ag", "ack", "tar", "zip", "rsync"}
 FLAG_REC = {"grep", "egrep", "fgrep", "cp", "scp"}  # recursive only with -r, -R, -a or --recursive
 SEARCH = {"rg", "ag", "ack", "grep", "egrep", "fgrep"}  # with only a pattern, they search the working folder
 EXEC = {"-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batch"}  # find and fd run a command
-# options that bring the pattern themselves (or mean there is none): the first plain argument is then a file
-PATTERN = {**dict.fromkeys(("grep", "egrep", "fgrep", "rg"), r"-[A-Za-z0-9]*[ef]|--(regexp|file|files|type-list)\b"),
-           "jq": r"-[A-Za-z]*f|--from-file\b"}
-# options that bring the program text (sed, grep: `-e`), a program file, or end the options: no first-word program then
-PROGRAM = {**dict.fromkeys(("sed", "grep", "egrep"), r"-[A-Za-z0-9]*[ef]|--(expression|regexp|file)\b|--$"),
-           "awk": r"-[A-Za-z]*[efEi]|--"}
-BARE = {"sed": "nErsuz", **dict.fromkeys(("grep", "egrep"), "EionchvHqswxFP"), "awk": ""}  # flags that take no value
 GLOB = re.compile(r"[*?\[]")
 WORD = re.compile(r"[\s'\"`;&|()<>=,@:]+")
 HOME = os.path.expanduser("~")
@@ -137,59 +131,6 @@ def expand(word, cwd):
     return "/" + p.lstrip("/") if p.startswith("//") else p  # normpath keeps a leading `//`
 
 
-def pattern_arg(v, args):
-    """Index of the one argument that is search text or a jq program, never a file; None when not sure (it is then
-    checked like any word). A `$(...)` inside it still runs, so such an argument counts as not sure."""
-    if v not in PATTERN or any(re.match(PATTERN[v], a) for a in args):
-        return None
-    i = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
-    return None if i is None or " ( " in args[i] else i
-
-
-def program_args(v, args):
-    """Indexes of the arguments that are sed, grep or awk program text: each `-e` value (sed, grep), else the first plain
-    argument when only BARE flags come before it (an option value is no program). Never one that can start a shell,
-    which would glob a piece of it: an awk `|`; for sed none at all when any of its program (it joins every `-e`, an
-    attached `-eX`, `--expression=X`) holds an `e`, or a `-f` file brings part of it."""
-    if v not in PROGRAM or any(re.match(r"-[A-Za-z0-9]*f|--file\b", a) for a in args):
-        return set()
-    if any(re.match(PROGRAM[v], a) for a in args):
-        opt = r"-[A-Za-z0-9]*e|--(expression|regexp)" if v != "awk" else "$^"  # awk -e: gawk only, left out
-        idx = {i + 1 for i, a in enumerate(args[:-1]) if re.fullmatch(opt, a)}
-    else:
-        i = next((i for i, a in enumerate(args) if not a.startswith("-")), len(args))
-        idx = {i} if i < len(args) and all(a[1:] and set(a[1:]) <= set(BARE[v]) for a in args[:i]) else set()
-    opts = [re.sub(r"^--[^=]*=?|^-[nErsuz]*.", "", a) for a in args if a.startswith("-")]  # the text after the option
-    if v == "sed" and any("e" in t for t in opts + [args[i] for i in idx]):
-        return set()
-    return {i for i in idx if not (v == "awk" and "|" in args[i])}
-
-
-def unprinted(v, args):
-    """Indexes of the arguments that name a file the command uses without printing it (decision 52): the arguments after
-    `git check-ignore|ls-files` (names only), every argument of `openssl x509` (a certificate), the file after `curl --cacert`, and
-    the `--env-file` of `docker compose` (not `config`, which prints the values) and of `node` (not with -e or -p)."""
-    plain = [a for a in args if not a.startswith("-")]
-    if v == "git":
-        i = 0
-        while i < len(args) and args[i].startswith("-"):
-            i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
-        # only what follows the subcommand: an option before it (`-c core.pager=...`) can run a command
-        return set(range(i + 1, len(args))) if args[i:i + 1] and args[i] in ("check-ignore", "ls-files") else set()
-    if v == "openssl":
-        return set(range(len(args))) if plain[:1] == ["x509"] else set()
-    if v == "curl":
-        opts = ("--cacert", "--capath")
-    elif (v == "docker" and plain[:1] == ["compose"] or v == "docker-compose") and not {"config", "convert"} & set(plain):
-        opts = ("--env-file",)
-    elif v in ("node", "nodejs") and not any(re.match(r"-[ep]$|--(eval|print)\b", a) for a in args):
-        opts = ("--env-file", "--env-file-if-exists")
-    else:
-        return set()
-    return ({i + 1 for i, a in enumerate(args) if a in opts}
-            | {i for i, a in enumerate(args) if a.split("=", 1)[0] in opts and "=" in a and v != "curl"})
-
-
 def pieces(words, git, prog=()):
     """Path candidates inside each word (`python3 -c "open('<path>')"`, `@file`, `ref:path`, `-fPATH`); `prog`: the
     positions of program words (program_args)."""
@@ -225,6 +166,18 @@ def verb(words):
         i += 1
     # an empty command word (`"$(echo cat)" f`) is still a command, judged by its arguments
     return ((os.path.basename(words[i]) or '""') if i < len(words) else ""), words[i + 1:]
+
+
+def unwrap(v, args):
+    """The command that `rtk bypass`, `rtk proxy` or `timeout N` runs."""
+    while args and v in ("bypass", "proxy", "timeout"):
+        i = 0
+        if v == "timeout":
+            while i < len(args) and args[i].startswith("-"):
+                i += 2 if args[i] in ("-k", "-s", "--kill-after", "--signal") else 1
+            i += 1  # the duration
+        v, args = verb(args[i:])
+    return v, args
 
 
 def said(v, w, piece, path):
@@ -270,11 +223,11 @@ def judge(segs, cwd, rs, lit=False):
             continue
         v, args = verb(words)
         if v != "<":
-            cmd, at = (v, args), n
+            cmd, at = unwrap(v, args), n
         if not v:
             continue
-        if v in ("bash", "sh", "zsh", "dash") and "settings" in " ".join(args):
-            segs += [s for i, a in enumerate(args[:-1]) if re.fullmatch(r"-\w*c", a) for s in simple(args[i + 1])]
+        if v != "<" and cmd[0] in ("bash", "sh", "zsh", "dash") and "settings" in " ".join(args):
+            segs += [s for a, b in zip(cmd[1], cmd[1][1:]) if re.fullmatch(r"-\w*c", a) for s in simple(b)]
         rest = args
         while v == "ssh":  # the words after the host run remotely: judge them as a command of their own, once for
             i = 0          # a chain (`ssh h ssh h cmd`): this command judges all of its words, rejudging is quadratic
@@ -301,7 +254,7 @@ def judge(segs, cwd, rs, lit=False):
                         return f"{said(v, w, p, f)} is protected by {rule}"
                     if not lit and is_settings(f) and env_shown(*cmd, f) and not to_file(segs, at):
                         return f"{said(v, w, p, f)} {ENV}"
-        if not lit and inline_shown(v, args, cwd) and not to_file(segs, at):
+        if not lit and v != "<" and inline_shown(*cmd, cwd) and not to_file(segs, at):
             return f"the inline script {ENV}"
         if v == "cd":  # later segments run in the new folder (`cd repo && grep -r x .`)
             cwd = expand(plain[0], cwd) if plain and plain[0] != "-" else HOME

@@ -257,7 +257,7 @@ install_config() {
   chmod 755 "$BIN_DIR/agent-context-nudge"
   sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
   chmod 755 "$BIN_DIR/agent-secret-guard"
-  install -m 644 "$HERE/secret_guard_shell.py" "$HERE/secret_guard_settings.py" "$BIN_DIR/"   # imported by agent-secret-guard
+  install -m 644 "$HERE/"secret_guard_{args,settings,shell}.py "$BIN_DIR/"   # imported by agent-secret-guard
   sed "1s|.*|#!$py|" "$HERE/wait-guard.py" > "$BIN_DIR/agent-wait-guard"
   chmod 755 "$BIN_DIR/agent-wait-guard"
   sed "1s|.*|#!$py|" "$HERE/call-cap.py" > "$BIN_DIR/agent-call-cap"
