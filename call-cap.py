@@ -104,6 +104,7 @@ def uncommitted(note, cwd):
             return ""
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env["GIT_NO_LAZY_FETCH"] = "1"
+        env["LC_ALL"] = "C"   # bytes, not characters: in a UTF-8 locale --get-regexp skips a driver name that is not UTF-8
         end = time.monotonic() + 2   # for both git calls together; the hook's own timeout is 5 s
 
         def git(*args):
@@ -117,9 +118,10 @@ def uncommitted(note, cwd):
         for i, k in enumerate(keys):   # by env, not -c: a driver name may hold a "="
             env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = os.fsdecode(k), ""
         env["GIT_CONFIG_COUNT"] = str(len(keys))
-        got = git("status", "--short", "--no-branch", "--no-renames", "--ignore-submodules=all")
+        got = git("status", "--short", "--no-branch", "--no-renames", "--untracked-files=normal", "--ignore-submodules=all")
         n = got.stdout.count(b"\n") if got.returncode == 0 else 0
-        return n and (f"{n} file{'s' * (n > 1)} uncommitted in {os.path.basename(top)}; "
+        name = "".join(c if c.isprintable() else "?" for c in os.path.basename(top))[:80]   # the repo's text, shown to an agent
+        return n and (f"{n} file{'s' * (n > 1)} uncommitted in {name}; "
                       "if they are yours, commit what passes now.") or ""
     except Exception:  # no git, a timeout, an unreadable folder: the call and the 10-left line go on without it
         return ""

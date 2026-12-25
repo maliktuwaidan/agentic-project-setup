@@ -124,6 +124,34 @@ at g1 25; CWD="$E" run g1; files "2 files" evil && [ ! -e "$T/marker" ] && ok "f
 cfg filter.x.process "$T/prog"; at g1 25; CWD="$E" run g1; files "2 files" evil && [ ! -e "$T/marker" ] && ok "filter process: not run" || no "filter process: ($rc) $out"
 touch "$T/clean/f1"; h2="$(sha256sum < "$T/clean/.git/index")"; at g2 25; CWD="$T/clean" run g2
 [ "$h$h2" = "$(sha256sum < "$E/.git/index")$(sha256sum < "$T/clean/.git/index")" ] && silent && ok "index not written" || no "index written: ($rc) $out"
+# a driver name with a byte that is not UTF-8: a UTF-8 locale's regex skips it, so it was not blanked
+unrun() { # unrun <what> <"N files"> <agent_id> [env...]: control with plain git status, then the hook at call 25 must not run $T/prog in $E
+  rm -f "$T/marker"; git -C "$E" --no-optional-locks status --short >/dev/null 2>&1
+  [ -e "$T/marker" ] && ok "control: plain git status runs the $1" || no "control: the $1 did not run"
+  rm -f "$T/marker"; at "$3" 25; CWD="$E" run "$3" "${@:4}"
+  files "$2" "${E##*/}" && [ ! -e "$T/marker" ] && ok "$1: not run" || no "$1: marker $(ls "$T/marker" 2>&1), ($rc) $out"
+}
+repo byte; E="$T/byte"; echo two > "$E/f1"; printf '* filter=x\xff\n' > "$E/.gitattributes"; cfg $'filter.x\xff.clean' "$T/prog clean"
+unrun "clean filter with a non-UTF-8 name" "2 files" g3 LC_ALL=C.UTF-8
+repo byte2; E="$T/byte2"; echo two > "$E/f1"; printf '* filter=\xff\n' > "$E/.gitattributes"; cfg $'filter.\xff.process' "$T/prog"
+unrun "process filter with a non-UTF-8 name" "2 files" g4 LC_ALL=C.UTF-8
+# a filter that only a submodule's own config names is not in the outer list, so it is not blanked
+repo super; repo super/sub; E="$T/super"; git -C "$E" add sub 2>/dev/null; echo x > "$E/new"
+echo two > "$E/sub/f1"; echo '* filter=s' > "$E/sub/.gitattributes"; git -C "$E/sub" config filter.s.clean "$T/prog clean"
+unrun "submodule's filter" "1 file" g5
+# a partial clone without the .gitattributes blob: status would fetch it with the program the remote's config names
+repo origin; E="$T/origin"; echo '* text' > "$E/.gitattributes"; git -C "$E" add .gitattributes; cfg uploadpack.allowFilter true
+git -C "$E" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm attr
+git clone -q --no-checkout --filter=blob:none "file://$E" "$T/partial" 2>/dev/null; E="$T/partial"
+git -C "$E" read-tree HEAD; echo two > "$E/f1"; cfg remote.origin.uploadpack "$T/prog"
+if printf '%s\n' 2.45 "$(git version | cut -d' ' -f3)" | sort -VC; then unrun "lazy fetch" "2 files" g6
+else echo "  SKIP lazy fetch: git before 2.45 ignores GIT_NO_LAZY_FETCH"; fi
+at g7 25; CWD="$T/dirty" run g7 GIT_DIR="$T/gone"; files "3 files" dirty && ok "caller's GIT_DIR: ignored" || no "GIT_DIR: ($rc) $out"
+git -C "$T/dirty" config status.showUntrackedFiles no
+at g8 25; CWD="$T/dirty" run g8; files "3 files" dirty && ok "status.showUntrackedFiles=no: new files counted" || no "showUntrackedFiles: ($rc) $out"
+# the folder name is the repo's text: one line, valid JSON, at most 80 characters
+x="$(printf 'x%.0s' {1..100})"; repo $'bad\nname\xff'"$x"; echo y > "$T/"$'bad\nname\xff'"$x/new"
+at g9 25; CWD="$T/bad\\nname\\udcff$x" run g9; files "1 file" "bad?name?${x:0:71}" && ok "folder name: made printable, cut at 80" || no "folder name: ($rc) $out"
 echo "call-cap-test: $pass passed, $fail failed"
 rm -rf "$T"
 [ "$fail" = 0 ]
