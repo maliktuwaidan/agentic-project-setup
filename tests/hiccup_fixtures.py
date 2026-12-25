@@ -90,8 +90,19 @@ def timing(P, A, B0, live):
     v.rec(dict(v.lines[-2])); v.save(f"{P}/-a/dup1.jsonl")
     for sid, cmd, ctx in (("rel1", "gh pr checks 7 --watch && gh pr merge 7 --squash", 250_000), ("rel2", "gh pr merge 7 --squash", 150_000),
                           ("rel3", "gh pr view 7; ./deploy.sh --dry-run", 250_000), ("rel4", "git status", 250_000),
-                          ("rel5", "git push -u origin main", 233_000), ("rel6", "make deploy", 424_000), ("rel7", "git push origin feat/main-fix", 250_000)):
+                          ("rel5", "git push -u origin main", 233_000), ("rel6", "make deploy", 424_000), ("rel7", "git push origin feat/main-fix", 250_000),
+                          # a deploy file that is only named, then ship scripts that run
+                          ("nam1", "cat ops/deploy.sh; grep -n x ops/release.sh | head; sed -n 1,9p my-ship.sh", 250_000),
+                          ("nam2", "python3 - <<'E'\np = 'ops/deploy.sh'\ngh pr merge\nE\npython3 edit.py ops/deploy.sh", 250_000),
+                          ("nam3", "git commit -m 'fix; ./deploy.sh' && bash -n ops/deploy.sh", 250_000),
+                          ("shp1", "cd ~ && ~/bin/my-ship.sh 320 --dir ~/x 2>&1 | tail -40", 250_000), ("shp2", "cd x\nbash ops/ship.sh 12", 250_000),
+                          ("shp3", "ssh box 'cd x && ./deploy.sh'", 250_000), ("shp4", "A=1 timeout 900 ./my-ship.sh 7 > a.log", 150_000)):
         v = S(sid, A, B0); v.prompt("ship it"); v.call("Bash", {"command": cmd}, "done", ctx=ctx); v.save(f"{P}/-a/{sid}.jsonl")
+    for sid, pics in (("img1", "abcd"), ("img2", "aaaa")):   # A3: a look-and-fix loop on one image path; the same image four times
+        v = S(sid, A, B0); v.prompt("fix the page")
+        for x in pics:
+            v.call("Read", {"file_path": f"{A}/shot.png"}, [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": x * 40}}])
+        v.save(f"{P}/-a/{sid}.jsonl")
     g = S("rel4a", A, B0); g.prompt("land it"); g.call("Bash", {"command": "gh pr merge 7 --squash"}, "merged", ctx=250_000)
     g.save(f"{P}/-a/rel4/subagents/agent-a.jsonl")   # a subagent thread: no B5
 

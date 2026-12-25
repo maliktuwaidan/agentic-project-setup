@@ -75,7 +75,19 @@ setup 90; hook Bash; denied && ok "shell command: held back too" || no "bash: $o
 for c in 'agent-cpu-gate status' 'ps aux --sort=-%mem | head -20' 'rtk ps -ef | grep node | wc -l' 'free -m && uptime' 'top -bn1 | head' 'kill 4242' 'pkill -f vitest'; do
   setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "look/stop held: $c: $(sleeps) $out"
 done
-for c in 'npm test' 'ps aux; npm test' 'kill $(pgrep node)' 'ps aux > /tmp/x' 'head -c 1G /dev/zero | wc -c' 'top'; do
+# cheap readers pass too, when every part of the command is one
+for c in 'cat /x/deploy.log' 'tail -n 50 a.log 2>/dev/null | cut -c1-200' "cd /x && sed -n '10,20p' a.sh; wc -l a.sh" 'grep -nE "a|b(c)" a.log 2>&1 | head' 'ls -la; date; stat a' \
+  'git -C /x status --short; git log --oneline -5; git diff --stat; git show HEAD:a; git rev-parse HEAD; git branch -a' '[ -e a.done ] && echo done || true' "$(printf 'cd /x\ntest -f a\nrtk cat a')" \
+  'cat f' 'tail -n 5 f' 'grep -n x f | head' 'sed -n 5,9p f' "sed -n '5,\$p' f" 'ls -la d' 'git status' 'git log --oneline -5' 'git log -n 3 --format="%h %s" | cat' 'cd d && cat f' 'cat f 2>/dev/null' "grep -c '#' \"it's\"" \
+  'ps aux | sort -k2 -rn | head' 'grep "a\.b" f &>/dev/null; echo ok'; do
+  setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, reader passes at once: $c" || no "reader held: $c: $(sleeps) $out"
+done
+for c in 'npm test' 'rtk test npm test' 'cd /x && rtk test cargo test' 'ps aux; npm test' 'kill $(pgrep node)' 'ps aux > /tmp/x' 'head -c 1G /dev/zero | wc -c' 'top' \
+  'cat a; npm test' 'cat a > b' 'echo x >> b' 'cat a | sh' 'cat a & npm test' 'find / -name a' 'rg -r /' 'grep -rn x /' 'grep --recursive x /' 'ls -lR /' 'sed -i s/a/b/ f' "sed -n '1e make' f" "sed -n '1,5w b' f" 'cat $(make)' 'cat <(make)' \
+  'for f in a b; do cat $f; done' 'git push' 'git branch -D x' 'git log -S foo' 'git diff --output=x' 'echo "$(make)"' 'catalog build' "$(printf 'cat a\nmake')" \
+  "$(printf "cd /x # it's the repo\nnpm test\necho 'done'")" "$(printf "cat a # x 'b\nnpm test\necho '")" "$(printf "echo 'a\nb'")" "$(printf 'cat a \\\n b')" 'echo "a $x '"'"'b" ; npm test ; echo '"'" \
+  "sed -n 5,9p -e '1e make' f" 'sed -n 1p -f s.sed f' 'sed -n 5,9p -i f' "sed -n '5,9p;1e make' f" "git log '-Sfoo' --all" 'git log -p --all' 'git log --stat' 'git show "--output=x"' 'cat "/dev/zero" | sort' "cat '/dev'/zero" \
+  "grep '-r' x ." 'grep -d recurse x /' 'grep --directories=recurse x /' 'grep -nd recurse x /' 'grep \-r x /' 'grep -{r,n} x /' "ls '-R' /" 'ls --recursive /' 'cat a | grep -r x /' 'cat a | sort -o b' 'cat a | sort --compress-program=make' 'cat a | sort -T /x'; do
   setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: $c" || no "not held: $c: $out"
 done
 

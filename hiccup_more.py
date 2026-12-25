@@ -2,7 +2,7 @@
 
 rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS rows join hiccup_rules.TRIGGERS.
 """
-import datetime, glob, json, os, re
+import datetime, glob, hashlib, json, os, re
 
 
 def ts(v):
@@ -26,10 +26,28 @@ TRIGGERS = {
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
 DENIED = re.compile(r"classifier|auto mode|\bdenied\b", re.I)          # A8: refused by a permission verdict, never ran
-RELEASE = re.compile(r"\b(agent-forge pr (land|merge)|gh pr merge)\b|\.sh (merge|release|deploy)\b|[\w-]*(deploy|release)[\w-]*\.sh\b"
-                     r"|\bgit push\b[^;&|\n]*[\s:+](main|master)(?![\w/.-])|\bmake\b[^;&|\n]*\b(deploy|release)\b")
+# B5: matched at the start of each command, after its runner (sudo, bash, timeout, ...): a script that is only named does not count
+RELEASE = re.compile(r"(?:(?:then|do|else|!|nohup|time|exec|env|rtk|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*|(?:ba)?sh(?:\s+-(?!\w*n)\w+)*|timeout\s+\S+|[\w./~-]+ run\b(?:(?! --\s)[^\n])* --|\w+=\S*)\s+)*"
+                     r"(?:(\S*/)?(agent-forge pr (land|merge)\b|gh pr merge\b|[\w.-]+\.sh (merge|release|deploy)\b|[\w.-]*(deploy|release)[\w-]*\.sh\b"
+                     r"|[\w.-]*-ship\.sh\b|[\w.-]*ship\.sh\s+\d)|git\b[^\n]*?\spush\b[^\n]*[\s:+](main|master)(?![\w/.-])|make\b[^\n]*\b(deploy|release)\b)")
 DRY = re.compile(r"--help\b|--dry-run\b")
-# B5: shortcut: a deploy script only named as an argument (cat, grep) also matches, tighten when it false-alarms
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1([^\n]*)\n(?:.*?\n)?\s*\2\b", re.S)   # shortcut: a script sent to ssh or bash on stdin is not read, add when it hides a release
+REMOTE = re.compile(r"(\bssh\b[^'\"\n;|&]*|\bsh\s+-\w*c\s+)(['\"])(.*?)\2", re.S)      # ssh host '...', sh -c '...': the quoted text runs
+QUOTED = re.compile(r"'([^']*)'|\"((?:\\.|[^\"\\])*)\"", re.S)
+
+
+def releases(cmd):
+    """B5: true when one command in this command line runs a merge, deploy, release or ship step."""
+    cmd = HEREDOC.sub(r" \3\n", cmd.replace("\\\n", " "))
+    cmd = QUOTED.sub(lambda q: "x" if re.search(r"[\s;&|()]", q[1] or q[2] or "") else q[1] or q[2] or "", REMOTE.sub(r"\1\n\3\n", cmd))
+    return any(RELEASE.match(s.strip()) and not DRY.search(s) for s in re.split(r"[;&|\n(]|\{\s|(?<!\S)#[^\n]*", cmd))
+
+
+def res_hash(content, body):
+    """A3: hash of a result; an image has no text, so its content counts: the same path with a new image is a new result."""
+    if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "image" for b in content):
+        body = json.dumps(content, sort_keys=True)
+    return hashlib.sha1(body.encode(errors="replace")).hexdigest()[:12]
 
 
 def ran(c):
@@ -146,7 +164,7 @@ def rules(threads, hit, out):
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
     ctx = lambda c: next((x["ctx"] for x in reversed(m["msgs"]) if x["line"] <= c["line"]), 0)   # the message that holds the call
     hit(out, "B5", [(c["ts"], c["line"], "main", f"context {ctx(c)}: {c['cmd'][:70]}") for c in m["calls"] if c["name"] == "Bash"
-                    and RELEASE.search(c["cmd"]) and not DRY.search(c["cmd"]) and ctx(c) > RELAY_CTX])
+                    and ctx(c) > RELAY_CTX and releases(str(c["input"].get("command", "")))])
     relay, ends = [], [p["line"] for p in m["prompts"][1:]] + [float("inf")]
     for p, end in zip(m["prompts"], ends):   # E5: the turn's only input is another session's note, its output is text only
         turn = [x for x in m["msgs"] if p["line"] < x["line"] < end]

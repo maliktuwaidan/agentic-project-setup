@@ -43,7 +43,6 @@ PERM_DENY='[
 PERM_ALLOW='["Bash"]'
 
 # ---------- retired by decision 31: removed once from settings.json on update ----------
-# Removed only on the run that adds "Bash" to allow, so a rule you add back later stays.
 RETIRED_DENY='[
   "Bash(*--no-verify*)", "Bash(*LEFTHOOK=0*)",
   "Bash(git push *--force*)", "Bash(git push -f *)", "Bash(git push * -f)", "Bash(git push * -f *)",
@@ -62,7 +61,7 @@ RETIRED_ASK='[
   "Bash(rm -rf /*)", "Bash(rm -rf ~*)", "Bash(gh release *)", "Bash(gh repo delete *)",
   "Bash(git reset --hard*)", "Bash(git clean -f*)", "Bash(git push * main)", "Bash(git push * master)"
 ]'
-# The kit's old sandbox values. Your own sandbox entries stay; with no "enabled": true the sandbox is off.
+# The kit's old sandbox values; your own entries stay.
 RETIRED_SANDBOX='{
   "excludedCommands": [
     "git push *", "git fetch *", "git pull *", "git clone *", "git ls-remote *",
@@ -79,9 +78,9 @@ RETIRED_SANDBOX='{
 }'
 
 # ---------- token settings ----------
-# PONYTAIL_MAP=0: graphify is the code map, ponytail's own map would add ~600 tok per session.
+# PONYTAIL_MAP=0: graphify is the code map (ponytail's own: ~600 tok per session).
 # PONYTAIL_SUBAGENT_MATCHER: no ponytail rules (~830 tok) for read-only subagents.
-# GRAPHIFY_HOOK_NUDGE_CAP=1: the rules already say "graphify first"; one reminder per agent is enough.
+# GRAPHIFY_HOOK_NUDGE_CAP=1: the rules already say it; one reminder is enough.
 ENV_ADD='{
   "PONYTAIL_QUIET_STARTUP": "1",
   "PONYTAIL_MAP": "0",
@@ -120,6 +119,7 @@ merge_settings() { # merge_settings <settings.json>
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
      --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" '
+    def rtk: "\(.command)" | test("^(\\w+=[^\\s;&|(`]* )*([^\\s;&|(`]*/)?rtk hook claude$");
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def gfy($m; $k): {"matcher":$m,"hooks":[{"type":"command","command":($gfy + " " + $k),"timeout":10}]};
@@ -142,6 +142,8 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
            {"matcher":"Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
+    # one rtk hook
+    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks |= map(select(rtk | not)) else $e end]) | map(select(.hooks != [])))
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
@@ -165,9 +167,9 @@ merge_settings() { # merge_settings <settings.json>
       else . end
     | .permissions.deny  = (ounion(.permissions.deny  // []; $deny) - ["mcp__plugin_graphify_graphify"])
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
-    # auto mode for the other tools: no prompts for routine work. Only when you set none (yours wins).
+    # auto mode for the other tools, only when you set none (yours wins).
     | .permissions.defaultMode = (.permissions.defaultMode // "auto")
-    # auto-compact window 800000 (decision 53; 400000 before, decision 48). Only when you set none, or still have the old default.
+    # auto-compact window 800000 (decision 53), only when you set none or still have the old default.
     | .autoCompactWindow = (if .autoCompactWindow == null or ($mig == "1" and .autoCompactWindow == 400000) then 800000 else .autoCompactWindow end)
   ' "$s" > "$s.tmp"
   mv "$s.tmp" "$s"
@@ -222,7 +224,7 @@ install_config() {
   "$BIN_DIR/agent-secrets" init
   mkdir -p "$HOME/.ssh" "$HOME/.config/gh" && chmod 700 "$HOME/.ssh"
 
-  # settings.json: env, hooks, permissions. Ordered union keeps "!" carve-outs after their rules.
+  # settings.json: ordered union keeps "!" carve-outs after their rules.
   merge_settings "$CLAUDE_DIR/settings.json"; add_shot_guard "$CLAUDE_DIR/settings.json"
   log "merged env, hooks and permissions (all Bash allowed, no sandbox) into $CLAUDE_DIR/settings.json"
 

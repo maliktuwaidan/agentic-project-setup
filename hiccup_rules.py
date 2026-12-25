@@ -118,7 +118,7 @@ def read(path):
                         if c:
                             body = text(b.get("content"))
                             c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
-                                     rhash=hashlib.sha1(body.encode(errors="replace")).hexdigest()[:12])
+                                     rhash=hm.res_hash(b.get("content"), body))
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
                     if tur.get("interrupted") or "[Request interrupted by user" in rest:
