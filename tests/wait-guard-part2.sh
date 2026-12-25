@@ -67,10 +67,21 @@ GENERIC=(
   'job | tail -5 g.log' 'job | sed -f s.sed' 'job | sort -c | tail -5' 'job | tail -5 | cut -c1-9' 'nice grep nothing g.log | tail -5'
   # the statement before the echo is not the job
   'job; end=$(date +%s); echo "exit $?"' 'job; end=5; echo "exit $?"' 'x=$(job); echo "exit $?"' 'export X=$(job); echo "exit $?"' 'export X=5; echo "exit $?"' 'A=1 B="x y"; echo "exit $?"' 'job; set -o pipefail; echo "exit $?"'
+  # a word that is no command name, after a set -o pipefail that does not lead
+  $'cd .\nset -o pipefail\n[ -f g.log ]; echo "exit $?"'
+  # another $?, also in single quotes: the inner echo already lost the code
+  "bash -c 'job; echo \$?'; echo \$?" "bash -c 'job; echo \${?}'; echo \$?" "bash -c 'job; echo \$?' | tail -5" "job; echo \$?; grep '\$?' g.log"
 )
 for c in "${GENERIC[@]}"; do
   bgx "$c" ""; formof
   case "$out" in *"hides its exit code"*"For this command"*) no "parts offered: $c -> $out" ;; *"hides its exit code"*) [ -z "$form" ] && ok "generic: $c" || no "generic: $c -> $form" ;; *) no "generic, not refused: $c -> $out" ;; esac
+done
+
+echo "an error inside safe() is still a refusal, with the generic text"
+for f in true false; do
+  out="$(jq -nc --argjson f $f '{tool_name:"Bash",tool_input:{command:"sleep 90; job; echo $?",run_in_background:$f}}' |
+    python3 -c 'import sys; exec(open(sys.argv[1]).read().replace("\nmain()\n", "\ndef safe(cmd): raise TypeError\nmain()\n"))' "$KIT/wait-guard.py")"
+  case "$out" in *"safe form"*) no "safe() raises, background $f: a form $out" ;; *'"deny"'*"hides its exit code"*) ok "safe() raises, background $f: refused" ;; *) no "safe() raises, background $f: let through $out" ;; esac
 done
 
 echo "the form next to its original: the same commands run, the job's own exit code"

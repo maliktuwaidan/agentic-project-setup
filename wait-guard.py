@@ -51,8 +51,8 @@ PLAIN = re.compile(r"&&(?![ \t]*\n)|\|(?!\||[ \t]*\n)|\$(?:\w|\?|\{\w+\})|\d?>>?
 WORD = re.compile(r"\s*(?:\w+=[^\s<>]*(?:\s+|$))*(?!\d+[<>])([\w.+-]+(?=[\s<>&]|$)|[^\s<>&=]*/[^\s<>]*|$)")   # the command name; "": assignments
 SHELL = set(". alias bg break builtin case command continue coproc do done elif else enable esac eval exec exit fg fi for function if in "
             "return select set shopt source then time trap until while".split())   # words that change how the rest runs
-NAMES = re.compile(r"\$\{?(?:rc|_)\b|\b(?:IFS|PIPESTATUS|SHELLOPTS)\b")   # these read differently in the form
-LEAD = re.compile(r"\s*set -o pipefail[ \t]*(?:;|\n|&&)")
+NAMES = re.compile(r"\$\{?(?:rc|_)\b|\$\{\?|\b(?:IFS|PIPESTATUS|SHELLOPTS)\b")   # these read differently in the form
+LEAD = re.compile(r"\A\s*set -o pipefail[ \t]*(?:;|\n|&&)")
 SAY = re.compile(r"[ \t]*((?:echo|printf)[ \t][^&|<>]*(?:>&2)?)\s*")
 IDLE = re.compile(r"\s*(?:cd|chmod|cp|declare|export|false|kill|let|ln|local|mkdir|mv|read|readonly|rm|set|sleep|test|touch|true|typeset|unset|wait)\b")
 # filters that read to the end and do not fail on a good run
@@ -130,15 +130,14 @@ def safe(cmd):
     if len(cmd) > MAX_FORM:
         return ""
     flat = SIMPLE.sub(lambda m: "%" * len(m[0]), cmd)   # same length: a position in it is a position in cmd
-    seen = SIMPLE.sub(lambda m: m[0] if m[0][0] == '"' else "%" * len(m[0]), cmd)
     names = [WORD.match(s) for p in stages(LEAD.sub("", flat, count=1)) for s in p]
     if PLAIN.sub("", flat) or NAMES.search(cmd) or not all(n and n[1] not in SHELL for n in names):
         return ""
-    start, m, last, core = "", None, seen.rfind("$?"), flat.rstrip(" \t\n;")
+    start, m, last, core = "", None, cmd.rfind("$?"), flat.rstrip(" \t\n;")
     if last >= 0:
         at, stop = max(flat.rfind(";", 0, last), flat.rfind("\n", 0, last)), re.compile(r"[;\n]|\Z").search(flat, last).start()
         m, core, rest = SAY.fullmatch(flat, at + 1, stop), flat[:max(at, 0)].rstrip(" \t\n;"), flat[stop:].rstrip(" \t\n;")
-        if not m or "$?" in seen[:at] or re.search(r"\\[\\\"$]", cmd[at:stop]) or re.search(r"\brc\b", cmd[:at] + cmd[stop:]) \
+        if not m or "$?" in cmd[:at] or re.search(r"\\[\\\"$]", cmd[at:stop]) or re.search(r"\brc\b", cmd[:at] + cmd[stop:]) \
                 or "&&" in rest or not all(READER.match(s) for p in stages(rest) for s in p):
             return ""   # not a plain echo, another $?, rc in use, or more than plain reads after it
     lines = re.split(r"[;\n]", core)
@@ -193,11 +192,17 @@ def main():
         d = json.load(sys.stdin)
         if os.environ.get("AGENT_WAIT_GUARD") == "0" or d.get("tool_name") != "Bash" or d.get("agent_id"):
             return
-        cmd = d["tool_input"]["command"]
-        if d["tool_input"].get("run_in_background"):
-            reason = MASK + safe(cmd) if masked(cmd) else ""
-        else:   # sent again in the background it meets masked(): say that too, in one refusal
-            reason = WAIT + (" " + MASK + safe(cmd) if masked(cmd) else "") if waits(cmd) else ""
+        cmd, reason = d["tool_input"]["command"], ""
+        if not d["tool_input"].get("run_in_background"):   # sent again in the background it meets masked(): say that too, in one refusal
+            if not waits(cmd):
+                return
+            reason = WAIT + " "
+        if masked(cmd):
+            reason += MASK
+            try:
+                reason += safe(cmd)
+            except Exception:   # no form, but still refused
+                pass
         if reason:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                               "permissionDecision": "deny", "permissionDecisionReason": reason}}))
