@@ -147,15 +147,15 @@ def scan(days, project):
             row = dict(row, audited=False)   # an older kit kept the mark when the session went on: audit it again
         same = sid in idx and row.get("mtime") == mt
         about = {k: row[k] for k in ("app", "cwd", "titles")} if same and "app" in row else hl.facts(f)
-        if same and row.get("lmtime", 0) == lmt:
+        if same and row.get("lmtime", 0) == lmt and row.get("rules") == hr.RULES:
             idx[sid] = row
         else:
             a = hr.analyse(f, live(sid))
             a["repo"], end, seen = root, a["metrics"]["end"], row.get("audited_end") or row.get("end") or 0
             jsave(os.path.join(STATE, s, sid + ".json"), a)
-            idx[sid] = {"mtime": mt, "lmtime": lmt, "end": end, "ids": sorted({x["id"] for x in a["findings"]}),
+            idx[sid] = {"mtime": mt, "lmtime": lmt, "rules": hr.RULES, "end": end, "ids": sorted({x["id"] for x in a["findings"]}),
                         "audited": False, "fp": row.get("fp", []), "repo": root}
-            if row.get("audited") and (end or 0) <= seen:   # else it went on after its audit: audit it again
+            if row.get("audited") and (same or (end or 0) <= seen):   # else it went on after its audit: audit it again
                 idx[sid].update(audited=True, audited_on=row.get("audited_on", ""), audited_end=seen)
         idx[sid].update(about)
         for t in spots.get(sid, set()) - {s}:   # one row per session
@@ -165,6 +165,9 @@ def scan(days, project):
     here = {os.path.basename(f)[:-6] for f in files}
     for s, idx in done.items():
         prune(s, idx, here)
+        for sid, r in jload(os.path.join(STATE, s, "index.json"), {}).items():   # a `done` during this scan is kept
+            if sid in idx and r.get("audited") and (idx[sid].get("end") or 0) <= (r.get("audited_end") or 0):
+                idx[sid].update({k: r[k] for k in ("audited", "audited_on", "audited_end", "fp") if k in r})
         jsave(os.path.join(STATE, s, "index.json"), idx)
     for f in glob.glob(os.path.join(STATE, "live", "*.jsonl")):
         if os.path.getmtime(f) < time.time() - LIVE_DAYS * 86400:

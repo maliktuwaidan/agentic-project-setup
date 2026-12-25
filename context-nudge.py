@@ -9,8 +9,8 @@ starts with a tag and passes. Status notes before a typed prompt are cut first; 
 adds one detach line.
 PostToolUse: the reminder line on the owner's answer to a question, a detach line on the session-start tool, else in the
 main session one line per 50k step past AGENT_CONTEXT_NUDGE.
-PreToolUse, main session only: over AGENT_CONTEXT_GATE (250000; decision 59) an Agent, a Workflow and `agent-forge pr land`
-are refused with the hand-off to a fresh session; a review agent passes (REVIEWER, REVIEW_TASK), a fork never.
+PreToolUse, main session only: over AGENT_CONTEXT_GATE (250000; decision 59) an Agent, a Workflow, `agent-forge pr land`,
+an Edit and a Write are refused with the hand-off to a fresh session; reviews, notes and temp files pass (context_gate.py).
 ExitPlanMode over AGENT_CONTEXT_PLAN (100000) is refused once per session unless a question since the last compaction
 offered a fresh session. The session-start tool gets a list of the repo's worktrees, never a refusal.
 Values: 150000, 150k or 0.5M; 1 to 999 means thousands; anything else is the default."""
@@ -33,20 +33,10 @@ STARTED = re.compile(r"session_id\W{1,6}(local_[\w-]+)")   # "(session_id: local
 KIDS = re.compile(r"(?:\bas session |\byou started \()(local_[\w-]+)")   # app notes: a clicked card, a started session's turn note
 DETACH = ("Session {} started from this one: detach it in this turn (detach_session) unless a named later step in this session "
           "needs its result; if its brief does not say it reports to the owner, tell it so (token-cost section 1).")
-LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?agent-forge\s+pr\s+land\b")   # at a command start: a grep or echo of it passes
-GATE = ("Context is {}k tokens (over {}k): no new agent, workflow or ship from this session. Hand off instead: write what is done "
-        "and what is left to the plan or state file, then a fresh session that reads only that file does the rest (start_session, "
-        "or hand_off_to_session), or ask the owner (wrap-up or the question tool) (token-cost section 1). A review still runs: "
-        "an Agent call passes when its subagent_type holds a word starting \"review\" (pr-reviewer, code-reviewer, "
-        "differential-review:...) or its description starts with \"Review\" or \"Re-review\" (also after Code, Spec, Security, "
-        "Quality, Final or Branch); a fork never (token-cost section 4).")
 PLAN = ("Context is {}k tokens (over {}k) and no question offered a fresh session. Every build call re-reads the whole context: "
         "a plan approved at 254k and built in the same session cost about 65M tokens. Ask the owner first (AskUserQuestion): "
         "\"Fresh session on the plan path (recommended)\" or \"Build here\". Then call ExitPlanMode again, it passes (DETAIL 2.5).")
 FRESH = re.compile(r"(?i)\b(?:fresh|new)\s+(?:[\w-]+\s+)?session")
-REVIEWER = re.compile(r"(?i)(?:^|[^a-z])review")   # pr-reviewer, x:code-reviewer, differential-review:...; not preview
-REVIEW_TASK = re.compile(r"(?i)\s*(?:(?:code|spec|security|quality|final|branch)\s+)?(?:re-?)?review\b")   # "Re-review Task 2"; not "Fix review findings"
-# shortcut: both rules trust the model's own label ("Review and fix ..." passes); the gate is a cost control, tighten if misused
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 
 
@@ -120,15 +110,12 @@ def main_session(hook):
 
 
 def gate(hook, limit):
-    """PreToolUse: the refusal dict for a dispatch or ship tail in the main session over limit, else None."""
-    name, inp = hook.get("tool_name"), hook.get("tool_input")
-    inp = inp if isinstance(inp, dict) else {}   # a malformed input is judged as empty: an Agent is refused, not passed
-    cmd, kind, desc = inp.get("command"), str(inp.get("subagent_type") or "").lower(), str(inp.get("description") or "")
-    if name not in ("Agent", "Workflow") and not (name == "Bash" and isinstance(cmd, str) and LAND.search(cmd)):
+    """PreToolUse: the refusal dict for a dispatch, ship tail or edit in the main session over limit, else None."""
+    try:
+        from context_gate import GATE, gated   # installed beside this hook
+    except Exception:   # missing, empty or half-copied (SyntaxError): only this gate is off, the other refusals, lists and reminders still run
         return None
-    if name == "Agent" and kind != "fork" and (REVIEWER.search(kind) or REVIEW_TASK.match(desc)):   # reviews are never cut
-        return None
-    ctx = context_tokens(hook["transcript_path"]) if main_session(hook) else None
+    ctx = context_tokens(hook["transcript_path"]) if main_session(hook) and gated(hook) else None
     if ctx is None or ctx <= limit:
         return None
     return deny(GATE.format(ctx // 1000, limit // 1000))
@@ -260,7 +247,7 @@ def in_turn(hook, limit):
     except OSError:
         return
     cap = limit_of("AGENT_CONTEXT_GATE", 250000)
-    who = "fresh session (start_session; agents are refused here)" if 0 < cap < ctx else "fresh agent"
+    who = "fresh session (start_session; agents and edits are refused here)" if 0 < cap < ctx else "fresh agent"
     msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). Hand the rest of this task to a {who} with a "
            "done-and-left note: what is done, what is left, the uncommitted state.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}))
