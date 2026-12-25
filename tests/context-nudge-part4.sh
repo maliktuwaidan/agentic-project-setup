@@ -51,7 +51,9 @@ for p in "$C/plans/a.md" "$C/projects/p/memory/a.md" "$C/agent-stack/lessons-inb
   redit "$T/g251.jsonl" Edit "$p" '{}' CLAUDE_CONFIG_DIR="$C"; quiet && ok "edit gate: symlinked folder passes (${p/#$T/T})" || no "edit gate symlinked $p: ($rc) $out"
 done
 redit "$T/g251.jsonl" Edit "$C/plans/a.md" '{}' CLAUDE_CONFIG_DIR="$T/cfg2"; quiet && ok "edit gate: symlinked config folder, path by its real name passes" || no "edit gate config link: ($rc) $out"
-for p in "$C/skills/a.md" "$C/plans/../skills/a.md" "$C/projects/p/memory/../../../skills/a.md" "$C/agent-stack/other.md"; do
+# the system resolves skills/.. to the parent of the link's target, /w/s: the text alone would name Claude's own folder
+for p in "$C/skills/a.md" "$C/plans/../skills/a.md" "$C/projects/p/memory/../../../skills/a.md" "$C/agent-stack/other.md" \
+  "$C/skills/../plans/a.py" "$C/skills/../projects/p/memory/a.md"; do
   redit "$T/g251.jsonl" Edit "$p" '{}' CLAUDE_CONFIG_DIR="$C"; denied && ok "edit gate: no way out through .. (${p/#$T/T})" || no "edit gate, way out $p: ($rc) $out"
 done
 # A path no tool can open is refused, not passed: too long, a NUL, half a surrogate pair (raw JSON: jq would repair it)
@@ -59,16 +61,18 @@ long="$(printf 'a%.0s' {1..4100})"
 for p in "/w/plans/$long.md" "/tmp/$long"; do
   redit "$T/g251.jsonl" Edit "$p"; denied && ok "edit gate: over 4096 characters refused (${p:0:8})" || no "edit gate long ${p:0:8}: ($rc) ${out:0:200}"
 done
+redit "$T/g251.jsonl" Edit a.md "{\"cwd\":\"/w/plans/$long\"}"; denied && ok "edit gate: over 4096 characters with the cwd refused" || no "edit gate long cwd: ($rc) ${out:0:200}"
 for p in '/tmp/a\u0000b.md' '/w/app/plans/\ud800.md' '/tmp/\ud800'; do
   out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"},"transcript_path":"%s","session_id":"g","cwd":"/"}' "$p" "$T/g251.jsonl" \
     | env XDG_STATE_HOME="$T/state" "${H[@]}" "${N[@]}" 2>&1)"; rc=$?
   denied && ok "edit gate: unusable path refused ($p)" || no "edit gate unusable $p: ($rc) $out"
 done
-# The module missing or empty beside the hook: only the gate is off, silently; plan refusal, worktree list and reminder still work
+# The module missing, empty or half-copied beside the hook: only the gate is off, silently; plan refusal, worktree list and reminder still work
 mkdir -p "$T/alone"; cp "$KIT/context-nudge.py" "$T/alone/agent-context-nudge"; WITH=("${N[@]}"); N=(python3 "$T/alone/agent-context-nudge")
 "${G[@]}" -C "$T/repo" worktree prune; "${G[@]}" -C "$T/repo" worktree add -q "$T/wt2" fix/four-fixes
-for m in missing empty; do
+for m in missing empty truncated; do
   [ "$m" = missing ] || : > "$T/alone/context_gate.py"
+  [ "$m" != truncated ] || head -c 600 "$KIT/context_gate.py" > "$T/alone/context_gate.py"   # cut inside GATE: a SyntaxError
   redit "$T/g251.jsonl" Edit /w/app/main.py; quiet && ok "module $m: Edit passes, silent" || no "module $m, Edit: ($rc) $out"
   rpre "$T/g251.jsonl" Agent '{"prompt":"x"}'; quiet && ok "module $m: Agent passes, silent" || no "module $m, Agent: ($rc) $out"
   rplan "$T/p254.jsonl" "m-$m"; pdenied 254k && ok "module $m: the plan refusal still works" || no "module $m, plan: ($rc) $out"

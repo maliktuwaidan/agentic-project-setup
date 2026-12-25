@@ -113,7 +113,7 @@ def gate(hook, limit):
     """PreToolUse: the refusal dict for a dispatch, ship tail or edit in the main session over limit, else None."""
     try:
         from context_gate import GATE, gated   # installed beside this hook
-    except ImportError:   # missing or empty: only this gate is off, the other refusals, lists and reminders still run
+    except Exception:   # missing, empty or half-copied (SyntaxError): only this gate is off, the other refusals, lists and reminders still run
         return None
     ctx = context_tokens(hook["transcript_path"]) if main_session(hook) and gated(hook) else None
     if ctx is None or ctx <= limit:

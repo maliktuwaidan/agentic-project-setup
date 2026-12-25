@@ -25,19 +25,23 @@ CLAUDE = re.compile(r"/(?:plans/.|projects/[^/]+/memory/.|agent-stack/lessons-in
 
 def note(path, cwd):
     """True for a file the hand-off itself needs. Judged on the real path: neither `..` nor a symlink leads out of temp.
-    Claude's own folders also match by their written name, `..` folded: plans or memory may be a symlink to another disk."""
-    if not isinstance(path, str) or not path or len(path) > 4096:   # over PATH_MAX no tool can open it, and NOTE is quadratic
+    Claude's own folders also match by their written name (plans or memory may be a symlink to another disk), unless it holds
+    a `..`: behind a symlink that leads elsewhere than the text says."""
+    if not isinstance(path, str) or not path:
         return False
     try:
         full = os.path.join(cwd if isinstance(cwd, str) else "", os.path.expanduser(path))
+        if len(full) > 4096:   # over PATH_MAX no tool can open it, and NOTE is quadratic
+            return False
         p = os.path.realpath(full)
     except ValueError:   # a NUL or half a surrogate pair: no file has that name
         return False
     if any(p.startswith(os.path.realpath(d) + os.sep) for d in ("/tmp", "/var/tmp", os.environ.get("TMPDIR")) if d):
         return True
     home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    written = p if ".." in full.split(os.sep) else os.path.normpath(full)
     own = any(f.startswith(h + os.sep) and CLAUDE.match(f[len(h):])
-              for h in (os.path.realpath(home), os.path.normpath(home)) for f in (p, os.path.normpath(full)))
+              for h in (os.path.realpath(home), os.path.normpath(home)) for f in (p, written))
     return bool(own or "/docs/lessons/" in p or NOTE.search(p))
 
 
