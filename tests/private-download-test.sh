@@ -56,6 +56,7 @@ for n in gitleaks lefthook; do
   [ "$rc" != 0 ] && grep -q "cannot unpack .*$n" "$T/out" && [ -z "$(ls -A "$TMPDIR")" ] \
     && ok "broken $n archive: stops, nothing left behind" || no "broken $n rc=$rc, left '$(ls -A "$TMPDIR")': $(tail -1 "$T/out")"
 done
+[ "$("$BIN_DIR/lefthook" 2>&1)" = lefthook ] && ok "broken archives: the installed lefthook still runs" || no "the installed lefthook is gone"
 
 # no script or generated workflow names a file directly in /tmp
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"
