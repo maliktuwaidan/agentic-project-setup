@@ -158,14 +158,13 @@ SAFE=(   # command, safe form
   "$(printf 'cd /x\nmake gate\n  echo EXIT:$?')" "$(printf 'cd /x\nmake gate\n  rc=$?; echo EXIT:$rc; exit $rc')"
   "make gate; printf 'rc=%s\\n' \$? >&2" "make gate; rc=\$?; printf 'rc=%s\\n' \$rc >&2; exit \$rc"
   'make gate; echo "it'"'"'s $?s, $?"; ' 'make gate; rc=$?; echo "it'"'"'s ${rc}s, $rc"; exit $rc'
-  "$(printf 'python3 - <<EOF\nmake; echo $?\nEOF\necho "exit $?"')" "$(printf 'python3 - <<EOF\nmake; echo $?\nEOF\nrc=$?; echo "exit $rc"; exit $rc')"
   'make gate 2>&1 | tee g.log' 'set -o pipefail; make gate 2>&1 | tee g.log'
   'cd /x && make gate 2>&1 | tail -5' 'set -o pipefail; cd /x && make gate 2>&1 | tail -5'
   'make gate 2>&1 | tail -5; echo "exit $?"' 'set -o pipefail; make gate 2>&1 | tail -5; rc=$?; echo "exit $rc"; exit $rc'
   'cd a && make gate | tail -5' 'set -o pipefail; cd a && make gate | tail -5'
   # only reads after the echo
   'make gate > g.log 2>&1; echo "exit $?"; tail -5 g.log' 'make gate > g.log 2>&1; rc=$?; echo "exit $rc"; tail -5 g.log; exit $rc'
-  "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n# the end\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done; exit $rc')"
+  "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done; exit $rc')"
   'make gate 2>&1 | tee g.log; echo "exit $?"; grep FAIL g.log | head -3' 'set -o pipefail; make gate 2>&1 | tee g.log; rc=$?; echo "exit $rc"; grep FAIL g.log | head -3; exit $rc'
   'make gate > g.log; echo rc=$?; tail g.log' 'make gate > g.log; rc=$?; echo rc=$rc; tail g.log; exit $rc'
   "make gate; echo \$?; awk '{print \$1; n++}' g.log" "make gate; rc=\$?; echo \$rc; awk '{print \$1; n++}' g.log; exit \$rc"
@@ -188,16 +187,14 @@ GENERIC=(   # refused, no exact form: the generic text only
 for c in "${GENERIC[@]}"; do bgx "$c" ""; formof; grep -q '"deny"' <<<"$out" && [ -z "$form" ] && ok "generic text: $c" || no "generic text: $c -> $out"; done
 pad="$(printf 'x%.0s' $(seq 1600))"
 bgx "make $pad | tail -5; echo \"exit \$?\"" ""; formof
-[ -z "$form" ] && [ ${#out} -lt 1500 ] && grep -qF 'start it with `set -o pipefail; ` and end it with `rc=$?; echo \"exit $rc\"; exit $rc`' <<<"$out" && ok "a long command: only the new parts" || no "long command -> $out"
-bgx "make $pad; echo \"exit \$?\"; tail g.log" ""; formof
-[ -z "$form" ] && grep -qF 'put `rc=$?; echo \"exit $rc\"` in place of the echo and end it with `; exit $rc`' <<<"$out" && ok "a long command with a read at the end: only the new parts" || no "long command with a read -> $out"
+[ -z "$form" ] && [ ${#out} -lt 1500 ] && grep -q '"deny"' <<<"$out" && ! grep -q 'For this command' <<<"$out" && ok "a long command: the generic text" || no "long command -> $out"
 run 'timeout 170 tail --pid=4 -f /dev/null; make gate; echo "exit $?"'; formof
 denied && [ "$form" = 'timeout 170 tail --pid=4 -f /dev/null; make gate; rc=$?; echo "exit $rc"; exit $rc' ] && ok "foreground wait that also hides its code: the form to send in the background" || no "foreground and masked -> $out"
 echo "the offered form runs: same output, the real exit code"
 for n in 0 3; do
   J="sh -c 'echo out; exit $n'"
-  for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" "$(printf 'sh <<EOF\necho out; exit %s\nEOF\necho "exit $?"' "$n")" \
-    "$J > $T/r.log 2>&1; echo \"exit \$?\"; tail -5 $T/r.log" "$(printf '%s > %s 2>&1\necho "exit $?"\n# look\ngrep -c nothing %s; cat %s | sort\n' "$J" "$T/r.log" "$T/r.log" "$T/r.log")"; do
+  for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" \
+    "$J > $T/r.log 2>&1; echo \"exit \$?\"; tail -5 $T/r.log" "$(printf '%s > %s 2>&1\necho "exit $?"\n\ngrep -c nothing %s; cat %s | sort\n' "$J" "$T/r.log" "$T/r.log" "$T/r.log")"; do
     bgx "$c" ""; formof; was="$(bash -c "$c")"; got="$(bash -c "$form")"; rc=$?
     case "$c" in *'| tail'*echo*) was="${was%0s}${n}s" ;; esac   # the filter's 0 becomes the job's own code
     [ -n "$form" ] && [ "$rc" = "$n" ] && [ "$got" = "$was" ] && ok "runs, exit $n: $form" || no "runs, exit $n: $form -> ($rc) $got"

@@ -55,6 +55,18 @@ GENERIC=(
   'readonly rc=5; job; echo "exit $?"'
   "trap 'echo \"trap \$?\"' EXIT; job; echo \"exit \$?\""
   $'cat <<EOF\njob\necho $?'
+  # outside the small allowed shape, even where a form could be right
+  $'job <<E\nx\nE\necho "exit $?"' $'job <<E | tail -5\nx $(ls nofile | sort)\nE' $'job <<\'E\' 2>&1 | tee o.log\nx\nE' 'job <<< "x"; echo "exit $?"'
+  $'# the job\njob\necho "exit $?"' $'job;# note\necho "exit $?"; cat g.log' $'job; echo "exit $?"\n# the end\ncat g.log'
+  '(deploy; job) | tail -5' '(job); echo "exit $?"' '{ job; } > o.log; echo "exit $?"' '((1 << 2)); job | tail -5' 'job {a,b}; echo "exit $?"' 'f() { ls nofile | sort; }; f | tail -5'
+  $'job 2>&1 |\n  tee o.log; echo "exit $?"' $'job \\\n  | tee o.log' 'job |& tee o.log' 'job & deploy | tail -5' $'job | tail -5 &&\ndeploy; echo "exit $?"'
+  'if job; then echo ok; fi > o.log; echo "exit $?"' 'for i in 1 2; do job $i; done > o.log 2>&1; echo "exit $?"' 'time job; echo "exit $?"' '[[ -n x ]] && job; echo "exit $?"'
+  'command eval "ls nofile | sort"; deploy | tail -5' '"set" -e; job; deploy | tail -5' '>/dev/null set -e; job; deploy | tail -5' 'A=1 2>/dev/null set -e; job; deploy | tail -5' 'A=1> f set -e; job; deploy | tail -5' 'A=/x "eval" "$B"; deploy | tail -5' '$X; deploy | tail -5' 'exec 2>&1; job | tail -5'
+  'IFS=3; job; echo "exit $?"' 'job; echo "$_ $?"' 'export SHELLOPTS; job | tail -5' 'job; echo "\$? $?"' 'job "${x:-$(deploy)}"; echo "exit $?"'
+  # filters that may stop early, read a file of their own or end with a code of their own
+  'job | tail -5 g.log' 'job | sed -f s.sed' 'job | sort -c | tail -5' 'job | tail -5 | cut -c1-9' 'nice grep nothing g.log | tail -5'
+  # the statement before the echo is not the job
+  'job; end=$(date +%s); echo "exit $?"' 'job; end=5; echo "exit $?"' 'x=$(job); echo "exit $?"' 'export X=$(job); echo "exit $?"' 'export X=5; echo "exit $?"' 'A=1 B="x y"; echo "exit $?"' 'job; set -o pipefail; echo "exit $?"'
 )
 for c in "${GENERIC[@]}"; do
   bgx "$c" ""; formof
@@ -70,7 +82,7 @@ deploy() { echo "deploy $*" >> calls; }
 EOF
 runs() { : > "$T/run/calls"; W="$T/run" N="$2" bash -c "$(cat "$T/run/lib")"$'\n'"$1" > "$T/run/out" 2>&1 < /dev/null; code=$?; calls="$(cat "$T/run/calls")"; }
 for c in 'job a; echo "exit $?"' 'cd . && job a > o.log 2>&1; echo "exit $?"; tail -5 o.log' 'job a 2>&1 | tee o.log' 'cd . && job a 2>&1 | tail -5' 'deploy; job a | sort | tail -5; echo "exit $?"' \
-  'deploy && job a; echo "exit $?"; cat calls | sort' 'set -o pipefail; job a | tee o.log; echo "exit $?"' '(deploy; job a) | tail -5' $'job a <<E | tail -5\nx; echo $HOME | cat\nE' $'deploy one\n# the job\njob a > o.log 2>&1\necho "exit $?"\ngrep -c nothing o.log'; do
+  'deploy && job a; echo "exit $?"; cat calls | sort' 'set -o pipefail; job a | tee o.log; echo "exit $?"' 'X="a b" Y=1; export X; X=2 job "$X" "*.log" < /dev/null | tee -a "o.log" | tail -n 5 2>&1' 'job "a \"b\"; c | $X" '"'d # e \$(f)'"' &> o.log; echo "it'"'"'s ${X} $?s"' $'deploy one\n\njob a > o.log 2>&1\necho "exit $?"\ngrep -c nothing o.log'; do
   bgx "$c" ""; formof
   for n in 0 3; do
     runs "$c" "$n"; was="$calls"; runs "$form" "$n"
@@ -83,6 +95,10 @@ allow 'timeout --signal INT 30 tail -f a'
 allow 'timeout --kill-after 5 --signal INT 30 tail -f a'
 deny 'timeout --signal INT 90 tail -f a'
 deny 'timeout --signal=INT 90 tail -f a'
+
+echo "a tail that only takes the output of another command is no wait"
+for c in 'tail -5 $(ls -F d)' 'tail -5 $(cat -f x)' 'tail -5 <(sort -f x)' 'tail -5 `ls -F d`' 'tail -5 $(ls -F $(cat -f x))' 'tail -5 $(ls -F d | head -1)'; do allow "$c"; done
+for c in 'tail -f $(ls d)' 'tail $(ls -t d) -f' 'tail -5 <(sort x) --follow' 'x=$(cd d; tail -f g.log)'; do deny "$c"; done
 
 echo "many heredoc starts stay fast"
 rep() { local s; printf -v s '%*s' "$1" ''; printf '%s' "${s// /$2}"; }
