@@ -137,6 +137,67 @@ def bug_report(p, calls, edit):
     return bool(BUG.search(p["text"])) and not any(c["name"] in edit and c["line"] < p["line"] for c in calls)
 
 
+REFUSED = re.compile(r"\s*(<\w+>\s*)?PreToolUse:")   # C1 C2 C3 C5 C6: a hook refused the call, its command never ran
+
+
+def merged(spans):
+    """Overlapping (start, end) spans joined, so that shared time counts once."""
+    out = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def waits(live, threads):
+    """D8: one event per owner notice, and the spans of the calls that waited on a permission card."""
+    m, ev, spans = threads[0], [], []
+    stamps = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])
+    calls = [c for th in threads for c in th["calls"] if c["ts"] and c["rts"]]
+    for e in live:
+        t, kind = e.get("ts"), e.get("notification_type")
+        if e.get("hook_event_name") != "Notification" or kind not in ("permission_prompt", "idle_prompt") or not t:
+            continue
+        a, b = t, next((s for s in stamps if s > t), t)
+        on = [c for c in calls if c["ts"] <= t <= c["rts"]] if kind == "permission_prompt" else []
+        if on:   # a notice names no call; the app sends it about 6 s after the card opens
+            c = min(on, key=lambda c: abs(t - c["ts"] - 6))
+            a, b = c["ts"], c["sts"] if (c.get("sts") or 0) >= t else c["rts"]   # call-started: the card was answered, the command runs
+            spans.append((a, b))
+        ev.append((t, 0, "hook", f"{kind} {int(b - a)} s"))
+    return ev, spans
+
+
+def blocked(th, at):
+    """A11: from each refusal to the end of the next good call of this thread, or to its last record."""
+    calls, out = [c for c in th["calls"] if c["ts"] and c["rts"]], []
+    last = max([x["ts"] for x in th["msgs"] + th["prompts"] if x["ts"]] + [c["rts"] for c in calls] + at)
+    for t in at:
+        t = max((c["rts"] for c in calls if c["ts"] == t and c["err"]), default=t)
+        out.append((t, next((c["rts"] for c in calls if c["ts"] >= t and not c["err"]), last)))
+    return merged(out)
+
+
+def costs(threads, out, cards, idle):
+    """Tokens and seconds of each finding: first to last event, but A11 per refusal and D8 the time its cards were open."""
+    every = [x for th in threads for x in th["msgs"]]
+    main = sorted({x["ts"] for x in every + threads[0]["prompts"] if x["ts"]})
+    for f in out:
+        at, msgs, st, spans = f.pop("at", []), every, main, [(f["t0"], f["t1"] or f["t0"])] if f["t0"] else []
+        if f["id"] == "A11" and at:
+            label = f["evidence"][0]["file"]
+            th = next((x for x in threads[1:] if os.path.basename(x["path"]) == label), threads[0])
+            msgs, spans = th["msgs"], blocked(th, at)
+            st = sorted({x["ts"] for x in msgs + th["prompts"] + th["calls"] if x["ts"]} | {c["rts"] for c in th["calls"] if c["rts"]} | set(at))
+        f["tokens"] = sum(x["ctx"] for x in msgs if x["ts"] and any(a <= x["ts"] <= b for a, b in spans))
+        f["seconds"] = int(sum(y - x for x, y in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
+                               if y - x <= idle and any(a <= x and y <= b for a, b in spans)))
+        if f["id"] == "D8" and cards:
+            f["seconds"] = int(sum(b - a for a, b in merged(cards)))   # the owner's wait is the cost here, however long
+
+
 def overlaps(threads, edit):
     """(file, agents) where two agents' first-to-last edits of one file overlap in time."""
     own = {}

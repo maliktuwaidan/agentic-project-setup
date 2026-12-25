@@ -107,6 +107,47 @@ def timing(P, A, B0, live):
     g.save(f"{P}/-a/rel4/subagents/agent-a.jsonl")   # a subagent thread: no B5
 
 
+def costs(P, A, B0, live):
+    """What A11 and D8 cost, and refused checks that never ran. B0 is a whole second: the shown seconds are exact."""
+    no = "PreToolUse:Bash hook error: Blocked: not this way"
+    def session(sid):
+        v = S(sid, A, B0); v.prompt("tidy up"); return v
+    sh = lambda v, cmd, res="ok", err=False, **kw: v.call("Bash", {"command": cmd}, res, err, **kw)
+    v = session("blk1")   # A11: two refusals far apart, each with its retry (20 s, one message), 20 reads between them
+    for k in "ab":
+        sh(v, f"tidy {k}", no, True); sh(v, f"tidy -n {k}")
+        for i in range(20):
+            v.call("Read", {"file_path": f"{A}/{k}{i}.md"}, f"{k}{i}")
+    v.save(f"{P}/-a/blk1.jsonl")
+    v = session("blk2")   # two refusals in a row, then one good call: the shared 20 s count once
+    sh(v, "tidy a", no, True); sh(v, "tidy b", no, True); sh(v, "ls"); v.say("done"); v.save(f"{P}/-a/blk2.jsonl")
+    v = session("blk3")   # no good call after it: to the last record, without the night
+    sh(v, "tidy a", no, True); v.say("blocked"); v.t += 4000; v.say("still blocked"); v.say("stop"); v.save(f"{P}/-a/blk3.jsonl")
+    v = session("blk4")   # a refusal in an agent: its own thread counts, not the calls of the main one
+    for i in range(20):
+        v.call("Read", {"file_path": f"{A}/m{i}.md"}, f"m{i}")
+    v.save(f"{P}/-a/blk4.jsonl")
+    g = S("blk4", A, B0); sh(g, "tidy a", no, True); g.say("gave up"); g.save(f"{P}/-a/blk4/subagents/agent-a.jsonl")
+    for sid, bad in (("ref1", (no, f"<tool_use_error>{no}</tool_use_error>")), ("ref2", ("FAIL one", "FAIL two"))):   # C2 C3 C5: refused checks, failed checks
+        v = session(sid)
+        for f, cmd, res in (("export.py", "npm test", bad[0]), ("tests/test_export.py", "npm test -- x", bad[1])):
+            v.call("Edit", {"file_path": f"{A}/{f}", "old_string": "a", "new_string": "b"}); sh(v, cmd, res, True)
+        v.save(f"{P}/-a/{sid}.jsonl")
+    note = lambda t, kind="permission_prompt": json.dumps({"hook_event_name": "Notification", "notification_type": kind, "ts": t}) + "\n"
+    for sid, kind in (("own1", "permission_prompt"), ("own2", "idle_prompt")):   # D8: a card open for 2000 s; the same times with an idle notice
+        v = session(sid); t = v.t + 16; sh(v, "tidy a", wait=2000); v.say("done"); v.save(f"{P}/-a/{sid}.jsonl")
+        open(f"{live}/{sid}.jsonl", "w").write(note(t, kind))
+    v, rows = session("own3"), ""   # two cards, 200 s of work between them; the second call ran 90 s after its card
+    for start, wait in ((None, 400), (500, 90)):
+        rows += note(v.t + 16); sh(v, f"tidy {wait}", wait=wait, start=start)
+        for i in range(10):
+            v.call("Read", {"file_path": f"{A}/{wait}{i}.md"}, f"{wait}{i}")
+    v.save(f"{P}/-a/own3.jsonl"); open(f"{live}/own3.jsonl", "w").write(rows)
+    v = session("own4"); t = v.t; v.call("Agent", {"prompt": "tidy"}, "done", wait=900); v.save(f"{P}/-a/own4.jsonl")   # the card of an agent's call
+    g = S("own4", A, t + 90); sh(g, "tidy a", wait=500); g.save(f"{P}/-a/own4/subagents/agent-a.jsonl")
+    open(f"{live}/own4.jsonl", "w").write(note(t + 106))
+
+
 def alarms(P, A, B0):
     w = S("s8", A, B0 + 4000)                                                                       # false alarms of the 2026-12-18 lessons
     w.prompt("test the wait guard: probe that it denies a loop")

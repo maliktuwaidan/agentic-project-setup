@@ -148,7 +148,7 @@ def hit(out, tid, ev, note="", need=0):
         return
     t = [e[0] for e in ev if e[0]]
     out.append({"id": tid, "name": TRIGGERS[tid][2], "home": TRIGGERS[tid][1], "count": len(ev), "note": note,
-                "t0": min(t) if t else None, "t1": max(t) if t else None,
+                "t0": min(t) if t else None, "t1": max(t) if t else None, "at": t,
                 "evidence": [{"line": e[1], "file": e[2], "text": clean(e[3])} for e in ev[:8]]})
 
 
@@ -186,7 +186,7 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     hit(out, "B1", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "auto_compact"])
     start = next((m["ctx"] for m in th["msgs"] if m["ctx"]), 0)   # the startup context is not this session's growth
     hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}, start {start}") for m in th["msgs"] if m["ctx"] - start > CTX_CAP][:1])
-    checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"])]
+    checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"]) and not hm.REFUSED.match(c["res"])]
     cid = {id(c) for c in checks}
     hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]])
     loops = {}
@@ -232,36 +232,28 @@ def analyse(main, live=()):
     hit(out, "D3", [(c["ts"], c["line"], "main", c["cmd"]) for c in m["calls"] if R["D3"].search(c["cmd"])])
     hit(out, "E1", [(None, 0, ",".join(v), f) for f, v in hm.overlaps(threads, EDIT)])
     hm.rules(threads, hit, out)
-    waits = []
-    stamps = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])
+    waits, cards = hm.waits(live, threads)
     for e in live:
         kind = e.get("hook_event_name")
-        if kind == "Notification" and e.get("notification_type") in ("permission_prompt", "idle_prompt") and e.get("ts"):
-            nxt = next((s for s in stamps if s > e["ts"]), e["ts"])
-            waits.append((e["ts"], 0, "hook", f"{e.get('notification_type')} {int(nxt - e['ts'])} s"))
-        elif kind == "StopFailure":
+        if kind == "StopFailure":
             out.append({"id": "A7", "name": TRIGGERS["A7"][2], "home": "G", "count": 1, "note": "hook", "t0": e.get("ts"), "t1": e.get("ts"),
                         "evidence": [{"line": 0, "file": "hook", "text": clean(e.get("error", ""))}]})
         elif kind == "PermissionDenied" and not hm.in_a1(e, threads, out):
             out.append({"id": "A6", "name": TRIGGERS["A6"][2], "home": "P", "count": 1, "note": "hook", "t0": e.get("ts"), "t1": e.get("ts"),
                         "evidence": [{"line": 0, "file": "hook", "text": clean(f"{e.get('tool_name', '')} {e.get('reason', '')}")}]})
     hit(out, "D8", waits)
+    hm.costs(threads, out, cards, IDLE_S)
     return {"session": m["session"] or os.path.basename(main)[:-6], "cwd": m["cwd"], "transcript": main,
-            "subagents": len(files) - 1, "metrics": metrics(threads, out), "findings": out}
+            "subagents": len(files) - 1, "metrics": metrics(threads), "findings": out}
 
 
-def metrics(threads, out):
+def metrics(threads):
     m = threads[0]
     t = sorted(x["ts"] for x in m["msgs"] + m["prompts"] if x["ts"])
     wall = t[-1] - t[0] if len(t) > 1 else 0
     idle = sum(b - a for a, b in zip(t, t[1:]) if b - a > IDLE_S)
     allmsgs = [x for th in threads for x in th["msgs"]]
     edit = next((c["ts"] for c in m["calls"] if c["name"] in EDIT and c["ts"]), None)
-    st = sorted({x["ts"] for x in allmsgs + m["prompts"] if x["ts"]})
-    for f in out:
-        f["tokens"] = sum(x["ctx"] for x in allmsgs if f["t0"] and x["ts"] and f["t0"] <= x["ts"] <= (f["t1"] or f["t0"]))
-        f["seconds"] = int(sum(b - a for a, b in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
-                               if f["t0"] and f["t0"] <= a and b <= (f["t1"] or f["t0"]) and b - a <= IDLE_S))
     return {"wall_s": int(wall), "active_s": int(wall - idle), "calls": len(m["msgs"]), "agent_calls": len(allmsgs) - len(m["msgs"]),
             "tokens": sum(x["ctx"] for x in allmsgs), "first_edit_s": int(edit - t[0]) if edit and t else None,
             "start": t[0] if t else None, "end": t[-1] if t else None}

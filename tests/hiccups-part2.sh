@@ -27,6 +27,27 @@ for c in "t8a n A8 classifier-denial" "t8b n A8 queue-hold" "t8c n A8 verdict-wa
          "shp3 y B5 deploy-over-ssh" "shp4 n B5 ship-at-150k" "img1 n A3 same-path-new-image" "img2 y A3 same-image-4-times"; do set -- $c
   fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"
 done
+
+echo "cost of a refusal and of an owner wait, refused checks"
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; from hiccup_fixtures import costs; costs(sys.argv[1], sys.argv[2], int(time.time()) - 9000, sys.argv[3])' \
+  "$T/home/.claude/projects" "$T/repo-a" "$XDG_STATE_HOME/agent-stack/hiccups/live"
+"${H[@]}" scan >/dev/null 2>&1
+while IFS='|' read -r sid want what; do has "$("${H[@]}" show "$sid" 2>&1)" "$want" "$sid $what"; done <<'EOF'
+blk1|x2 [G] time 40 s, tokens 40020 |A11: two far refusals do not span the gap
+blk2|x2 [G] time 40 s, tokens 40020 |A11: two close refusals count once
+blk3|x1 [G] time 20 s, tokens 60030 |A11: no good call after it, to the last record, idle left out
+blk4|x1 [G] time 10 s, tokens 20010 |A11: an agent's refusal counts in its own thread
+own1|x1 [GP] time 2000 s|D8: seconds of a long card
+own1|permission_prompt 2000 s|D8: text of a long card
+own2|x1 [GP] time 0 s|D8: an idle notice has no seconds
+own2|idle_prompt 2004 s|D8: an idle notice counts to the next record
+own3|x2 [GP] time 900 s|D8: two cards, without the work between them
+own3|permission_prompt 500 s|D8: a card ends where the command starts
+own4|permission_prompt 500 s|D8: the agent's call, not the Agent call around it
+EOF
+for c in "ref1 n C2" "ref1 n C3" "ref1 n C5" "ref1 y C6" "ref1 y A11" "ref2 y C2" "ref2 y C3" "ref2 y C5" "ref2 n C6"; do set -- $c
+  fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $1 refused or failed checks: $2" || no "$3 $1 refused or failed checks: want $2, got $r"
+done
 for p in 'sudo + " -u" * 200 + " ls;"' 'sudo + " -u x" * 200 + " ls"' 'sudo + " -n" * 200 + " ls"' '"a run -- " * 200 + "ls"' '"A=1 " * 200 + "ls"' '"timeout 5 " * 200 + "ls"' '"git push " * 200 + "x"'; do
   t="$(PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 timeout 5 python3 -c "
 import time; from hiccup_more import releases
