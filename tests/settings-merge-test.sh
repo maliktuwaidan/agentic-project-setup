@@ -39,7 +39,7 @@ chk "MAIN hook once"        '[.hooks.SessionStart[].hooks[].command | select(con
 chk "hiccup hooks: 3, async"  '[.hooks[][].hooks[] | select(.command | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3'
 chk "context nudge hook once, not async" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].hooks[0].timeout == 5 and (.[0].hooks[0] | has("async") | not)'
 chk "context nudge on every tool call, once after 2 merges" '[.hooks.PostToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
-chk "context gate and worktree list: nudge once before dispatch, Bash and session start" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash|mcp__ccd_session__start_session" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
+chk "context gate and worktree list: nudge once before dispatch, Bash, plan approval and session start" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-context-nudge"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session" and .[0].hooks[0].timeout == 10 and (.[0].hooks[0] | has("async") | not)'
 chk "own PostToolUse hook kept" '[.hooks.PostToolUse[].hooks[].command] | index("my-post-hook") != null'
 chk "hiccup wait matcher"    '.hooks.Notification[0].matcher == "permission_prompt|idle_prompt"'
 chk "sandbox scalars gone"    '.sandbox | has("enabled") or has("failIfUnavailable") or has("autoAllowBashIfSandboxed") or has("allowUnsandboxedCommands") | not'
@@ -74,7 +74,7 @@ merge_settings "$s2" >/dev/null
 chk "kit-only sandbox removed" 'has("sandbox") | not'
 chk "empty ask removed"        '.permissions | has("ask") | not'
 echo '{}' > "$s2"; merge_settings "$s2" >/dev/null
-chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards, call cap and graphify reminders in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*", "Bash|Grep", "Read|Glob", "Agent|Workflow|Bash|mcp__ccd_session__start_session"])'
+chk "fresh: no sandbox, Bash allowed, only the kit's CPU gate, Bash guards, call cap and graphify reminders in PreToolUse" '(has("sandbox") | not) and (.permissions.allow == ["Bash"]) and ([.hooks.PreToolUse[].matcher] == ["Agent|Workflow|Bash", "Bash", "*", "Bash|Grep", "Read|Glob", "Agent|Workflow|Bash|ExitPlanMode|mcp__ccd_session__start_session"])'
 chk "call cap hook once, every tool" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-call-cap"))] | length == 1 and .[0].matcher == "*" and .[0].hooks[0].timeout == 5'
 jq '.env.AGENT_CPU_MAX = "80"' "$s2" > "$s2.tmp" && mv "$s2.tmp" "$s2"; merge_settings "$s2" >/dev/null
 chk "own AGENT_CPU_MAX kept" '.env.AGENT_CPU_MAX == "80"'

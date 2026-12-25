@@ -23,6 +23,7 @@ TRIGGERS = {
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
     "E5": (5, "G", "relay-only turns (3 over 200k)"), "B5": (1, "G", "release sent over 200k context"),
 }
+OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
 DENIED = re.compile(r"classifier|auto mode|\bdenied\b", re.I)          # A8: refused by a permission verdict, never ran
 RELEASE = re.compile(r"\b(agent-forge pr (land|merge)|gh pr merge)\b|\.sh (merge|release|deploy)\b|[\w-]*(deploy|release)[\w-]*\.sh\b"
@@ -36,6 +37,17 @@ def ran(c):
     if not (c["ts"] and c["rts"]) or not c.get("sts") and (QUEUED.search(c["res"]) or c["err"] and DENIED.search(c["res"])):
         return 0
     return c["rts"] - (c.get("sts") or c["ts"])
+
+
+def asked(c, asks):
+    """A8: a permission prompt came while the call ran (after its call-started record, if any): D8 counts that wait."""
+    # shortcut: a prompt names no call, so a slow call beside another call's prompt is left out too; match them when it does
+    return any((c.get("sts") or c["ts"]) <= t <= c["rts"] for t in asks)
+
+
+def slow(c, limit, asks):
+    """A8: the command itself ran limit seconds or more; an owner's wait, the prescribed wait call and a permission wait do not count."""
+    return ran(c) >= limit and not OWNER_WAIT.search(c["name"]) and not WAIT.match(c["cmd"]) and not asked(c, asks)
 
 
 def in_a1(e, threads, out):

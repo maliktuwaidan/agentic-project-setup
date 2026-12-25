@@ -13,7 +13,7 @@
 | Server, always | `agent-hiccups` + 3 async hooks (`Notification` waits, `StopFailure`, `PermissionDenied`) | hooks only record (no tokens); the scan runs in `agent-lessons status` and in `/retro` (lesson skill `hiccups.md`); hooks off with `WITH_HICCUP_HOOKS=0` |
 | Server, always | `agent-cpu-gate` + 2 hooks (`PreToolUse` on `Agent`, `Workflow`, `Bash`; `UserPromptSubmit`) | before every new agent and command: waits in a queue while the server is over 60% CPU (decision 49); a new agent or workflow also waits on low memory (decision 54); the first message of a conversation gets a busy note (decision 51); off with `"AGENT_CPU_MAX": "100"` and `"AGENT_MEM_MAX": "100"` in `settings.json` `env` |
 | Server, opt-in (`agent-mcp-share add` or `import`) | `agent-mcp-share` + the pinned `mcp-proxy` bridge as a systemd user service | one copy of each stdio MCP server the owner adds, for every session (decision 55); off: `agent-mcp-share rm NAME` for each |
-| Server, always | `agent-clean` | only as the last step of `/retro` (lesson skill `cleanup.md`, decision 46); no hook, no timer |
+| Server, always | `agent-clean` | only inside `/retro` (sessions after the audit, branches last: lesson skill `cleanup.md`, decision 46); no hook, no timer |
 | Server, always | gitleaks, lefthook | lefthook: pre-commit (file size) and commit-msg hooks; gitleaks: on demand |
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
