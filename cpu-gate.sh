@@ -136,9 +136,12 @@ case "${1:-}" in
     # An assigned value never looks like an option (F=-r; grep $F). 5th line: the program name for the hold log, or "-"
     f="$(printf '%s' "$in" | jq -r '
       def var: "\\$(?:[A-Za-z_]\\w*|\\{[A-Za-z_]\\w*\\})";
-      def view: gsub("[0-9&]?>>? *(?:/dev/null|&1)(?=[\\s;&|]|$)"; " ")
+      # over 500 quotes, $, \ and ; together: queues, each costs a regex
+      def view: (if ([explode[] | select(. == 34 or . == 36 or . == 39 or . == 59 or . == 92)] | length) > 500 then "#" else . end)
+        | gsub("[0-9&]?>>? *(?:/dev/null|&1)(?=[\\s;&|]|$)"; " ")
         | gsub("\\\\(?<e>[^\\n])|\u0027(?<s>[^\u0027\\n]*)\u0027|\"(?<d>(?:[^\"$`\\\\\\n]|\\\\[^\\n]|" + var + ")*)\"|(?<v>" + var + ")";
-            if .v then "^" else (.e // "") + (.s // "") + (.d // "" | gsub(var; "^")) | gsub("[^\\w/.,:=+@%^-]"; "_") end)
+            (.v // "") + (.e // "") + (.s // "" | split("$") | join("_")) + (.d // "")
+            | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%^-]"; if (.v // "") != "" then "^" else "_" end))
         | gsub("(?<![;\\s])[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
       def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not) and (
         test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq)( |$)")
@@ -148,12 +151,14 @@ case "${1:-}" in
         or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")
         or test("^sort( -[bdfghkMnrsuVzt0-9,.:_]+| [0-9,.]+)*$")
         or test("^git( -C [^ ]+| --no-pager)* ((status|rev-parse)( |$)"
-          + "|(log|(diff|show)( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+|[^ -][^ ]*))*)"
-          + "( (-n|-n?[0-9]+|--(oneline|no-merges|decorate|no-color)?|--(format|pretty|date)=[^ ]*|[^ -][^ ]*))*$"
+          + "|(diff|show|log(?!.* (--(stat|short|num|name|cached|staged|check)|-U)))"
+          + "( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+"
+          + "|-n|-n?[0-9]+|--(oneline|no-merges|decorate|no-color)?|--(format|pretty|date)=[^ ]*|[^ -][^ ]*))*$"
           + "|branch( (-a|-r|-vv?|--all|--list|--remotes|--show-current|--merged|--no-merged))*$)"));
       (.tool_input.command // "" | if type == "string" then gsub("^\\s+|(?<!\\s)\\s+$"; "") else "" end) as $c
       | (try (($c | length) > 0 and ($c | length) <= 4000
-              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and all(splits(" *(\\|\\||&&|;|\\|) *"); cheap))) catch false) as $p
+              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and ([splits(" *(\\|\\||&&|;|\\|) *")] | unique
+                | length <= 60 and all(cheap)))) catch false) as $p   # 60 different parts: each costs up to ten regexes
       | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end),
          (first($c | capture("^(rtk\\s+)?([\\w./~-]*/)?(?<w>[a-z][a-z0-9_.-]{0,30})(\\s|$)").w) // "-")] | join("\n")' 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"

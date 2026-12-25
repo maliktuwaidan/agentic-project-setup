@@ -11,7 +11,7 @@ setup 90; cmd "$(long 500)"; allowed && [ "$(sleeps)" = 0 ] && ok "cheap and lon
 for c in "$(long 600)" "$(long 400); make" 'gh pr view 12 --web' 'gh pr view -w 12' 'gh pr view 12 -cw' 'gh pr checks 12 --watch' 'gh run watch 3' 'gh pr merge 3' 'gh api /x' 'gh own-extension list' 'gh pr view $(make)' \
   '$F' '$F a' '"$F" a' '${F} a' 'cat a; $F' 'cat a | $F' 'rtk $F' '/x/$F a' 'cat ${F:-a}' 'cat ${F%/*}' 'cat "${F:-$(make)}"' 'cat "`make`"' 'cat `make`' 'cat $((1+1))' "cat \$'a'" 'cat ${F[0]}' \
   'F=$(make)' 'F=`make`' 'F="$(make)"; cat $F' 'F=a make' 'F=1 cat a' 'F=-r; grep $F x /' 'F="-r"; grep $F x /' "F='a -r'; grep \$F /" 'F=(a b)' 'F+=a' 'cat $F > b' 'cat a # $F' 'while true; do cat $F; done' 'jqx .' 'jq . f > g' \
-  'cat "$F" & make' "echo \"\$F '\" ; make ; echo '"; do
+  "$(printf 'cat a%s; ' $(seq 61))cat b" 'git log --oneline --stat' 'git log -U3' 'git show --stat -p --oneline' "echo '\$F'; '\$F'" 'cat "$F" & make' "echo \"\$F '\" ; make ; echo '"; do
   setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: ${c:0:60}" || no "not held: ${c:0:60}: $out"
 done
 # the filter itself stays fast on 4000 characters: the forms that make a regex backtrack (limit 1 s here: a loaded test machine)
