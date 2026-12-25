@@ -160,13 +160,13 @@ def waits(live, threads):
         t, kind = e.get("ts"), e.get("notification_type")
         if e.get("hook_event_name") != "Notification" or kind not in ("permission_prompt", "idle_prompt") or not t:
             continue
-        a, b = t, next((s for s in stamps if s > t), t)
-        on = [c for c in calls if c["ts"] <= t <= c["rts"]] if kind == "permission_prompt" else []
+        a, b, tool = t, next((s for s in stamps if s > t), t), ""
+        on = [c for c in calls if c["ts"] <= t <= (c.get("sts") or c["rts"])] if kind == "permission_prompt" else []   # began before the notice: it ran, it did not wait
         if on:   # a notice names no call; the app sends it about 6 s after the card opens
             c = min(on, key=lambda c: abs(t - c["ts"] - 6))
-            a, b = c["ts"], c["sts"] if (c.get("sts") or 0) >= t else c["rts"]   # call-started: the card was answered, the command runs
+            a, b, tool = c["ts"], c.get("sts") or c["rts"], " " + c["name"]   # call-started: the card was answered, the command runs
             spans.append((a, b))
-        ev.append((t, 0, "hook", f"{kind} {int(b - a)} s"))
+        ev.append((t, 0, "hook", f"{kind} {int(b - a)} s{tool}"))
     return ev, spans
 
 
@@ -191,11 +191,13 @@ def costs(threads, out, cards, idle):
             th = next((x for x in threads[1:] if os.path.basename(x["path"]) == label), threads[0])
             msgs, spans = th["msgs"], blocked(th, at)
             st = sorted({x["ts"] for x in msgs + th["prompts"] + th["calls"] if x["ts"]} | {c["rts"] for c in th["calls"] if c["rts"]} | set(at))
+        if f["id"] == "D8" and cards:
+            spans = merged(cards)
         f["tokens"] = sum(x["ctx"] for x in msgs if x["ts"] and any(a <= x["ts"] <= b for a, b in spans))
         f["seconds"] = int(sum(y - x for x, y in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
                                if y - x <= idle and any(a <= x and y <= b for a, b in spans)))
         if f["id"] == "D8" and cards:
-            f["seconds"] = int(sum(b - a for a, b in merged(cards)))   # the owner's wait is the cost here, however long
+            f["seconds"] = int(sum(b - a for a, b in spans))   # the owner's wait is the cost here, however long
 
 
 def overlaps(threads, edit):

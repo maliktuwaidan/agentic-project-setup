@@ -146,6 +146,10 @@ def costs(P, A, B0, live):
     v = session("own4"); t = v.t; v.call("Agent", {"prompt": "tidy"}, "done", wait=900); v.save(f"{P}/-a/own4.jsonl")   # the card of an agent's call
     g = S("own4", A, t + 90); sh(g, "tidy a", wait=500); g.save(f"{P}/-a/own4/subagents/agent-a.jsonl")
     open(f"{live}/own4.jsonl", "w").write(note(t + 106))
+    for sid in ("own5", "own6"):   # a command that began before the notice is not the one waiting; own5: an agent's call 20 s before the notice is
+        v = session(sid); t = v.t; sh(v, "make all", wait=300, start=1); v.save(f"{P}/-a/{sid}.jsonl")
+        open(f"{live}/{sid}.jsonl", "w").write(note(t + 16))
+    g = S("own5", A, t - 14); g.call("Read", {"file_path": "/elsewhere/b.md"}, wait=500); g.save(f"{P}/-a/own5/subagents/agent-a.jsonl")
 
 
 def alarms(P, A, B0):
