@@ -97,7 +97,9 @@ none; out="$(AGENT_FORGE_FIRST_CHECK=1 AGENT_FORGE_ASK=1 agent-forge pr land 3 2
   && ok "land: no check after the wait, refused" || no "none reported rc=$rc: $out"
 none; (sleep 1; rm "$T/checkserr") & out="$(AGENT_FORGE_ASK=1 agent-forge pr land 3 2>&1)"
 grep -q 'checks on PR 3 failed' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "land: the first check fails after the wait, no merge" || no "none, then failed: $out"
-none; (sleep 1; echo 0 > "$T/checks") & out="$(AGENT_FORGE_ASK=1 agent-forge pr land 3 2>&1)"; rc=$?
+none; (sleep 1; rm "$T/checkserr"; echo 0 > "$T/checks"; sleep 2; echo 1 > "$T/checks") & out="$(AGENT_FORGE_ASK=1 AGENT_FORGE_POLL=4 agent-forge pr land 3 2>&1)"
+grep -q 'checks on PR 3 failed' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "land: a fast first check is green before the CI run is there, no merge" || no "fast green, then failed: $out"
+wait; none; (sleep 1; echo 0 > "$T/checks") & out="$(AGENT_FORGE_ASK=1 AGENT_FORGE_POLL=1 agent-forge pr land 3 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q 'pr merge 3' "$T/calls" && ok "land: waits for the first check, then merges" || no "none, then green rc=$rc: $out"
 wait; echo 0 > "$T/checks"; rm -f "$T/checkserr"
 : > "$T/mergefail"; th() { printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[%s]}}}}}\n' "$1" > "$T/threads"; }

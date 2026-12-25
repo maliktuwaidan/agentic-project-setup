@@ -127,7 +127,8 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
   while :; do
     rc=0; said="$(tool pr checks "$n" 2>&1 >/dev/null)" || rc=$?   # stderr only: a check's own name is on stdout
     case "$rc" in
-      0) break ;;
+      0) [ -n "$none" ] || break
+         none=""; sleep "$step" ;;   # the first green can be a fast app check, before the CI run exists: ask once more
       8) none=""
          [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
          sleep "$step"; waited=$((waited + step)) ;;
