@@ -502,9 +502,6 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: a hook that rewrites a shell command listed the shapes it must not touch. Two reviews in a row found new shapes that broke it. An allow list of a few shapes passed the third review and kept 116 of 119 real cases.
   Cost: 2 extra fix rounds and 2 extra reviews, 1 session
   Rule: code that rewrites or explains a shell command accepts a small list of shapes and gives a general answer for the rest; its test runs the original and the rewrite side by side on generated commands.
-- 2026-12-26 | gotcha | a required install check on a rolling distro image
-  What: the rolling image was newer than its package mirror, so the package manager refused every install and the required check blocked all pull requests for hours. Re-runs within the hour do not help.
-  Rule: on a rolling distro, compare the mirror's snapshot with the image first and wait for the mirror; decide whether that image is a required check or only a scheduled one.
 - 2026-12-26 | gotcha | `agent-forge pr land` in the kit repo itself
   What: the kit repo was never set up with `agent-repo-access setup`, so `pr land` refuses there and every landing uses the `gh` fallback.
   Rule: the kit's install or update step says so when its own clone is not set up.

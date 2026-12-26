@@ -104,7 +104,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 
 ## D. Distro install tests (kit changes)
 
-Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR and every Monday (`distro-install.yml`).
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR and every Monday (`distro-install.yml`; Tumbleweed only on Mondays and by hand).
 
 ```bash
 git switch -c ci-test

@@ -124,6 +124,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Tumbleweed only weekly and by hand: its rolling image can be newer than its mirror, which blocked every PR.
+        # Leap is the fixed entry: `include` merges into an entry with the same image, so do not repeat it below.
+        image: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["opensuse/leap:15.6", "opensuse/tumbleweed"]' || '["opensuse/leap:15.6"]') }}
         include:
           - image: debian:12
           - image: debian:12
@@ -138,8 +141,6 @@ jobs:
           - image: rockylinux/rockylinux:9
           - image: rockylinux/rockylinux:10
           - image: amazonlinux:2023
-          - image: opensuse/leap:15.6
-          - image: opensuse/tumbleweed
           - image: archlinux:latest
           - image: alpine:3.22
           - image: alpine:latest
