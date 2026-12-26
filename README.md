@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup
 claude                             # log in once, then start a NEW session
 ```
 
-Tested on every PR and every week (`distro-install` workflow): Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04, Fedora, Rocky 9 and 10, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed, Arch, Alpine 3.22+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
+Tested on every PR and every week (`distro-install` workflow): Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04, Fedora, Rocky 9 and 10, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed (weekly only), Arch, Alpine 3.22+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
 
 Update an installed server (best way, roll back and the opt-in daily auto-update: [UPGRADE.md](UPGRADE.md)):
 
@@ -93,7 +93,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection, `agent-token-usage`. CI runs all of them. |
 | `tests/doc-numbers.sh` | No repeated number in any Markdown table with a `\| # \|` header (decisions, checks, overlaps, deadlocks); runs in the always-on CI `changes` job |
-| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 15 distro container jobs, on PRs that touch the scripts and every Monday. A `gate` job runs on every PR (Markdown-only ones too) and is the one check to require on `main` |
+| `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday; openSUSE Tumbleweed is a 15th, only on Mondays and by hand. A `gate` job runs on every PR (Markdown-only ones too) and is the one check to require on `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
