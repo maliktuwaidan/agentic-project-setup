@@ -65,6 +65,24 @@ for n in gitleaks lefthook osv-scanner gh forge; do
   [ ! -s "$T/seen" ] && [ ! -e "$BIN_DIR/$n" ] && ok "$n: refused before the unpack" || no "$n: unpacked or installed: $(cat "$T/seen")"
 done
 
+# one 503 does not stop an install: real curl, a local server that answers 503 to the first request only
+cat > "$T/flaky.py" <<'PY'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    n = 0
+    def do_GET(self):
+        H.n += 1
+        self.send_response(503 if H.n == 1 else 200); self.end_headers()
+        self.wfile.write(b"down\n" if H.n == 1 else b"good\n")
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True)
+s.serve_forever()
+PY
+exec 3< <(exec python3 "$T/flaky.py"); srv=$!; read -r -t 20 port <&3
+(unset -f curl; export no_proxy=127.0.0.1; fetch_verified "http://127.0.0.1:$port/x" "$(echo good | sha256sum | cut -d' ' -f1)" "$T/got") >"$T/out" 2>&1
+[ "$(cat "$T/got" 2>/dev/null)" = good ] && ok "a 503 is tried again" || no "one 503 stops the download: $(tail -1 "$T/out")"
+kill "$srv"
+
 # no script or generated workflow names a file directly in /tmp, and no test works in a fixed folder there
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"
 [ -z "$bad" ] && ok "no fixed /tmp name in the install and init scripts" || no "fixed /tmp name: $(cut -c1-140 <<<"$bad")"
