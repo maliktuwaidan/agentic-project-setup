@@ -87,7 +87,7 @@ check_prereqs() {
 # ---------- downloads with pinned sha256 ----------
 fetch_verified() { # fetch_verified <url> <sha256> <out> [dir]: dir, the caller's private folder, is removed when the download fails or is refused
   local tmp; tmp="$(mktemp)"
-  curl -fsSL -o "$tmp" "$1" || { rm -rf "$tmp" ${4:+"$4"}; die "cannot download $1"; }
+  curl -fsSL -o "$tmp" "$1" --retry 3 || { rm -rf "$tmp" ${4:+"$4"}; die "cannot download $1"; }
   echo "$2  $tmp" | sha256sum -c - >/dev/null || { rm -rf "$tmp" ${4:+"$4"}; die "sha256 mismatch for $1"; }
   mv "$tmp" "$3"
 }
