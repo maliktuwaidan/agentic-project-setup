@@ -146,7 +146,7 @@ cmd_scan() {
 }
 
 # ---------- git credential helper ----------
-# git config credential.helper '!/path/agent-secrets git-credential NAME --user U [--repo-dir D]'
+# git config credential.https://HOST.helper '!/path/agent-secrets git-credential NAME --user U [--repo-dir D]'
 # git adds the action (get, store, erase) last. Only 'get' answers; the token is the password.
 cmd_git_credential() {
   local name="${1:-}" user="" dir="" action="${*: -1}" line
