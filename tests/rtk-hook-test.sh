@@ -116,5 +116,23 @@ else run default 'git status'; silent && ok "rtk missing: unchanged" || no "rtk 
 fake "$T/home/.local/bin/rtk" "$REWRITE"
 run default 'git status'; rewritten && ok "rtk not on PATH: the kit's own copy" || no "kit copy: ($rc) $out"
 
+echo "the first rtk on PATH is this hook: it never starts itself"
+# a copy started again goes through this python3, which ends the chain at 5 starts whatever the hook does
+mkdir "$T/loop"; install -m 755 "$KIT/rtk-hook.py" "$T/agent-rtk-hook"; ln -s ../agent-rtk-hook "$T/loop/rtk"
+fake "$T/loop/python3" "echo x >> '$T/starts'; [ \"\$(wc -l < '$T/starts')\" -le 5 ] || exit 1; exec '$PY' \"\$@\""
+self() { # self <script>: sets out, rc, starts
+  rm -f "$T/seen" "$T/starts"; : > "$T/starts"
+  out="$(timeout 20 env HOME="$T/home" PATH="$T/loop:$T/bin:/usr/bin:/bin" SEEN="$T/seen" "$PY" "$1" < "$T/in" 2>&1)"; rc=$?
+  starts="$(wc -l < "$T/starts")"
+}
+fake "$T/bin/rtk" "$REWRITE"
+for s in agent-rtk-hook loop/rtk; do
+  self "$T/$s"; rewritten && [ "$starts" = 0 ] && ok "$s: the real rtk later on PATH" || no "$s, later rtk: ($rc, $starts starts) $out"
+done
+rm "$T/bin/rtk"; self "$T/loop/rtk"; rewritten && [ "$starts" = 0 ] && ok "no other rtk on PATH: the kit's own copy" || no "loop, kit copy: ($rc, $starts starts) $out"
+ln -sf "$T/agent-rtk-hook" "$T/home/.local/bin/rtk"
+if env PATH=/usr/bin:/bin sh -c 'command -v rtk' >/dev/null; then echo "  SKIP no real rtk: a system rtk is installed"
+else self "$T/loop/rtk"; silent && [ "$starts" = 0 ] && ok "no real rtk at all: unchanged" || no "no real rtk: ($rc, $starts starts) $out"; fi
+
 echo "rtk-hook: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
