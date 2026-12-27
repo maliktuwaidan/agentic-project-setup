@@ -4,7 +4,7 @@ The archived mark lives in the Desktop app, not on this server, so the agent han
 (session tool list_sessions, include_archived) with `agent-hiccups listed FILE`. Terminal and editor sessions have no
 archive: they are in the list while the transcript exists. No safe match: "unknown", never audited and never deleted.
 """
-import datetime, json, os, time
+import collections, datetime, json, os, time
 
 LIST = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "desktop-sessions.json")
 FRESH_S, NEAR_S = 3600, 120
@@ -104,15 +104,83 @@ def state(sid, row, entries):
     return "headless" if app.startswith("sdk-") and not hits else "unknown" if app else "unmarked"
 
 
-def records(path):
+def numbered(path):
+    """(line number, record) of a transcript."""
     with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
+        for n, line in enumerate(fh, 1):
             try:
                 d = json.loads(line)
             except ValueError:
                 continue
             if isinstance(d, dict):
-                yield d
+                yield n, d
+
+
+def records(path):
+    return (d for _, d in numbered(path))
+
+
+def brief(d, tools):
+    """What one record says, "" for a snapshot, a mode change or thinking. tools: tool_use id -> name, filled on the way."""
+    from hiccup_rules import text   # here, not at the top: agent-clean imports this module too
+    c, out = (d.get("message") or {}).get("content"), []
+    for b in c if isinstance(c, list) else [{"type": "text", "text": c}]:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "tool_use":
+            tools[b.get("id")], inp = b.get("name"), b.get("input") or {}
+            out.append(f"{b.get('name')}: " + str(isinstance(inp, dict) and (inp.get("command") or inp.get("file_path")) or json.dumps(inp))[:2000])
+        elif b.get("type") == "tool_result":
+            out.append(f"{tools.get(b.get('tool_use_id'), '?')} {'error' if b.get('is_error') else 'result'}: {text(b.get('content'))[:2000]}")
+        elif b.get("type") == "text" and b.get("text"):
+            out.append(str(b["text"])[:2000])
+    a = d.get("attachment") or {}
+    if a.get("type") == "queued_command":   # sent while the agent was busy
+        out.append(text(a.get("prompt"))[:2000])
+    if d.get("type") == "system" and (d.get("hookErrors") or d.get("content")):
+        out.append(str(d.get("hookErrors") or d["content"])[:2000])
+    return " | ".join(out)
+
+
+def around(transcript, findings, n):
+    """Gives each evidence row "around": n records that say something before and after it; a record shows once per finding."""
+    from hiccup_more import session_files
+    from hiccup_rules import clean
+    want, got = {}, {}
+    for e in (e for f in findings for e in f["evidence"] if e["line"]):   # line 0: a hook event or two agents, no place to show
+        want.setdefault(e["file"], set()).add(e["line"])
+    for path in session_files(transcript):
+        name = "main" if path == transcript else os.path.basename(path)
+        if name not in want or not os.path.exists(path):
+            continue
+        keep, before, left, tools = got.setdefault(name, {}), collections.deque(maxlen=n), 0, {}
+        for i, d in numbered(path):
+            s = brief(d, tools)
+            if not s and i not in want[name]:
+                continue
+            row = i, (d.get("timestamp"), d.get("type"), s)
+            if i in want[name]:
+                keep.update(before)
+                left = n + 1
+            if left:
+                keep.update([row])
+                left -= 1
+            before.append(row)
+    for f in findings:
+        seen, marks = set(), {(e["file"], e["line"]) for e in f["evidence"]}
+        for e in f["evidence"]:
+            rows, e["around"] = got.get(e["file"], {}), []
+            if e["line"] and e["line"] not in rows:
+                e["around"].append("(this line is not in the transcript any more)")
+            elif e["line"]:
+                order = sorted(rows)
+                i = order.index(e["line"])
+                for k in order[max(0, i - n):i + n + 1]:
+                    if (e["file"], k) not in seen:
+                        seen.add((e["file"], k))
+                        at, kind, s = rows[k]
+                        at = datetime.datetime.fromtimestamp(stamp(at)).strftime("%Y-%m-%d %H:%M:%S") if at else "?"
+                        e["around"].append(f"{'>' if (e['file'], k) in marks else ' '}{k}  {at}  {kind}  {clean(s, 300)}")
 
 
 def pick(files, q):

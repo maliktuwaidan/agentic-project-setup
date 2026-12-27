@@ -51,10 +51,14 @@ def res_hash(content, body):
 
 
 def ran(c):
-    """A8: seconds the command itself ran: from its call-started record; without one, 0 for a denial or a queue hold."""
+    """A8: seconds the command itself ran: from its call-started record; without one, 0 for a denial or a queue hold.
+
+    Calls of one message run one after another, so the clock starts at the result before this one ("prev") when that is later.
+    """
+    # shortcut: of calls that ran side by side only the time after the result before counts, use the call-started record when each has one
     if not (c["ts"] and c["rts"]) or not c.get("sts") and (QUEUED.search(c["res"]) or c["err"] and DENIED.search(c["res"])):
         return 0
-    return c["rts"] - (c.get("sts") or c["ts"])
+    return max(0, c["rts"] - max(c["ts"], c.get("sts") or 0, c.get("prev") or 0))
 
 
 def asked(c, asks):
@@ -64,8 +68,8 @@ def asked(c, asks):
 
 
 def slow(c, limit, asks):
-    """A8: the command itself ran limit seconds or more; an owner's wait, the prescribed wait call and a permission wait do not count."""
-    return ran(c) >= limit and not OWNER_WAIT.search(c["name"]) and not WAIT.match(c["cmd"]) and not asked(c, asks)
+    """A8: the command itself ran limit seconds or more; a wait for an agent, for the owner or a permission, and the prescribed wait call do not count."""
+    return ran(c) >= limit and c["name"] not in ("Agent", "Task", "Workflow") and not OWNER_WAIT.search(c["name"]) and not WAIT.match(c["cmd"]) and not asked(c, asks)
 
 
 def in_a1(e, threads, out):
@@ -182,23 +186,22 @@ def blocked(th, at):
 
 
 def costs(threads, out, cards, idle):
-    """Tokens and seconds of each finding: first to last event, but A11 per refusal and D8 the time its cards were open."""
-    every = [x for th in threads for x in th["msgs"]]
-    main = sorted({x["ts"] for x in every + threads[0]["prompts"] if x["ts"]})
+    """Tokens and seconds of each finding, in its own thread: first to last event, but A11 per refusal and D8 the time its cards were open."""
+    own = {os.path.basename(th["path"]): th for th in threads[1:]}
     for f in out:
-        at, msgs, st, spans = f.pop("at", []), every, main, [(f["t0"], f["t1"] or f["t0"])] if f["t0"] else []
-        if f["id"] == "A11" and at:
-            label = f["evidence"][0]["file"]
-            th = next((x for x in threads[1:] if os.path.basename(x["path"]) == label), threads[0])
-            msgs, spans = th["msgs"], blocked(th, at)
-            st = sorted({x["ts"] for x in msgs + th["prompts"] + th["calls"] if x["ts"]} | {c["rts"] for c in th["calls"] if c["rts"]} | set(at))
+        by, tokens, secs = {}, 0, 0   # thread -> its events; a hook event names no thread: main; E1 has no times, so no cost
+        for t, label in f.pop("at", [(t, "hook") for t in (f["t0"], f["t1"]) if t]):
+            by.setdefault(label if label in own else "main", []).append(t)
+        for label, at in by.items():
+            th = own.get(label, threads[0])
+            spans = blocked(th, at) if f["id"] == "A11" else merged(cards) if f["id"] == "D8" and cards else [(min(at), max(at))]
+            st = sorted({x["ts"] for x in th["msgs"] + th["prompts"] + th["calls"] if x["ts"]} | {c["rts"] for c in th["calls"] if c["rts"]} | set(at))
+            tokens += sum(x["ctx"] for x in th["msgs"] if x["ts"] and any(a <= x["ts"] <= b for a, b in spans))
+            secs += sum(y - x for x, y in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
+                        if y - x <= idle and any(a <= x and y <= b for a, b in spans))
         if f["id"] == "D8" and cards:
-            spans = merged(cards)
-        f["tokens"] = sum(x["ctx"] for x in msgs if x["ts"] and any(a <= x["ts"] <= b for a, b in spans))
-        f["seconds"] = int(sum(y - x for x, y in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
-                               if y - x <= idle and any(a <= x and y <= b for a, b in spans)))
-        if f["id"] == "D8" and cards:
-            f["seconds"] = int(sum(b - a for a, b in spans))   # the owner's wait is the cost here, however long
+            secs = sum(b - a for a, b in merged(cards))   # the owner's wait is the cost here, however long
+        f["tokens"], f["seconds"] = tokens, int(secs)
 
 
 def overlaps(threads, edit):
