@@ -244,7 +244,7 @@ def main():
     want("MCP tool search on", env.get("ENABLE_TOOL_SEARCH", "").lower() != "false"
          and not env.get("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"),
          "ENABLE_TOOL_SEARCH not false, CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS unset (MCP tools stay deferred)")
-    want("RTK hook", "rtk hook claude" in json.dumps(settings.get("hooks") or {}), "PreToolUse Bash rewrite present")
+    want("RTK hook", re.search(r'rtk(\\")? hook claude', json.dumps(settings.get("hooks") or {})), "PreToolUse Bash rewrite present")
     if (CLAUDE / ".i-have-adhd-always").exists():
         add("WARN", "i-have-adhd full mode", "always-on flag injects ~1900 tok each start; compact rules live in the output style")
 
