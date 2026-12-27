@@ -24,7 +24,7 @@ TAIL = 256 * 1024
 GOAL = re.compile(r"(?i)\s*/goal[ \t]+(?!clear\b)\S")   # a typed /goal with a condition; AGENT_GOAL_NUDGE=0 turns the line off
 GOAL_MSG = ('Goal set: before other work, name each done-condition item only the owner can judge (their own look, a word like '
             '"intuitive") and ask the owner to restate it as one the session can prove. When only an owner answer is left, '
-            'ask it with the question tool and keep the turn open (token-cost gotchas, /goal).')
+            'ask it with the question tool and keep the turn open (TOOLS.md, TOOL-3).')
 NOT_TYPED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: not typed by the owner
 NOTES = re.compile(r"(?s)(?:\s*<system-reminder>.*?</system-reminder>)+")   # app status notes before a typed prompt (linked sessions)
 APP = re.compile(r"</system-reminder>|<(side-sessions-event|task-notification|cross-session-message)\b")   # after the notes: still app text (a note that quotes a closing tag)
@@ -35,7 +35,7 @@ DETACH = ("Session {} started from this one: detach it in this turn (detach_sess
           "needs its result; if its brief does not say it reports to the owner, tell it so (token-cost section 1).")
 PLAN = ("Context is {}k tokens (over {}k) and no question offered a fresh session. Every build call re-reads the whole context: "
         "a plan approved at 254k and built in the same session cost about 65M tokens. Ask the owner first (AskUserQuestion): "
-        "\"Fresh session on the plan path (recommended)\" or \"Build here\". Then call ExitPlanMode again, it passes (DETAIL 2.5).")
+        "\"Fresh session on the plan path (recommended)\" or \"Build here\". Then call ExitPlanMode again, it passes (DETAIL-2.5).")
 FRESH = re.compile(r"(?i)\b(?:fresh|new)\s+(?:[\w-]+\s+)?session")
 # shortcut: an app message of notes plus plain text (a session's first brief, a restart notice) counts as typed, tighten if one is blocked
 

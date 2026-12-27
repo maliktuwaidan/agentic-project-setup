@@ -14,9 +14,20 @@ for c in "$(long 600)" "$(long 400); make" 'gh pr view 12 --web' 'gh pr view -w 
   "$(printf 'cat a%s; ' $(seq 61))cat b" 'git log --oneline --stat' 'git log -U3' 'git show --stat -p --oneline' "echo '\$F'; '\$F'" 'cat "$F" & make' "echo \"\$F '\" ; make ; echo '"; do
   setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, still held: ${c:0:60}" || no "not held: ${c:0:60}: $out"
 done
+# a variable never hides an option, a blank or a glob; only names that change no later command may be assigned
+for c in 'N=5; head -$N f; tail -n$N f; tail -n "$N" f' 'cat f | head -c$N' 'echo "--- $F"; echo "-$F-"' "grep -n '^- ' f; grep -c '^--x' f" 'OUT=/x/a.log; tail -n 5 $OUT' 'sha1=ab; git show --stat $sha1' \
+  'cat $HOME/a "$CLAUDE_PROJECT_DIR/b"; echo "$PATH"' 'N=3; cat /x/app-$N.log a-$N-b' 'W1=/x; WT=/y; ls $W1 $WT/a' "cat f | sort -t'|' -k2 | sort -t_" 'A=a; B=b; grep $A$B x' 'PID=12; kill $PID' 'TMP=/x; ls $TMP; URL=/x; echo $URL'; do
+  setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "cheap held: $c: $(sleeps) $out"
+done
+for c in 'A=r; grep -$A x /' 'B=R; ls -l$B /' 'A=r; grep -"$A" x /' 'A=r; grep "-$A" x /' 'A=r; grep -${A} x /' 'A=recursive; grep --$A x /' 'A=x; git log -$A' 'A=w; gh pr view -$A' 'A=r; cat a | rtk grep -$A x /' \
+  'D=-; grep ${D}r x /' 'A=-; grep $A$B x /' 'X=; grep $X-r x /' 'grep "$X"-r x /' 'grep $X$Y-r x /' 'grep x$IFS-r /' 'echo -r; grep $_ x /' 'echo -r; grep ${_} x /' 'A=r; head -$A f -$A' \
+  'A=$B; grep $A x /' 'A=x$B; cat $A' 'A=$B-r; grep $A x /' 'A=a B=-r; grep $B x /' "A='a '; grep \$A-r /" "A='a '\$B; cat \$A" "A=' '; grep x\$A-r /" 'A=a\ -r; grep $A /' "F='/x/*.jsonl'; jq .a \$F" 'A=$(make); cat $A' \
+  'PATH=/x; cat f' 'path=/x; cat f' 'IFS=x; cat f' 'LD_PRELOAD=/x/a.so; cat f' 'BASH_ENV=/x; cat f' 'ENV=/x; cat f' 'GIT_DIR=/x; git status' 'GREP_OPTIONS=x; grep a f' 'LS_COLORS=x; ls' 'PAGER=/x/a; git log -5' 'GIT_PAGER=/x/a; git log -5' 'GH_PAGER=/x/a; gh pr view 3' 'HOME=/x; git status' 'http_proxy=x; gh pr view 3' '_=x'; do
+  setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, hidden by a variable, held: $c" || no "not held: $c: $out"
+done
 # the filter itself stays fast on 4000 characters: the forms that make a regex backtrack (limit 1 s here: a loaded test machine)
 rep() { printf "$1%.0s" $(seq "$2"); }
-for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a" "$(rep 'ps;' 1330)ps" "echo \"$(rep a 3980)(" "$(rep '"$a' 1300)" "grep$(rep ' -a' 1300) (" "ls$(rep ' -a' 1300) -"; do
+for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a" "$(rep 'ps;' 1330)ps" "echo \"$(rep a 3980)(" "$(rep '"$a' 1300)" "grep$(rep ' -a' 1300) (" "ls$(rep ' -a' 1300) -" "cat -$(rep a 3900)" "cat $(rep '$a' 480)" "$(rep a 3900)=("; do
   setup 10; s=$(command date +%s%N); AGENT_CPU_MAX=100 AGENT_MEM_MAX=100 cmd "$c"; ms=$((($(command date +%s%N) - s) / 1000000))
   allowed && [ "$ms" -lt 1000 ] && ok "filter worst case ${c:0:12}: $ms ms" || no "filter slow ${c:0:12}: $ms ms $out"
 done
@@ -47,7 +58,7 @@ setup 20; cmd 'make x'; [ ! -e "$HL" ] && ok "one sample, server free: no hold l
 setup 90 90 20; cmd 'make x'; [ "$(line)" = '40 Bash make started' ] && [ "$(stat -c %a "$HL")" = 600 ] && ok "held, then started: $(cat "$HL"), mode 0600" || no "hold line: $(line)"
 setup 90; hook Agent; [ "$(line)" = '580 Agent - held' ] && ok "held to the end, an agent: $(line)" || no "held line: $(line)"
 i=0; for c in 'API_TOKEN=fake-0000 make' 'API_TOKEN=/x/fake make' '"/x/fake dir/run" a' '$FAKE/run' '/x/Fake' "$(rep a 40) fake" 'rtk /x/fake-dir/run.sh a' '  rtk make fake'; do
-  i=$((i + 1)); want=-; [ "$i" -lt 7 ] || want=run.sh; [ "$i" -lt 8 ] || want=make
+  i=$((i + 1)); want=-; [ "$i" -lt 7 ] || want=run.sh; [ "$i" -lt 8 ] || want='make'
   setup 90 20; cmd "$c"; [ "$(line)" = "20 Bash $want started" ] && ok "hold line keeps only the program name: $want" || no "hold privacy: $c: $(line)"
 done
 setup 90 20; mkdir -p "${HL%/*}"; for i in $(seq 7000); do echo "$i 20 Bash make-something started"; done > "$HL"; cmd make

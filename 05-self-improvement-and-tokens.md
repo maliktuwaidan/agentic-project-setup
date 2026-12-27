@@ -65,7 +65,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 | Component | Token rule | Setting |
 |---|---|---|
-| Global rules | Split in two. Core (~590 tok with `RTK.md`) goes to every agent. Main-session rules (~2,100 tok) are injected only into the main session, by a SessionStart hook; their detail (`DETAIL.md`, `ICM.md`) is read on demand. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
+| Global rules | Split in two. Core (~690 tok with `RTK.md`) goes to every agent. Main-session rules (~2,100 tok) are injected only into the main session, by a SessionStart hook; their detail (`DETAIL.md`, `ICM.md`) is read on demand. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/MAIN.md` |
 | i-have-adhd | Its rules live in compact form in the output style `agent-stack` instead of the full skill (~1900 tok) every start. `/i-have-adhd` still loads the full text. | `ADHD_MODE=compact` (default) |
 | ponytail | No code map (graphify is the map). No rules for read-only subagents (Explore, Plan). Quiet startup. | `PONYTAIL_MAP=0`, `PONYTAIL_SUBAGENT_MATCHER`, `PONYTAIL_QUIET_STARTUP=1` |
 | graphify | One reminder per agent (the rules already say "graphify first"). Smaller default answers. Terse lookups for symbols (`def` 68, `chain` 28 tok). CLI only: MCP ignores `.graphifyrc`. | `GRAPHIFY_HOOK_NUDGE_CAP=1`, `.graphifyrc` `query_budget=1200`, core rule 2, no plugin and no MCP server (decision 56) |
@@ -74,8 +74,8 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 | Playwright MCP | Screenshots only of the changed element (64 tok vs 1,229 for the viewport), refs by `browser_find` with a specific label, no whole snapshot files. Several checks in one call, exact values by `regex`. Errors-only console, no generated code, no page tools. The browser closes after 5 idle minutes (an animated page used 0.6 of a CPU core). | `.claude/rules/browser.md` (web repos, ~421 tok), `--image-responses allow --console-level error --codegen none --no-webmcp --idle-timeout 300000` |
 | Playwright tests | `dot` reporter, stop after 5 failures, axe failures as one line per rule, no trace, reduced motion; the pre-push skips files that already passed (decision 61). | `playwright.config.ts`, `tests/e2e/smoke.spec.ts`, `scripts/e2e-push.sh` |
 | Pictures opened with `Read` | Shrunk to about 1,300 tok, never under 60% of the width; a crop for detail (decision 63). | `agent-image-fit`, `AGENT_IMAGE_MAX_TOK` |
-| Project `CLAUDE.md` | One pointer line per topic (~280 tok). It is loaded by every subagent too. Brand rules (~85 tok) load in brand repos only. | template, `.claude/rules/brands.md` |
-| Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | core rule 7, MAIN section 7 |
+| Project `AGENTS.md` (`CLAUDE.md` links to it) | One pointer line per topic (~310 tok). It is loaded by every subagent too. Brand rules (~85 tok) load in brand repos only. | template, `.claude/rules/brands.md` |
+| Subagents | Return only results, `file:line` and blockers. The main session sends the plan path, not the plan text. Read-only searches go to Explore. | CORE-7, MAIN section 7 |
 | Parallel subagents | Independent steps go out in one message, one worktree per writer. Over 60% CPU new agents and commands wait in a queue, on low memory new agents only (no model tokens while they wait; one model call per 10 minutes when a held call is sent again). Cheap reads never wait, and a call another kit guard refuses comes back at once; each hold over 1 s is a line in `~/.local/state/agent-stack/cpu-holds.log` (decision 49). | `agent-cpu-gate`, `AGENT_CPU_MAX`, `AGENT_MEM_MAX`, `token-cost` section 2 |
 | Subagent size | A PreToolUse hook refuses a subagent's tool calls after its 40th, with a reason to report done and left; at calls 25 and 30 it says how many files are uncommitted; the report call (`SubagentHandback`) always passes; a fresh agent continues. | `agent-call-cap`, `AGENT_CALL_CAP` (0 = off), `token-cost` section 2 |
 | Long context | A UserPromptSubmit hook adds one line when the session context is over 200k tokens: offer a fresh session first (reads the last 256 KB of the transcript, no model tokens when under). Only prompts the owner typed count: a subagent's report, a scheduled turn or a message from another session passes in silence; a typed prompt behind the app's status notes (`<system-reminder>` blocks) counts. Wired as PostToolUse on the question tool too: the owner's answer gets the line, never the block; on the session-start tool: a started session gets a detach line; and on any other tool call in the main session, one line per 50k step past the limit (hand the rest to a fresh agent), never for subagents. The same hook adds one line on a typed `/goal <condition>` prompt: name the done-condition items only the owner can judge and ask the owner to restate them as provable ones. | `agent-context-nudge`, `AGENT_CONTEXT_NUDGE` (`200k` or `200000`, 0 = off), `AGENT_GOAL_NUDGE` (0 = no goal line), `token-cost` section 1 |
@@ -111,10 +111,10 @@ agent-token-audit --json
 
 | Budget (est. tok) | Default | Why |
 |---|---|---|
-| Core rules | 600 | paid again by every subagent |
+| Core rules | 700 | paid again by every subagent; 600 until decision 65 (step IDs, CORE-8, CORE-9) |
 | Main rules | 2,400 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
 | Reply style | 1,300 | the output style `agent-stack`, main session only; sent with every request (decision 60) |
-| Project `CLAUDE.md` + rules | 900 | paid again by every subagent; a web repo with brands and `forge.md` starts at about 710 |
+| Project `AGENTS.md` + rules | 900 | paid again by every subagent; a web repo with brands and `forge.md` starts at about 897 |
 | General-purpose subagent start | 2,400 | multiplied by plan size; covers core, project and ponytail (794) at their limits |
 | Main session start | 7,500 | before skill descriptions |
 | Skill descriptions | 3,500 | grows with every plugin; on a 200K window Claude Code lists only about 8,000 chars (the audit warns there) |

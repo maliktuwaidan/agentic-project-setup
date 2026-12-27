@@ -179,7 +179,7 @@ merge_settings() { # merge_settings <settings.json>
 # ---------- core rules: kit block in ~/.claude/CLAUDE.md, your own lines kept ----------
 # The kit text runs from "<!-- agent-stack core ..." to "<!-- agent-stack: end -->"; text before and after it is yours.
 # An older kit copy (no end marker) ended at its "@RTK.md" line; a CLAUDE.md from before the kit is all yours.
-install_core_rules() { # install_core_rules <CLAUDE.md> <kit 03-CLAUDE.md>
+install_core_rules() { # install_core_rules <CLAUDE.md> <kit 03-AGENTS.md>
   local f="$1" kit="$2" before="" after="" tmp
   if [ -f "$f" ]; then
     if grep -q '^<!-- agent-stack: end -->' "$f"; then
@@ -203,12 +203,7 @@ install_core_rules() { # install_core_rules <CLAUDE.md> <kit 03-CLAUDE.md>
 # ---------- config ----------
 install_config() {
   mkdir -p "$CLAUDE_DIR"
-  install_core_rules "$CLAUDE_DIR/CLAUDE.md" "$HERE/03-CLAUDE.md"
-  mkdir -p "$CLAUDE_DIR/agent-stack"
-  cp "$HERE/03b-MAIN.md" "$CLAUDE_DIR/agent-stack/MAIN.md"
-  cp "$HERE/03c-ICM.md" "$CLAUDE_DIR/agent-stack/ICM.md"  # read on demand (MAIN.md 2.8)
-  cp "$HERE/03d-DETAIL.md" "$CLAUDE_DIR/agent-stack/DETAIL.md"  # read on demand (MAIN.md `DETAIL` N pointers)
-  log "wrote $CLAUDE_DIR/CLAUDE.md (core, all agents) and agent-stack/MAIN.md (main session only)"
+  install_rules   # lib/bootstrap-rules.sh
 
   # RTK hook + RTK.md (CLAUDE.md already carries @RTK.md)
   RTK_TELEMETRY_DISABLED=1 rtk init -g --auto-patch </dev/null

@@ -103,6 +103,9 @@ else
   step "CI: add to your own workflow$ciw: on pull requests 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0); on a schedule every 3 days gitleaks, osv-scanner, opengrep. Deploy only after a passing scan at most 3 days old. The kit writes no workflow here: runner labels and action sources differ per instance."
 fi
 [ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
+if [ -f CLAUDE.md ] && [ ! -e AGENTS.md ]; then
+  step "Project rules for any AI: 'git mv CLAUDE.md AGENTS.md && ln -s AGENTS.md CLAUDE.md && git add CLAUDE.md'. Other AI tools read AGENTS.md; Claude Code loads the same text through the link."
+fi
 # repos set up before the file size limit keep their own lefthook.yml and ci.yml (never overwritten)
 if [ -f lefthook.yml ] && ! grep -q check-file-size lefthook.yml; then
   step "lefthook.yml: under pre-commit commands add 'file-size: {run: sh scripts/check-file-size.sh {staged_files}}'."

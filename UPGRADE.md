@@ -19,6 +19,8 @@ Two parts: server owners (update a server and its repos) and kit maintainers (bu
 
 Claude Code updates itself. When a check warns about Claude Code older than 2.1.285, run `claude update`.
 
+Decision 65: `agent-project-init` prints one more step in a repo that has a `CLAUDE.md` and no `AGENTS.md`: `git mv CLAUDE.md AGENTS.md && ln -s AGENTS.md CLAUDE.md && git add CLAUDE.md`. Use the link, not a file with `@AGENTS.md`: Claude Code does not load that import when it starts in a subfolder. A Windows clone needs `core.symlinks` on. Until then the repo works as before; only other AI tools do not find its rules.
+
 After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 
 `agent-project-init` does not overwrite an existing `.github/workflows/security.yml`: in a repo set up earlier, replace every `/tmp` in it with `$RUNNER_TEMP` by hand, also the bare one in `tar ... -C /tmp`.
@@ -47,7 +49,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | Permission mode (`permissions.defaultMode`) | Yours kept. The kit sets `auto` only when you set none. |
 | Auto-compact window (`autoCompactWindow`) | Yours kept. The kit sets `800000` when you set none (decision 53), and moves the old kit default `400000` to it once. To keep 400000, set it again after the update. |
 | Context reminder and block (decision 53) | Changed on update: reminder over 200k, block over 600k (150k and 300k before). Your `AGENT_CONTEXT_NUDGE` and `AGENT_CONTEXT_BLOCK` are kept. An update adds one `PostToolUse` hook on every tool (the reminder line on the owner's answer, and inside a long turn once per 50k past the limit); your own `PostToolUse` hooks are kept. |
-| Wait guard | Changed on update: `agent-wait-guard` now also refuses, in the main session and in subagents, commands that match a process by text: `pgrep -f` in a loop that sleeps, `pkill -f`, `killall`, and a `kill` beside `pgrep -f` unless its PID is known to be another thing (a number, `%1`, `$!`, `$$`, a PID file). `pkill` limited by `-P`, `-g`, `-s` or `-F` passes. Instead: note the PID at the start (`cmd & pid=$!`), then `kill "$pid"`. `"AGENT_WAIT_GUARD": "0"` in `settings.json` `env` turns the whole guard off. |
+| Wait guard | Changed on update: `agent-wait-guard` now also refuses, in the main session and in subagents, commands that match a process by text: `pgrep -f` in a loop that sleeps, `pkill -f`, `killall`, and a `kill` beside `pgrep -f` unless its PID is known to be another thing (a number, `%1`, `$!`, `$$`, a PID file). `pkill` limited by `-P` (not `-P 1`), `-g`, `-s` or `-F` passes. Instead: note the PID at the start (`cmd & pid=$!`), then `kill "$pid"`. `"AGENT_WAIT_GUARD": "0"` in `settings.json` `env` turns the whole guard off. |
 | Context gate (decisions 59, 64) | Changed on update: one `PreToolUse` hook on `Agent`, `Workflow`, `Bash`, `Edit`, `Write`, `ExitPlanMode` and the session-start tool. Over 250k it refuses new agents, workflows and `agent-forge pr land` in the main session, and now also `Edit` and `Write` except on hand-off notes (state, plan, checklist, brief and the like), memory, lesson and temp files (full list: decision 64); over 100k it refuses a plan approval once per session when no question offered a fresh session; before a session start it lists the repo's worktrees. `AGENT_CONTEXT_GATE` and `AGENT_CONTEXT_PLAN` in `settings.json` `env` change the limits (0 = off). |
 
 Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
