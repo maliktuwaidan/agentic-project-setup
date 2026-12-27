@@ -61,10 +61,10 @@ rm "$T/repo/release-please-config.json"; reinit
 export AGENT_TEMPLATE="$KIT/project-template"
 rm -rf "${T:?}/repo"; mkdir -p "$T/repo"; git -C "$T/repo" init -q
 (cd "$T/repo" && bash "$KIT/project-init.sh" --yes >"$T/out" 2>&1)
-[ ! -e "$T/repo/.claude/rules/brands.md" ] && ! grep -q 'Never mix tokens' "$T/repo/CLAUDE.md" && ok "no brands: no brand rules" || no "brand rules in a repo with no brands"
+[ ! -e "$T/repo/.claude/rules/brands.md" ] && ! grep -q 'BRAND-2' "$T/repo/AGENTS.md" && ok "no brands: no brand rules" || no "brand rules in a repo with no brands"
 rm -rf "${T:?}/repo"; mkdir -p "$T/repo"; git -C "$T/repo" init -q
 (cd "$T/repo" && bash "$KIT/project-init.sh" --yes --with web,brands >"$T/out" 2>&1)
-grep -q 'Never mix tokens' "$T/repo/.claude/rules/brands.md" && ok "brands: rules file written" || no "no brands.md: $(tail -3 "$T/out")"
+grep -q 'BRAND-2' "$T/repo/.claude/rules/brands.md" && ok "brands: rules file written" || no "no brands.md: $(tail -3 "$T/out")"
 sed -n "/forge.md <<'EOF'/,/^EOF/p" "$KIT/lib/access-setup.sh" | sed '1d;$d' > "$T/repo/.claude/rules/forge.md"
 [ -s "$T/repo/.claude/rules/forge.md" ] && [ -s "$T/repo/.claude/rules/browser.md" ] || no "rule files missing for the budget check"
 size="$(python3 "$KIT/token-audit.py" --repo "$T/repo" | grep 'project CLAUDE.md size')"
@@ -73,4 +73,30 @@ grep -q '^PASS' <<<"$size" && ok "web + brands + forge rules: $size" || no "proj
 rm "$T/repo/.claude/rules/brands.md" "$T/repo/.agent-stack.json"; printf '**Brand rules:**\n- x\n' >> "$T/repo/CLAUDE.md"
 (cd "$T/repo" && bash "$KIT/project-init.sh" --yes --with web,brands >"$T/out" 2>&1)
 [ ! -e "$T/repo/.claude/rules/brands.md" ] && ok "older CLAUDE.md with brand rules: no second copy" || no "brand rules twice"
+# rules for any AI: AGENTS.md holds them, CLAUDE.md is a link to it (an @AGENTS.md import is skipped when Claude Code starts in a
+# subfolder); a repo's own CLAUDE.md is never moved or shadowed by an empty template
+new() { rm -rf "${T:?}/repo"; mkdir -p "$T/repo"; git -C "$T/repo" init -q; }
+link() { [ "$(readlink "$T/repo/CLAUDE.md")" = AGENTS.md ]; }
+new; reinit; link && grep -q 'PRJ-1' "$T/repo/CLAUDE.md" && ok "new repo: AGENTS.md, CLAUDE.md links to it" || no "new repo rule files"
+reinit; link && ! grep -q '+ CLAUDE.md' "$T/out" && ok "second run: link kept" || no "second run: $(grep CLAUDE "$T/out")"
+rm "$T/repo/CLAUDE.md"; reinit; [ ! -L "$T/repo/CLAUDE.md" ] && ok "link the owner deleted is not made again" || no "deleted link came back"
+new; echo '# own rules' > "$T/repo/CLAUDE.md"; reinit
+[ ! -e "$T/repo/AGENTS.md" ] && [ ! -L "$T/repo/CLAUDE.md" ] && [ "$(cat "$T/repo/CLAUDE.md")" = "# own rules" ] && ok "own CLAUDE.md: kept, no empty AGENTS.md" || no "own CLAUDE.md"
+step="$(sed -n "s/.*any AI: '\\(git mv [^']*\\)'.*/\\1/p" "$T/out")"; git -C "$T/repo" add -A
+(cd "$T/repo" && eval "${step:-false}") && link && ok "own CLAUDE.md: the printed owner step works as it is" || no "owner step: '$step'"
+reinit; ! grep -q 'git mv CLAUDE.md' "$T/out" && link && [ "$(cat "$T/repo/AGENTS.md")" = "# own rules" ] && ok "after the move: no step, own text kept" || no "after the move"
+new; echo '# own rules' > "$T/repo/AGENTS.md"; reinit
+link && [ "$(cat "$T/repo/AGENTS.md")" = "# own rules" ] && ok "own AGENTS.md: kept, CLAUDE.md links to it" || no "own AGENTS.md"
+if command -v claude >/dev/null 2>&1; then   # the real thing, from the root and from a subfolder (local fake API, no login)
+  new; reinit; mkdir -p "$T/repo/sub"; sed -n "/<<'P'/,/^P$/p" "$KIT/tests/output-style-test.sh" | sed '1d;$d' > "$T/api.py"
+  python3 "$T/api.py" "$T" & api=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/port" ] && break; sleep 0.5; done
+  for d in repo repo/sub; do
+    : > "$T/requests"
+    (cd "$T/$d" && env -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY=test NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 \
+      ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat "$T/port")" timeout 60 claude -p hi </dev/null >/dev/null 2>&1)
+    grep -q 'PRJ-1' "$T/requests" && ok "claude loads AGENTS.md through the link from $d/" || no "AGENTS.md not sent from $d/ ($(wc -l < "$T/requests") requests)"
+  done
+  kill "$api"
+else echo "SKIP no claude binary: the load check did not run"; fi
 exit "$fails"

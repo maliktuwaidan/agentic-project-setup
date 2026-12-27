@@ -176,6 +176,8 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 . "$HERE/lib/bootstrap-image.sh"
 # shellcheck source=lib/bootstrap-style.sh
 . "$HERE/lib/bootstrap-style.sh"
+# shellcheck source=lib/bootstrap-rules.sh
+. "$HERE/lib/bootstrap-rules.sh"
 # shellcheck source=lib/bootstrap-verify.sh
 . "$HERE/lib/bootstrap-verify.sh"
 # shellcheck source=lib/bootstrap-access.sh

@@ -2,6 +2,8 @@
 
 One script sets up the server. One command per repo adds only the parts that repo needs.
 
+The rules are written for any AI: each is a step with an ID, `In` (when), `Do` and `Check` (proof), and a reply names the steps it followed. The installer sets up Claude Code; another AI tool can read the same files at `~/.agents/agent-stack/` and the `AGENTS.md` of each repo.
+
 ## Quick start
 
 New server (normal user with `sudo` or `doas`, or root):
@@ -81,10 +83,12 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 |---|---|
 | `01-prereqs.md` | What the server needs |
 | `02-install.md` | What the script installs, and why |
-| `03-CLAUDE.md` | Core rules for every agent, copied to `~/.claude/CLAUDE.md` |
-| `03b-MAIN.md` | Main-session rules, injected at session start from `~/.claude/agent-stack/MAIN.md` |
+| `AGENTS.md` (`CLAUDE.md` is a link to it) | Rules for changing this kit. Mandatory: every instruction works for any AI, and is a step with an ID, `In`, `Do` and `Check` |
+| `03-AGENTS.md` | Core rules for every agent (CORE-n), copied into `~/.claude/CLAUDE.md` and to `CORE.md` in the kit folder |
+| `03b-MAIN.md` | Main-session rules (MAIN-n), injected at session start from `~/.claude/agent-stack/MAIN.md` |
 | `03c-ICM.md` | `icm-architect` rules, read on demand from `~/.claude/agent-stack/ICM.md` (moved out of `MAIN.md` 2.8 for its budget) |
-| `03d-DETAIL.md` | Detail of the main-session rules, read on demand from `~/.claude/agent-stack/DETAIL.md` when a `MAIN.md` line says `DETAIL` N (moved out of `MAIN.md` for its budget) |
+| `03d-DETAIL.md` | Detail of the main-session rules, read on demand from `~/.claude/agent-stack/DETAIL.md` when a `MAIN.md` line names a DETAIL step (moved out of `MAIN.md` for its budget) |
+| `tools/<ai-tool>/` | What one AI tool calls the neutral terms in the rules, and the steps only it needs (`TOOLS.md`). Today: `claude-code`. Another AI: copy the folder and fill in its names |
 | `output-styles/agent-stack.md` | Reply contract for the main session, an output style sent with every request, installed in `~/.claude/output-styles/` (decision 60) |
 | `04-verify.md` | Checks, smoke tests, deadlock tests |
 | `05-self-improvement-and-tokens.md` | Learning loop and token checks |
@@ -92,6 +96,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `install.sh` | Entry point (POSIX sh): base packages for the distro, clone or update the kit, then run `bootstrap.sh` |
 | `tests/distro.sh` | Distro smoke test in a clean container: fresh install, update run, unattended `agent-stack-update` run, graphify hook |
 | `tests/*-test.sh` | Behavior tests in a temp HOME: `agent-secrets`, settings merge, core rules, auto-update, failure reports, `agent-project-init` settings layout and forge detection, `agent-token-usage`. CI runs all of them. |
+| `tests/neutral-rules-test.sh` + `neutral_rules.py` | The rule texts name no AI vendor or tool, each step has a unique ID with `In`, `Do` and `Check`, no pointer is dead; runs in the always-on CI `changes` job |
 | `tests/doc-numbers.sh` | No repeated number in any Markdown table with a `\| # \|` header (decisions, checks, overlaps, deadlocks); runs in the always-on CI `changes` job |
 | `.github/workflows/distro-install.yml` | 1 lint job (all scripts, kit size check, guard, settings-merge, core-rules, auto-update, failure-report and secrets tests) + 14 distro container jobs, on PRs that touch the scripts and every Monday; openSUSE Tumbleweed is a 15th, only on Mondays and by hand. A `gate` job runs on every PR (Markdown-only ones too) and is the one check to require on `main` |
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
@@ -112,7 +117,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `repo-access.sh` + `lib/access-*.sh` | Installed as `agent-repo-access` (owner): private repo push auth, PR token, merge policy, private dependencies, on any forge |
 | `forge.sh` | Installed as `agent-forge` (agent): PR create, checks, merge on github.com (`gh`) and GitLab, Forgejo, Gitea, Bitbucket (`forge`) |
 | `skills/lesson/` | `/lesson <text>`: capture a gotcha, decision or `cost` lesson by hand |
-| `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), each with its measured `Why`; loaded on demand. `gotchas.md`: tool and shell gotchas, handover to the owner |
+| `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), loaded on demand. `why.md`: the measured reason per step ID. `gotchas.md`: tool and shell gotchas, handover to the owner |
 | `agents/lean-worker.md` | Subagent for one bounded edit task: short tool list, brief rules built in |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
 | `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |

@@ -12,7 +12,7 @@ agent-project-init               # write (asks first)
 
 | Always (any repo) | Purpose |
 |---|---|
-| Docs: `CLAUDE.md`, `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
+| Docs: `AGENTS.md` (the project rules, for any AI; `CLAUDE.md` is a link to it), `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented); Forgejo: `.forgejo/pull_request_template.md`, `.forgejo/CODEOWNERS` (path regex) | Review flow |
 | `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check; web repos: pre-push e2e |
 | `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists the checks to add to your own CI |
@@ -45,7 +45,7 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` fo
 
 ## After the script
 
-1. Fill in the docs: `CLAUDE.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.
+1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.
 2. Per brand: `cp -r brands/_template brands/<slug>`, fill `BRAND.md`, then run `agent-project-init` again.
 3. Do the manual steps the script prints (Renovate app, branch protection, dev dependencies).
 4. Build the code graph in Claude Code: `/graphify . --no-viz`

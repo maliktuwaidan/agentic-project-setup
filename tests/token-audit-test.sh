@@ -56,10 +56,22 @@ print(round(len(open(sys.argv[1] + "/03b-MAIN.md").read()) / cpt), budget)' "$KI
 set -- $main_tok
 [ -n "${2:-}" ] && [ "$1" -le "$2" ] && ok "03b-MAIN.md $1 / $2 tok" || no "03b-MAIN.md over budget: ${1:-?} / ${2:-?} tok (shorten a rule, or move text to a token-cost row)"
 # every on-demand file MAIN.md points to is installed by the bootstrap (a pointer to a file that is not there loses the rule)
-for n in $(grep -o 'agent-stack/[A-Z]*\.md' "$KIT/03b-MAIN.md" | sort -u | sed 's|.*/||'); do
-  grep -q "\"\$CLAUDE_DIR/agent-stack/$n\"" "$KIT/lib/bootstrap-config.sh" && grep -q "agent-stack/$n\"" "$KIT/lib/bootstrap-verify.sh" \
-    && ok "MAIN.md pointer $n: installed and verified" || no "MAIN.md names agent-stack/$n, which bootstrap-config.sh does not copy or bootstrap-verify.sh does not check"
-done
+( # the real installer in a temp home, then the real checks; a link of the owner's own stays
+  export HOME="$T/rules"; mkdir -p "$HOME/.claude/output-styles" "$HOME/.claude/agents" "$HOME/.claude/skills/lesson"
+  # shellcheck disable=SC1091
+  source "$KIT/bootstrap.sh" >/dev/null 2>&1; set +e
+  CLAUDE_DIR="$HOME/.claude"; BACKUP_DIR="$HOME/bk"; KIT_LINK="$HOME/.agents/agent-stack"
+  cp "$KIT/output-styles/agent-stack.md" "$CLAUDE_DIR/output-styles/"; cp "$KIT/skills/lesson/SKILL.md" "$CLAUDE_DIR/skills/lesson/"
+  install_agents >/dev/null 2>&1; install_rules >/dev/null 2>&1; install_rules >/dev/null 2>&1
+  ok() { echo "PASS $*"; }; bad() { echo "FAIL $*"; }; warn() { echo "WARN $*"; }
+  chk() { local n="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$n"; else bad "$n"; fi; }
+  verify_rules
+  for n in $(grep -oh '`[A-Z]*\.md`' "$KIT/03b-MAIN.md" | tr -d '`' | sort -u); do case "$n" in GLOSSARY.md|CHANGELOG.md|LOG.md) ;; *) chk "MAIN.md names $n: in the kit folder" test -s "$KIT_LINK/$n" ;; esac; done
+  chk "lean-worker: neutral text, then the tool's own steps" grep -q 'WORK-22' "$CLAUDE_DIR/agents/lean-worker.md"
+  chk "links stay links after a second run" test -L "$KIT_LINK" -a -L "$CLAUDE_DIR/agent-stack/skills" -a ! -e "$CLAUDE_DIR/skills/skills"
+  rm "$KIT_LINK"; mkdir "$KIT_LINK"; echo mine > "$KIT_LINK/x"; install_rules >/dev/null 2>&1; chk "a real folder of the owner there stays" grep -qx mine "$KIT_LINK/x"
+) > "$T/rules.out"
+cat "$T/rules.out"; { [ "$(grep -c '^PASS' "$T/rules.out")" -ge 14 ] && ! grep -q '^FAIL' "$T/rules.out"; } || no "rule files install"
 # each kit SKILL.md stays whole after a compaction (about the first 5,000 tokens are kept)
 body_max="$(sed -n 's/^ *"SKILL_BODY": \([0-9]*\).*/\1/p' "$KIT/token-audit.py")"
 for f in "$KIT"/skills/*/SKILL.md; do
@@ -79,6 +91,12 @@ line="$(cd "$T" && AGENT_TOKEN_BUDGET_SKILL_BODY=50 python3 "$KIT/token-audit.py
 grep -q 'over by' <<<"$line" && grep -q '## Alpha [0-9]' <<<"$line" && grep -q '## Beta [0-9]' <<<"$line" && ok "kit skill overage lists sections" || no "no section counts: $line"
 # parts that each pass must pass together: core + project + ponytail's subagent text (794 tok, CI 2026-12-18)
 b() { sed -n "s/^ *\"$1\": \([0-9]*\).*/\1/p" "$KIT/token-audit.py"; }
+# project rules: CLAUDE.md links to or imports AGENTS.md; big rules are judged by the budget, not as a large import; no CLAUDE.md: AGENTS.md counts
+P="$T/prj"; mkdir -p "$P"; { echo '# r'; head -c 2500 /dev/zero | tr '\0' x; echo; } > "$P/AGENTS.md"; printf '@AGENTS.md\n' > "$P/CLAUDE.md"
+prj() { (cd "$P" && python3 "$KIT/token-audit.py" --repo . 2>&1) | grep -E 'project CLAUDE.md size|large @import in CLAUDE'; }
+grep -q '^PASS.* 69[0-9] / ' <<<"$(prj)" && ! grep -q 'large @import' <<<"$(prj)" && ok "AGENTS.md through CLAUDE.md counted" || no "AGENTS.md import: $(prj)"
+ln -sf AGENTS.md "$P/CLAUDE.md"; grep -q ' 69[0-9] / ' <<<"$(prj)" && ok "CLAUDE.md as a link counted once" || no "AGENTS.md link: $(prj)"
+rm "$P/CLAUDE.md"; grep -q ' 69[0-9] / ' <<<"$(prj)" && ok "AGENTS.md alone counted" || no "AGENTS.md alone: $(prj)"
 [ $(($(b CORE) + $(b PROJECT) + 794)) -le "$(b SUBAGENT)" ] && ok "subagent budget covers its parts" || no "subagent budget below CORE + PROJECT + ponytail"
 # a 200K window lists 8,000 characters of descriptions: warn only there, and not when the owner raised it
 skill "$T/.claude" long "$(printf 'x%.0s' $(seq 1 9000))"

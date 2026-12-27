@@ -16,11 +16,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True   # no __pycache__ next to the installed copy
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # its module sits beside it, also under python -I
-from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills, over_detail, reply_style
+from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills, over_detail, reply_style, rules_entry, size_with_imports
 
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
-    "CORE": 600,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
+    "CORE": 700,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
     "MAIN_RULES": 2400,   # ~/.claude/agent-stack/MAIN.md, main session only
     "REPLY_STYLE": 1300,  # ~/.claude/output-styles/agent-stack.md, main session only
     "PROJECT": 900,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
@@ -91,24 +91,6 @@ def hook_entries(hooks_obj, event, source):
         for h in entry.get("hooks", []):
             if h.get("type", "command") == "command" and h.get("command"):
                 yield h["command"]
-
-
-def size_with_imports(path, seen=None):
-    """CLAUDE.md size including @path imports (one level deep is what matters here)."""
-    seen = seen or set()
-    path = Path(path)
-    if not path.is_file() or path in seen:
-        return 0, []
-    seen.add(path)
-    text = read(path)
-    total, big = len(text), []
-    for imp in re.findall(r"^@(\S+)\s*$", text, re.M):
-        ip = (path.parent / os.path.expanduser(imp)).resolve() if not imp.startswith("/") else Path(imp)
-        n, _ = size_with_imports(ip, seen)
-        total += n
-        if n > 2000:
-            big.append(f"{imp} ({tok(n)} tok)")
-    return total, big
 
 
 def listing_cap(settings):
@@ -183,7 +165,7 @@ def main():
     # ---- project CLAUDE.md ----
     proj_chars = 0
     if repo:
-        names = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"]
+        names = [rules_entry(repo), ".claude/CLAUDE.md", "CLAUDE.local.md"]
         # rules without a paths: front matter load at start like .claude/CLAUDE.md
         rules = repo / ".claude" / "rules"
         if rules.is_dir():
@@ -312,7 +294,7 @@ def main():
         n = len(entry.findall(read(inbox)))
         add("PASS" if n <= limit else "WARN", f"{label} lessons inbox",
             f"{n} / {limit} entries" + ("" if n <= limit else " : run /retro" + (" then agent-lessons stack-sync" if label == "stack" else "")))
-    for f in [CLAUDE / "CLAUDE.md"] + ([repo / "CLAUDE.md", repo / ".claude" / "CLAUDE.md", repo / "CLAUDE.local.md"] if repo else []):
+    for f in [CLAUDE / "CLAUDE.md"] + ([repo / "CLAUDE.md", repo / "AGENTS.md", repo / ".claude" / "CLAUDE.md", repo / "CLAUDE.local.md"] if repo else []):
         if re.search(r"^@\S*lessons", read(f), re.M | re.I):
             add("FAIL", "lessons @-imported", f"{f}: lessons are read in /retro only, never preloaded")
 

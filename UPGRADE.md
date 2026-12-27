@@ -19,6 +19,8 @@ Two parts: server owners (update a server and its repos) and kit maintainers (bu
 
 Claude Code updates itself. When a check warns about Claude Code older than 2.1.285, run `claude update`.
 
+Decision 65: `agent-project-init` prints one more step in a repo that has a `CLAUDE.md` and no `AGENTS.md`: `git mv CLAUDE.md AGENTS.md && ln -s AGENTS.md CLAUDE.md && git add CLAUDE.md`. Use the link, not a file with `@AGENTS.md`: Claude Code does not load that import when it starts in a subfolder. A Windows clone needs `core.symlinks` on. Until then the repo works as before; only other AI tools do not find its rules.
+
 After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 
 `agent-project-init` does not overwrite an existing `.github/workflows/security.yml`: in a repo set up earlier, replace every `/tmp` in it with `$RUNNER_TEMP` by hand, also the bare one in `tar ... -C /tmp`.

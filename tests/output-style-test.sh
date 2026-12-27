@@ -25,7 +25,7 @@ echo mine > "$f"; run; grep -qx mine "$BACKUP_DIR/output-styles/agent-stack.md" 
 # the text: front matter Claude Code needs, every part of the shape, and the pointer in MAIN.md
 grep -qx 'keep-coding-instructions: true' "$f" && ok "coding instructions stay" || no "keep-coding-instructions missing"
 for w in '\*\*ANSWER\*\*' '\*\*COMPLETED\*\*' '\*\*FINDING\*\*' '\*\*TODO\*\*' '|#|Todo|Description|Class|Action|'; do grep -q -- "$w" "$f" || no "style lacks $w"; done
-grep -q 'output-styles/agent-stack.md' "$KIT/03b-MAIN.md" && grep -q '^# Reply contract (agent-stack)$' "$f" && grep -q 'Reply contract (agent-stack)' "$KIT/03b-MAIN.md" \
+grep -q '`REPLY.md` in the kit folder' "$KIT/03b-MAIN.md" && grep -q '^# Reply contract (agent-stack)$' "$f" && grep -q 'Reply contract (agent-stack)' "$KIT/03b-MAIN.md" \
   && ok "MAIN.md points to the style by its title" || no "MAIN.md pointer"
 
 # the audit: on, over budget, and a repo whose own setting turns it off
