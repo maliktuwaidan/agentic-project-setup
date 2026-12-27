@@ -16,7 +16,7 @@ Step = ID, `In` (when, and what you need first), `Do`, `Check` (the proof). In a
 | Quality review | superpowers review inside a plan; `ponytail-review` when asked ad hoc |
 | Security review | `differential-review`, once per branch at finish, on a security trigger (MAIN-3.1) or when asked |
 | First production deploy, auth or config change | `insecure-defaults` |
-| New npm, PyPI or Go runtime dependency | `supply-chain-risk-auditor`, no advisory part |
+| New npm, PyPI or Go runtime dependency | reuse plan first (DETAIL-3.1), then `supply-chain-risk-auditor`, no advisory part |
 | Scans | `security.yml` every 3 days; local only to repro a failure, for security-trigger work, or (zizmor) workflow edits |
 | `web`, `mobile`, `api`, `brands` | Playwright MCP (replaces canary-watch's `/browser-qa`); Maestro; Schemathesis in CI; `scripts/build-tokens.sh`, never hand-copied hex |
 | Diagrams | `diagram-design` (part 5) |
