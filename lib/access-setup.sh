@@ -54,7 +54,7 @@ setup_ssh() {
 drop_helpers() { # the local helpers this command wrote: per host, or the any-host one of older installs
   local k
   for k in $(git config --local --name-only --get-regexp '^credential\..*helper$' ' git-credential .* --repo-dir ' 2>/dev/null); do
-    git config --local --unset-all "$k" || true
+    git config --local --unset-all "$k" '^$| git-credential .* --repo-dir ' || true   # the user's own stay
   done
 }
 set_helper() { # set_helper TOKEN USER: this repo and its host only; '' first clears helpers from other config files
@@ -154,6 +154,7 @@ check_one() { # prints OK/WARN lines; returns 3 when something needs the owner
     "") gh auth status >/dev/null 2>&1 && echo "OK   $ROOT: PRs with the gh login" || { echo "WARN $ROOT: gh not logged in"; r=3; } ;;
     *) has_secret "$t" && echo "OK   $ROOT: API token $t stored" || { echo "WARN $ROOT: API token $t missing (agent-secrets set $t)"; r=3; } ;;
   esac
+  if git config --local --get-all credential.helper ' git-credential .* --repo-dir ' >/dev/null 2>&1; then echo "WARN $ROOT: an older token helper answers any host (run agent-repo-access setup)"; r=3; fi
   return "$r"
 }
 cmd_check() {

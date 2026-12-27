@@ -187,5 +187,18 @@ agent-repo-access setup --access ssh --yes >/dev/null 2>&1
 agent-repo-access setup --access https --yes >/dev/null 2>&1; agent-repo-access remove >/dev/null 2>&1
 [ "$(helpers)" = credential.https://own.example.org.helper ] && ok "remove drops the token helper only" || no "after remove: $(helpers)"
 
+# an older any-host helper: check says so; the user's own helper on a key the tool wrote to stays
+own() { git config --local --get-all "${1:-credential.helper}"; }
+agent-repo-access setup --forge gitlab --access https --yes >/dev/null 2>&1
+git config --local --add credential.helper ''; git config --local --add credential.helper "!agent-secrets git-credential FORGE_TOKEN --user oauth2 --repo-dir $R"
+git config --local --add credential.helper store
+out="$(agent-repo-access check 2>&1)"; rc=$?
+[ "$rc" = 3 ] && grep -q 'WARN .*any host.*agent-repo-access setup' <<<"$out" && ok "check: WARN on an older any-host helper" || no "old helper check rc=$rc: $out"
+out="$(agent-repo-access setup --forge gitlab --access https --yes 2>&1)"
+[ "$(own)" = store ] && ! grep -q 'any host' <<<"$out" && ok "setup keeps the user's own helper, drops the old one" || no "after setup: $(own)"
+git config --local --add "$K" store
+agent-repo-access remove >/dev/null 2>&1
+[ "$(own)" = store ] && [ "$(own "$K")" = store ] && ok "remove keeps the user's own helpers" || no "after remove: $(own) / $(own "$K")"
+
 pkill -f "ssh-agent -a $T" 2>/dev/null
 echo "fails=$fails"; [ "$fails" = 0 ]
