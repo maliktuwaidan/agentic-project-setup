@@ -511,35 +511,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: three coordinating sessions went on at 230k to 362k; in two of them the hook had warned and the owner never got the offer of a fresh session before a release or a follow-up. All ran before the edit gate at 250k was installed (2026-12-26).
   Cost: 167 main calls, about 45M tokens, 4 sessions; 3-day report: median 220k per main call, 1972 of 2577 over 150k (agent-token-usage)
   Rule: measure again one week after the edit gate; median still over 150k: set the default gate to 200k, and let a release or merge command over 200k refuse until a handover note exists.
-- 2026-12-27 | cost | status turns of a parent with many agents
-  What: a parent answered each agent notice with a text-only status turn, and a second parent went on relaying results after it had handed over to another session.
-  Cost: 55 turns, about 15.8M tokens, 2 sessions
-  Rule: agents write their result to the state file and the parent reports once per phase; hand over only when no agent runs, or name the new session as the reader of the state file.
-- 2026-12-27 | cost | a third fix round on the same mechanism
-  What: a guard change got four BLOCK reviews; the design changed from "list what is dangerous" to "list what is safe" only after the second.
-  Cost: 16.1M of 25.8M tokens came after the first BLOCK, 1 session
-  Rule: after a second BLOCK on one mechanism, change the design before the next fix, and put the reviewer's BLOCK bar in the first build brief.
-- 2026-12-27 | cost | retro audit agents grow past 180k
-  What: three audit agents dumped whole timelines (59 to 78 KB each), opened saved tool results in full, and also checked whether each cause was already fixed.
-  Cost: 36 calls, 5.3M tokens, peaks 198k to 290k, 1 session. The next retro gave each agent 1 to 3 sessions, the saved `show` output, cut reads and a 40-call stop: 144k to 184k tokens per agent.
-  Rule: put those brief lines in `hiccups.md` part 1, and give `agent-hiccups show` an option that prints the cut records around each evidence line.
-- 2026-12-27 | hiccup | process commands that match by text
-  What: a wait loop on `pgrep -f` matched its own shell and never ended; a reviewer ran `pkill -f 'sleep 300'`, which can end a wait of another session. The rule in `gotchas.md` did not stop the first one.
-  Cost: about 600 s, 2 agents, 1 session
-  Rule: `agent-wait-guard` refuses `pgrep -f` inside a wait loop, and a guard refuses `pkill -f` and `killall`: kill by the PID the session started.
-- 2026-12-27 | detector-gap | agent-hiccups, A8 and token totals
-  What: A8 counts the time a call waited for an earlier call in the same message, and a parent waiting for a child agent (14 of 87 slow calls in two sessions). A finding's token figure counts every thread in the time window: 42.9M shown for an agent that used 2.55M.
-  Rule: start the clock at the later of the call and the previous result, leave out Agent calls, and count only the tokens of the finding's own thread.
-- 2026-12-27 | detector-gap | agent-hiccups show, short session id
-  What: `show` with the first 8 characters says "no details ... run scan", although `done` output and reports use short ids; the full id works.
-  Rule: `show` accepts a unique prefix.
-- 2026-12-27 | gotcha | open review findings of the wait guard and CPU gate changes
-  What: called accepted in the PR comments, but no owner words found. PR 158, `wait-guard.py`: redirects glued together can run past the 10 s hook timeout, so the masked call runs; a quoted script that hides its exit code still gets a "safe" form; `RISKY` misses code in single quotes that a builtin evaluates. PR 159, `cpu-gate.sh`: an option hidden in a variable can hide a recursive flag, and a `PATH=` or `IFS=` prefix passes as cheap. PR 161: `UPGRADE.md` says `gate` covers all install jobs; on pull requests it leaves out Tumbleweed. PR 162: the uv and Claude Code installers have no download retry.
-  Rule: fix them in one PR, the hook timeout first; findings a PR leaves open go to the inbox before the merge, not only to a PR comment.
-- 2026-12-27 | gotcha | download retries and a short outage of the file host
-  What: three curl retries end after 7 s. A run of 503 answers from the file host failed 4 of 28 install jobs, and one more on the re-run an hour later.
-  Cost: 2 re-runs, 2 PRs held for about 2 h, 2 sessions
-  Rule: install downloads retry 6 times (63 s in all); a red install job with a 503 is re-run after a while, never fixed in the PR it blocks.
+  Kept 2026-12-27: measure about 2027-01-02; the gate stays at 250k until then.
 - 2026-12-27 | gotcha | open limits of the wait guard after its fourth review
   What: accepted for now. These pass: `pgrep -f x | xargs --max-args 1 kill` (only short options with a value are known), a long sleep after an inner loop has ended, a kill started by `find -exec`, `flock`, `watch` or `coproc`. Refused by mistake: `ls !(a|killall)`.
   Rule: fix the long `xargs` options and the sleep after an inner loop with the next change of `wait-guard.py`; leave the rest, it is an accident guard.
