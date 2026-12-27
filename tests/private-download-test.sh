@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tests/private-download-test.sh <kit dir>
+# Usage: tests/private-download-test.sh <kit dir> [root-unpack]
 # Every pinned archive is checked and unpacked in a private folder (mode 700), never under a fixed name in /tmp, and the
 # folder is gone afterwards, also when a download is refused or fails. The archive's file owners are not restored.
 # Real fetch_verified, tar and gunzip; stub curl; own archives and pins; temp HOME.
@@ -11,6 +11,22 @@ fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 
 # shellcheck source=/dev/null
 source "$KIT/bootstrap.sh" >/dev/null 2>&1; set +eE; trap 'rm -rf "$T"' EXIT; trap - ERR
+
+# as root, tar restores the archive's owners unless told not to: real tar here, before the stubs. tests/distro.sh runs
+# only this part (2nd argument root-unpack), so it needs no more than busybox has: no tar --owner, the file is chowned.
+root_unpack() {
+  local t u rc
+  [ "$(id -u)" = 0 ] || { echo "SKIP unpack as root: uid $(id -u) cannot restore owners, the tar stub stands in"; return; }
+  for t in tar gzip sha256sum stat chown; do command -v "$t" >/dev/null || { echo "SKIP unpack as root: no $t"; return; }; done
+  mkdir "$T/owned"; echo x > "$T/src/owned"
+  chown 1234:1234 "$T/src/owned" && tar -czf "$T/dl/owned" -C "$T/src" owned || { no "as root: cannot make another user's archive"; return; }
+  (curl() { cp "$T/dl/owned" "$3"; }; unpack_verified http://h/owned "$(sha256sum "$T/dl/owned" | cut -d' ' -f1)" "$T/owned") >"$T/out" 2>&1; rc=$?
+  u="$(stat -c %u "$T/owned/owned" 2>/dev/null)"
+  [ "$rc" = 0 ] && [ "$u" = 0 ] && ok "as root: unpacked files are root's, not the archive owner's" || no "as root: owner '$u': $(tail -1 "$T/out")"
+}
+root_unpack
+[ "${2:-}" != root-unpack ] || { echo "fails=$fails"; exit "$fails"; }
+
 is_musl() { return 1; }; tool_is() { return 1; }; uv() { :; }
 a=x64; [ "$ARCH" = aarch64 ] && a=arm64
 nd="node-v$NODE_V-linux-$a"; gd="gh_${GH_V}_linux_${a/x64/amd64}"; mkdir -p "$T/src/$nd/bin" "$T/src/$gd/bin"
@@ -51,14 +67,6 @@ stops() { # stops <name> <tool> <message>: the install of the tool stops with th
   [ "$rc" != 0 ] && grep -q "$3" "$T/out" && [ -z "$(ls -A "$TMPDIR")" ] \
     && ok "$1: stops, nothing left behind" || no "$1 rc=$rc, left '$(ls -A "$TMPDIR")': $(tail -1 "$T/out")"
 }
-# as root, tar restores the archive's owners unless told not to: the real tar here, the stub above only stands in for that
-if [ "$(id -u)" = 0 ]; then
-  echo x > "$T/src/owned"; pack owned owned; mkdir "$T/owned"
-  (unset -f tar; curl() { cp "$T/dl/owned" "$3"; }; unpack_verified http://h/owned "$(sha256sum "$T/dl/owned" | cut -d' ' -f1)" "$T/owned") >"$T/out" 2>&1; rc=$?
-  u="$(stat -c %u "$T/owned/owned" 2>/dev/null)"
-  [ "$rc" = 0 ] && [ "$u" = 0 ] && ok "as root: unpacked files are root's, not the archive owner's" || no "as root: owner '$u': $(tail -1 "$T/out")"
-else echo "SKIP unpack as root: uid $(id -u) cannot restore owners, the tar stub stands in"; fi
-
 # right sha256, but not an archive
 for n in gitleaks lefthook gh; do
   echo broken > "$T/dl/$n"; pin "${n^^}" "$n"; stops "broken $n archive" "$n" "cannot unpack .*$n"
