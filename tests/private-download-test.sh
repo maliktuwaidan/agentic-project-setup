@@ -65,15 +65,15 @@ for n in gitleaks lefthook osv-scanner gh forge; do
   [ ! -s "$T/seen" ] && [ ! -e "$BIN_DIR/$n" ] && ok "$n: refused before the unpack" || no "$n: unpacked or installed: $(cat "$T/seen")"
 done
 
-# one 503 does not stop an install: real curl, a local server that answers 503 to the first request only
+# one 503 does not stop an install: real curl, a local server that answers 503 to every first try (requests 1, 3, ...)
 cat > "$T/flaky.py" <<'PY'
 import http.server
 class H(http.server.BaseHTTPRequestHandler):
     n = 0
     def do_GET(self):
         H.n += 1
-        self.send_response(503 if H.n == 1 else 200); self.end_headers()
-        self.wfile.write(b"down\n" if H.n == 1 else b"good\n")
+        self.send_response(503 if H.n % 2 else 200); self.end_headers()
+        self.wfile.write(b"down\n" if H.n % 2 else b"good\n")
     def log_message(self, *a): pass
 s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True)
 s.serve_forever()
@@ -81,7 +81,22 @@ PY
 exec 3< <(exec python3 "$T/flaky.py"); srv=$!; read -r -t 20 port <&3
 (unset -f curl; export no_proxy=127.0.0.1; fetch_verified "http://127.0.0.1:$port/x" "$(echo good | sha256sum | cut -d' ' -f1)" "$T/got") >"$T/out" 2>&1
 [ "$(cat "$T/got" 2>/dev/null)" = good ] && ok "a 503 is tried again" || no "one 503 stops the download: $(tail -1 "$T/out")"
+(unset -f curl; export no_proxy=127.0.0.1; run_installer "http://127.0.0.1:$port/x" cat) >"$T/out" 2>&1
+[ "$(tail -1 "$T/out")" = good ] && ! grep -q down "$T/out" && ok "an install script is tried again after a 503" || no "one 503 stops the install script: $(tail -1 "$T/out")"
 kill "$srv"
+
+# an install script (uv, Claude Code) that cannot be downloaded, or that fails, stops the install; nothing left behind
+rm -rf "${TMPDIR:?}"/*; printf 'echo "ran $1"\ncat\nexit 3\n' > "$T/dl/node"   # cat: it must not read the input of the install
+(set -e; run_installer http://h/none sh; echo went on) >"$T/out" 2>&1; rc=$?
+[ "$rc" != 0 ] && grep -q 'cannot download' "$T/out" && ! grep -q 'went on' "$T/out" && [ -z "$(ls -A "$TMPDIR")" ] \
+  && ok "failed install script download: stops, nothing left behind" || no "failed install script download: rc=$rc, $(tail -1 "$T/out")"
+(set -e; run_installer http://h/node sh stable; echo went on) >"$T/out" 2>&1 <<<"input of the install"; rc=$?
+[ "$rc" = 3 ] && [ "$(cat "$T/out")" = "ran stable" ] && [ -z "$(ls -A "$TMPDIR")" ] \
+  && ok "install script: gets its argument, its failure stops the install" || no "failing install script: rc=$rc, $(tail -1 "$T/out")"
+bad="$(grep -nE '^[^#]*curl .*\| *(ba)?sh' "$KIT"/lib/bootstrap*.sh "$KIT/bootstrap.sh")"
+[ -z "$bad" ] && ok "no install script goes from curl straight into a shell" || no "piped install script, no retry: $bad"
+bad="$(grep -nE '^[^#]*curl .* -o ' "$KIT"/lib/bootstrap*.sh | grep -vE -- '--retry ([6-9]|1[0-9]) --retry-connrefused ')"
+[ -z "$bad" ] && ok "every install download outlasts an outage of about a minute (6 retries or more, also when the connection is refused)" || no "too few retries: $bad"
 
 # no script or generated workflow names a file directly in /tmp, and no test works in a fixed folder there
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"

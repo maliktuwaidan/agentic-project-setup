@@ -39,6 +39,10 @@ These steps beat a plugin skill's advice on agent size, briefs, resume and paral
 - **TOK-2.13** In: a fix round. Do: resume the implementer only if it ended under 150k; else a fresh agent gets the finding with files and lines. Check: its last context size.
 - **TOK-2.14** In: a reviewer's cannot-verify item. Do: a failing-first test in the fix round, never by reading code; the implementer stops if that test passes. Check: the test failed first.
 - **TOK-2.15** In: a bug report. Do: a subagent reproduces it first (test, script, or a real browser for UI), with test data. The main session does not debug by reading code and logs. Check: a failing repro.
+- **TOK-2.16** In: several agents at work. Do: each writes its result to its own file, named in its brief; the parent merges them into the state file and reports once per phase. Check: no two agents write one file.
+- **TOK-2.17** In: a parent hands over to another session. Do: hand over only when no agent runs, or name the new session as the reader of those files. Check: the old parent relays nothing after it.
+- **TOK-2.18** In: the first brief of a change that gets a review. Do: say what the reviewer will block on. Check: the brief has that list.
+- **TOK-2.19** In: the reviewer blocks the same mechanism a second time. Do: change the design before the next fix (list what is safe, not what is dangerous). Check: the fix brief names the new design.
 
 ## 3. Checks, ships and repeated runs
 

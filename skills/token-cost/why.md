@@ -21,6 +21,8 @@ The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a
 - **TOK-2.13**: one fix wave of 42 calls cost 10.8M at 258k per call; fresh agents of that length average 158k.
 - **TOK-2.14**: a controller "confirmed" one by reading a dependency and was wrong.
 - **TOK-2.15**: 44 main calls (14.2M) before one local browser run found the cause.
+- **TOK-2.16**, **TOK-2.17**: 2026-12-27, 55 more text-only status turns in 2 sessions, 15.8M tokens; one parent still relayed results after its handover.
+- **TOK-2.18**, **TOK-2.19**: 2026-12-27, one guard was blocked four times, and the design changed only after the second: 16.1M of 25.8M tokens came after the first.
 - **TOK-3.1**: 4 gate runs and 2 revalidate passes for one feature; 2026-12-24, 75 min killed for a late piece.
 - **TOK-3.2**: 2026-12-17, a release merged on green CI alone, and the review afterwards found 2 defects and forced a second release. `land || gh ...` merges past a land refusal. Land holds a lock per PR.
 - **TOK-3.3**: 2026-12-16, two main sessions waited on CI in 14 and 11 chunked 170 s calls, then merged apart: 4,538 s and 14.3M tokens.
