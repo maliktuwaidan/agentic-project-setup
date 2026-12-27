@@ -5,14 +5,15 @@ The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a
 - **TOK-1.2**: main context 271k per call at the median, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M. 2026-12-24: plan and build in one session: 113 of 129 calls over 200k, 35.9M tokens. The 200k reminder waits for a new prompt, so the gate asks at 100k.
 - **TOK-1.3**: 14 PRs in one session, about 3.2 ship-step calls each at about 237k context.
 - **TOK-1.4**: 106 of 117 calls read 150k+. Three per-repo gates woke a session 12 times for text-only "Waiting." turns, about 4.3M tokens.
+- **TOK-1.5**: 2026-12-27, 4 of 5 sessions went over 200k and 2 released above it; an edit was refused at 385k after the owner's go-ahead (146 s).
 - **TOK-1.7**: 2026-12-21, 426 of 954 main calls in 11 sessions were over 250k and read 151M of 243M tokens. Reviews pass: decision 59.
 - **TOK-1.8**: 2026-12-20, 9 sessions ran to 240k to 430k before a compaction; one read 46.7M tokens, 185 of 227 main calls over 150k, and took a release and a retro in the build session.
 - **TOK-1.9**: 2026-12-20, two answers at 296k started a build round and a release: 52 main calls, 17.9M tokens; 13 of 36 answers in 7 days arrived over 200k (6 sessions), and 0 of 15 typed prompts behind an app status note had got the reminder line.
 - **TOK-1.10**: 2026-12-24, two sessions went from 81k to 192k and 243k in 11 or fewer read calls: 18.2M tokens.
 - **TOK-1.11**: 30 schema loads were re-read for 9.7M tokens before a compaction dropped them.
 - **TOK-2.3**: agents sharing one port, one test database and the same demo logins broke each other's checks and looks; one overwrote a test another had committed.
-- **TOK-2.4**: two agents overwrote one scratchpad; a stray probe test reached a task worktree; a staged controller change showed up in a read-only review.
-- **TOK-2.6**: agents with 80+ calls took 69% of agent tokens; calls after an agent's 40th read 239k each against 131k before. Tasks sized per page or phase still ran over: 37 of 94 agents passed 40 calls and read 159M of 258M agent tokens. A turn limit counts model turns, not calls.
+- **TOK-2.4**: two agents overwrote one scratchpad; a stray probe test reached a task worktree; a staged controller change showed up in a read-only review. 2026-12-27, a worker asked for each edit because its worktree root was not an allowed folder: 1,315 s.
+- **TOK-2.6**: 2026-12-27, 4 agents in 2 sessions reached the cap before their last step, often the browser look. Agents with 80+ calls took 69% of agent tokens; calls after an agent's 40th read 239k each against 131k before. Tasks sized per page or phase still ran over: 37 of 94 agents passed 40 calls and read 159M of 258M agent tokens. A turn limit counts model turns, not calls.
 - **TOK-2.8**: one build agent ran 237 calls up to 622k context.
 - **TOK-2.9**: WORK-1: 5,605 file prints, 1,089 whole-file reads and 522 repeat reads put about 10.5M tokens into agent contexts. WORK-2: 72% of agent calls carried one tool call. WORK-8: 2026-12-20, one agent for 8 files wrote the tests first, ran them at call 40 and stopped on an unread compile error: 2 agents, 78 calls, 3.1M tokens.
 - **TOK-2.10**: 67 parent calls (17.7M) woke on an agent's interim notice and did nothing; 7 subagents in one session hit the 180 s cut and two waited with bare `until` loops, which are moved to the background too; 2026-12-17: a quick test mode ran only lint (exit 0), and a wrapper notified "completed" while its test VM still ran.
@@ -26,7 +27,7 @@ The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a
 - **TOK-3.1**: 4 gate runs and 2 revalidate passes for one feature; 2026-12-24, 75 min killed for a late piece.
 - **TOK-3.2**: 2026-12-17, a release merged on green CI alone, and the review afterwards found 2 defects and forced a second release. `land || gh ...` merges past a land refusal. Land holds a lock per PR.
 - **TOK-3.3**: 2026-12-16, two main sessions waited on CI in 14 and 11 chunked 170 s calls, then merged apart: 4,538 s and 14.3M tokens.
-- **TOK-3.4**: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs.
+- **TOK-3.4**: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs. 2026-12-26, a suite started at about 800 MB available ran the server out of memory: 895 tests failed for no code reason and a live service lost its database for a moment.
 - **TOK-3.6**: preflight plus two release pipelines pushed a 4-core box to load 82, and three repos failed on timeouts.
 - **TOK-3.7**: 228 and 127 hand runs in 30 sessions.
 - **TOK-4.1**: 116 review agents under 30 calls took 8% of agent tokens; test output is about 1,000 characters per run.

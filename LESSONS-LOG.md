@@ -327,3 +327,20 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-27 | detector-gap | `agent-hiccups show`, short session id | `show` failed on the first 8 characters that `done` and the reports print. It accepts a unique start of the id. | `hiccups.py` |
 | 2026-12-27 | gotcha | open review findings of the wait guard and CPU gate | Seven findings stood only in PR comments (#158, #159, #161, #162). All are fixed. Findings a PR leaves open go to the inbox before the merge. | `wait-guard.py`, `cpu-gate.sh`, `lib/bootstrap-tools.sh`, `UPGRADE.md`; this row |
 | 2026-12-27 | gotcha | download retries and a short outage of the file host | Three retries end after 7 s, and 503 answers of the file host failed 4 of 28 install jobs: 2 PRs held for about 2 h, 2 sessions. Six retries wait 63 s. A red install job with a 503 is run again later, never fixed in the PR it blocks. | `lib/bootstrap-tools.sh`; `tests/private-download-test.sh` |
+| 2026-12-25 | gotcha | `agent-stack-update` after a hand fast-forward of the kit clone | A moved clone hid a version that was never installed. Compare the installed commit with origin. | code PR (`feat/lessons-code`): `update.sh`, `bootstrap.sh`, `tests/update-test.sh` |
+| 2026-12-25 | hiccup | rtk hook in auto mode | The hook rewrote a compound command after review. In auto mode it leaves compound commands unchanged. | code PR (`feat/lessons-code`): the hook wrapper |
+| 2026-12-26 | cost | full test suite on a server short of memory | A suite at about 800 MB available ran the server out of memory. A full suite starts through the gate, which waits for more free memory; no watchdog, no halved parallelism (owner). | TOK-3.4; memory floor in `cpu-gate.sh` (code PR) |
+| 2026-12-27 | detector-gap | failed background run not found | A task notification with status failed counts as a failed run. | code PR (`feat/lessons-code`): the hiccup detector |
+| 2026-12-27 | detector-gap | "no verdict" refusals counted as failed checks | A refused call never ran: left out of the failed checks. | code PR (`feat/lessons-code`): the hiccup detector |
+| 2026-12-27 | cost | goal hook wakes a session with only accepted open rows | A row the owner accepted as open does not hold the goal open. | TOOL-13 |
+| 2026-12-27 | cost | PR of a repository that is not the session's | Start the session in the checkout of the PR's repository, or read the PR with the forge's tool. | TOOL-7 |
+| 2026-12-27 | cost | work goes on in a large context | Start fresh above 200k before a release or new work, and before asking the go-ahead. The gate stays at 250k for now. | TOK-1.5 |
+| 2026-12-27 | hiccup | open points vanish between TODO tables | A new table carries every open row of the last one, or names the file that holds it. | REPLY-4 |
+| 2026-12-27 | tool surprise | plain tool calls take over a minute | Siblings slow down together: note the times, look for a shared cause first. | GOT-6.44 |
+| 2026-12-27 | cost | agents stop at the 40-call cap | The browser look gets its own agent, or is planned before call 25. | TOK-2.6 |
+| 2026-12-27 | hiccup | refused waits and hidden exit codes | A background command ends in its own exit code; the wait is the completion notice. | already in place: GOT-6.10, TOK-3.3 |
+| 2026-12-27 | cost | a worker waits for file permissions | Check that the worktree root is an allowed folder before the worker starts. | TOK-2.4 |
+| 2026-12-27 | gotcha | cleanup report and two paths without a test | Ask `ls-remote` for `refs/heads/<name>`; test the free-port search and unpacking as root. | code PR (`feat/lessons-code`): `forge.sh` and tests |
+| 2026-12-27 | gotcha | rebase in a public repo | Pass the public identity to a rebase as to a commit; check `git log --format=%ce` before the push. | GOT-6.43 |
+| 2026-12-27 | gotcha | stopping a session and server memory | It only interrupts the turn and frees no memory. | TOOL-14 |
+| 2026-12-27 | gotcha | grep wrapper in the AI tool's shell | The wrapped `grep` skips binary files: use `command grep`. | TOOL-15 |
