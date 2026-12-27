@@ -23,12 +23,19 @@ The owner can make it smaller:
 | Good (owner edits it) | `env` in `~/.claude/settings.json`: `"AGENT_RETRO_SESSIONS": "10"` (at most 10 per run, flagged first), `"AGENT_RETRO_DAYS": "30"` (changed in the last 30 days). Unset or `all`: everything |
 | This run, from the owner's words ("retro 10", "retro, last 30 days", "retro this repo", "retro all") | `pending --limit 10`, `--days 30`, `--project .`, `--limit all --days all`; they win over the setting |
 
-Over 5 sessions: load `token-cost`, then read-only subagents with about 5 sessions each, flagged ones first, sent in one message. Each gets its session ids and parts 2 and 3, and returns per session: confirmed findings with `file:line`, false alarms, missed hiccups. The main session checks the evidence line of each finding, merges causes, and alone writes the inboxes and runs `done`.
+Over 5 sessions: load `token-cost`, then read-only subagents with 1 to 3 sessions each (a long one alone), flagged ones first, sent in one message. First save `agent-hiccups show <id> --around` of each session to a scratch file. Each brief gives those files, parts 2 and 3, and these lines:
+
+- work from the saved file; the transcript only by `offset`/`limit`, never a whole timeline, never a saved tool result in full
+- cut every read of a transcript to about 300 characters per record
+- stop at 40 tool calls and report done and left
+- do not check whether a cause is already fixed: the main session does that
+
+Why: 2026-12-27, three agents without these lines read 5.3M tokens in 36 calls, up to 290k context; with them 144k to 184k tokens per agent. Each agent returns per session: confirmed findings with `file:line`, false alarms, missed hiccups. The main session checks the evidence line of each finding, merges causes, and alone writes the inboxes and runs `done`.
 
 ## 2. Each session
 
-1. `agent-hiccups show <id>`: time (wall, active, first edit), calls, tokens, findings with `file:line` evidence.
-2. Read only the listed lines, by `offset`/`limit` (about 20 lines around each), plus the owner prompts. Never read a whole transcript.
+1. `agent-hiccups show <id> --around` (a unique start of the id is enough): time (wall, active, first edit), calls, tokens, findings with `file:line` evidence, and 3 cut transcript records before and after each evidence line (`--around N`: at most 20; about 40 KB in all).
+2. Read that output first, plus the owner prompts. Open the transcript only for what it leaves out, by `offset`/`limit`. Never read a whole transcript.
 3. Each finding: real hiccup, or false alarm (intended work, such as a planned retry).
 4. Check the review-only types (part 3), also in sessions with no finding.
 5. A hiccup no trigger caught: `detector-gap` entry (part 5).
