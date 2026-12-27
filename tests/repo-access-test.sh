@@ -36,10 +36,14 @@ R="$T/work/app"; mkdir -p "$R"; cd "$R" || exit 1; git init -q; git remote add o
 tty "agent-secrets set FORGE_TOKEN" 'glpat-test-token-123\nglpat-test-token-123\n'
 agent-repo-access setup --forge gitlab --access https --yes >"$T/out" 2>&1; rc=$?
 [ "$rc" = 3 ] && grep -q 'WARN .*fetch' "$T/out" && ok "setup ends with a check (no network: WARN, exit 3)" || no "setup rc=$rc: $(tail -3 "$T/out")"
-[ "$(git config --local --get-all credential.helper | head -1)" = "" ] && grep -q 'git-credential FORGE_TOKEN --user oauth2' <<<"$(git config --local --get-all credential.helper)" \
-  && ok "credential helper: reset, then the store (user oauth2)" || no "credential helper"
+K=credential.https://gitlab.example.com.helper
+[ "$(git config --local --get-all "$K" | head -1)" = "" ] && grep -q 'git-credential FORGE_TOKEN --user oauth2' <<<"$(git config --local --get-all "$K")" \
+  && ok "credential helper for the repo's host: reset, then the store (user oauth2)" || no "credential helper"
 pw="$(printf 'protocol=https\nhost=gitlab.example.com\n\n' | git credential fill 2>/dev/null | sed -n 's/^password=//p')"
 [ "$pw" = glpat-test-token-123 ] && ok "git credential fill gets the token" || no "credential fill: $pw"
+# shellcheck source=repo-access-part2.sh
+. "$KIT/tests/repo-access-part2.sh"
+helper_host_cases
 S="$T/.config/agent-stack/repos/gitlab.example.com__g__app.json"
 [ -f "$S" ] && jq -e '.forge == "gitlab" and .access == "https" and .token == "FORGE_TOKEN" and .remote == "origin" and .user == "oauth2"' "$S" >/dev/null \
   && ok "server state file" || no "state: $(cat "$S" 2>/dev/null)"
@@ -163,6 +167,8 @@ f="$(ls "$T/.config/agent-stack/repos/"*.json | head -1)"; d="$(jq -r .repo_dir 
 git -C "$d" worktree add -q "$T/wt" 2>/dev/null; jq --arg w "$T/wt" '.repo_dir = $w' "$f" > "${f%.json}-wt.json"
 out="$(agent-repo-access check --all 2>&1)"
 [ -f "$T/wt/.git" ] && ! grep -q "$T/wt: repo folder gone" <<<"$out" && ok "check --all: a worktree is not gone" || no "worktree: $out"
+
+helper_leave_cases
 
 pkill -f "ssh-agent -a $T" 2>/dev/null
 echo "fails=$fails"; [ "$fails" = 0 ]
