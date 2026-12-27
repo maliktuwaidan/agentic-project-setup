@@ -29,7 +29,7 @@ chk "Read deny kept"          '.permissions.deny | index(["Read(~/.ssh/**)"]) !=
 chk "kit asks gone"           '(.permissions.ask | index(["Bash(gh release *)"])) == null and (.permissions.ask | index(["Bash(git reset --hard*)"])) == null'
 chk "user ask kept"           '.permissions.ask | index(["Bash(docker *)"]) != null'
 chk "agent-guard hook gone"   '[.hooks.PreToolUse[].hooks[].command | select(contains("agent-guard"))] | length == 0'
-RTK='"$HOME/.local/share/agent-stack/rtk-hook/rtk" hook claude'; export RTK
+RTK=$(printf '"%s" hook claude' '$HOME/.local/share/agent-stack/rtk-hook/rtk'); export RTK
 chk "old plain rtk hook replaced by the wrapper, once" '[.hooks.PreToolUse[] | select(.hooks[].command | test("rtk\"? hook claude"))] == [{"matcher":"Bash","hooks":[{"type":"command","command":env.RTK}]}]'
 chk "CPU gate once on agents and commands" '[.hooks.PreToolUse[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].matcher == "Agent|Workflow|Bash" and .[0].hooks[0].timeout == 3600'
 chk "CPU gate once on prompts" '[.hooks.UserPromptSubmit[] | select(.hooks[].command | contains("bin/agent-cpu-gate"))] | length == 1 and .[0].hooks[0].timeout == 30'
