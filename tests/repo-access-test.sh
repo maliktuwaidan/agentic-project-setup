@@ -144,7 +144,11 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$T/bare.git.insteadOf" GIT_CONFIG_VALUE
 git branch feat/x; git push -q "$T/bare.git" HEAD:refs/heads/feat/x; pr_head feat/x true; : > "$T/calls"; out="$(land_bare)"
 grep -q 'pr merge 3' "$T/calls" && grep -q 'headRefName,isCrossRepository' "$T/calls" && ! grep -qE 'cleanup|feat/x' <<<"$out" \
   && ok "land: a PR from a fork gets no cleanup report" || no "fork: $out"
-git branch -q -D feat/x; rm -f "$T/head"
+git branch -q -D feat/x
+# ls-remote matches the tail of a ref name: x/fix on the remote is not the branch fix
+git branch fix; git push -q "$T/bare.git" HEAD:refs/heads/x/fix; pr_head fix; out="$(land_bare)"
+grep -q 'branch -D fix' <<<"$out" && ! grep -q -- '--delete' <<<"$out" && ok "land: a remote branch that only ends in the name is not the branch" || no "tail match: $out"
+git branch -q -D fix; rm -f "$T/head"
 
 # ---------- private dependencies ----------
 cd "$R" || exit 1

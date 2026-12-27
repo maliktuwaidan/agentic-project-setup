@@ -51,6 +51,14 @@ stops() { # stops <name> <tool> <message>: the install of the tool stops with th
   [ "$rc" != 0 ] && grep -q "$3" "$T/out" && [ -z "$(ls -A "$TMPDIR")" ] \
     && ok "$1: stops, nothing left behind" || no "$1 rc=$rc, left '$(ls -A "$TMPDIR")': $(tail -1 "$T/out")"
 }
+# as root, tar restores the archive's owners unless told not to: the real tar here, the stub above only stands in for that
+if [ "$(id -u)" = 0 ]; then
+  echo x > "$T/src/owned"; pack owned owned; mkdir "$T/owned"
+  (unset -f tar; curl() { cp "$T/dl/owned" "$3"; }; unpack_verified http://h/owned "$(sha256sum "$T/dl/owned" | cut -d' ' -f1)" "$T/owned") >"$T/out" 2>&1; rc=$?
+  u="$(stat -c %u "$T/owned/owned" 2>/dev/null)"
+  [ "$rc" = 0 ] && [ "$u" = 0 ] && ok "as root: unpacked files are root's, not the archive owner's" || no "as root: owner '$u': $(tail -1 "$T/out")"
+else echo "SKIP unpack as root: uid $(id -u) cannot restore owners, the tar stub stands in"; fi
+
 # right sha256, but not an archive
 for n in gitleaks lefthook gh; do
   echo broken > "$T/dl/$n"; pin "${n^^}" "$n"; stops "broken $n archive" "$n" "cannot unpack .*$n"
