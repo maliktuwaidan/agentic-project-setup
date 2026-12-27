@@ -100,7 +100,7 @@ cleanup() { # cleanup N BRANCH: what the merge left of the branch, as exact comm
   wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$br" '/^worktree /{w=substr($0,10)} $0==b{print w}')"
   if [ -z "$wt" ]; then gone+=(worktree); elif [ "$wt" != "$main" ]; then left+=("$g worktree remove $(printf '%q' "$wt")"); fi
   if git show-ref --verify -q "refs/heads/$br"; then left+=("$g branch -D $q"); else gone+=("local branch"); fi
-  git ls-remote --exit-code --heads "$REMOTE" "$br" >/dev/null 2>&1 || rc=$?
+  git ls-remote --exit-code --heads "$REMOTE" "refs/heads/$br" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) left+=("$g push $REMOTE --delete -- $q") ;;
     2) gone+=("remote branch") ;;

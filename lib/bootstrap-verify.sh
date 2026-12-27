@@ -152,8 +152,12 @@ verify() {
   else warn "agent-secrets scan failed (run it for details)"; fi
   verify_access
   [ ! -f "$HOME/.ssh/agent-stack-kit" ] || warn "plain kit deploy key ~/.ssh/agent-stack-kit: run agent-lessons push-key (moves it into the store)"
-  local n; n="$(grep -o 'rtk hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
+  local n; n="$(grep -oE 'rtk(\\")? hook claude' "$CLAUDE_DIR/settings.json" | wc -l)"
   if [ "$n" -eq 1 ]; then ok "rtk hook appears once"; else bad "rtk hook appears $n times (want 1)"; fi
+  chk "rtk hook is the kit's (auto mode: compound commands unchanged)" grep -qF 'agent-stack/rtk-hook/rtk\" hook claude' "$CLAUDE_DIR/settings.json"
+  local rh="$HOME/.local/share/agent-stack/rtk-hook/rtk" ev='{"permission_mode":"auto","tool_name":"Bash","tool_input":{"command":"git status%s"}}'
+  chk "rtk hook gives rtk's rewrite of a simple command" test "$(printf "$ev" '' | "$rh" hook claude 2>&1)" = "$(printf "$ev" '' | rtk hook claude 2>/dev/null)"
+  chk "rtk hook leaves a compound command in auto mode" test -z "$(printf "$ev" ' && git log' | "$rh" hook claude 2>&1)"
   if [ -e "$CLAUDE_DIR/.i-have-adhd-always" ]; then ok "adhd mode: full (flag set)"; else ok "adhd mode: compact"; fi
   log "token audit"
   if "$BIN_DIR/agent-token-audit" --global; then ok "token budgets"; else bad "token budgets (see agent-token-audit output)"; fi

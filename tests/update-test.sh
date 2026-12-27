@@ -32,6 +32,8 @@ echo "$*" > "$HOME/ran"
 # like bootstrap, replace the running agent-stack-update (here in place, the worst case)
 [ -z "${REPLACE:-}" ] || yes 'echo BROKEN; exit 7' | head -n 500 > "$HOME/.local/bin/agent-stack-update"
 [ -z "${KILL:-}" ] || kill -9 "$PPID"
+# like bootstrap, record the installed commit on success only
+[ "${STUB_RC:-0}" != 0 ] || git -C "$HOME/agent-stack" rev-parse HEAD > "$XDG_STATE_HOME/agent-stack/installed-sha"
 exit "${STUB_RC:-0}"
 EOF
 git -C "$T/seed" add -A && git -C "$T/seed" commit -qm init && git -C "$T/seed" push -q "$T/origin.git" main
@@ -54,13 +56,42 @@ status cron && ok "status cron" || no "status cron"
 "$U" --run; [ "$(cat "$HOME/ran" 2>/dev/null)" = "--no-push-key" ] && grep -q ' ok ' "$ST/last-update" && ok "first run: install.sh with saved args" || no "first run"
 newday; "$U" --run; [ ! -e "$HOME/ran" ] && grep -q 'nothing new' "$ST/last-update" && ok "nothing new: install.sh not run" || no "nothing new"
 
+# the installed commit, not the clone HEAD, is what counts
+head_sha() { git -C "$HOME/agent-stack" rev-parse HEAD; }
+newday; newcommit 1a; old="$(head_sha)"; git -C "$HOME/agent-stack" pull -q; "$U" --run
+[ -e "$HOME/ran" ] && [ "$(cat "$ST/installed-sha")" = "$(head_sha)" ] && [ "$old" != "$(head_sha)" ] && ok "clone moved by hand, older commit installed: updated" || no "clone moved by hand"
+newday; rm "$ST/installed-sha"; "$U" --run; [ -e "$HOME/ran" ] && ok "no install record: install.sh runs" || no "missing record"
+newday; echo garbage > "$ST/installed-sha"; "$U" --run; [ -e "$HOME/ran" ] && ok "garbage install record: install.sh runs" || no "garbage record"
+
+# the real bootstrap main, every step stubbed: the record is written only when all of them passed
+boot() { # boot <verify body> [kit clone]
+  ( # shellcheck disable=SC1091
+    source "$KIT/bootstrap.sh" >/dev/null 2>&1
+    for s in on_exit report_choice install_lock check_prereqs install_rtk install_graphify_cli install_security_tools install_browsers \
+             install_plugins install_skills install_agents install_config install_output_style install_image_fit setup_access \
+             setup_auto_update setup_token_report prune_backups setup_github; do eval "$s() { :; }"; done
+    eval "verify() { $1; }"
+    HERE="${2:-$HERE}"
+    main
+  ) >/dev/null 2>&1
+}
+echo old > "$ST/installed-sha"; boot false; rc=$?
+[ "$rc" != 0 ] && [ "$(cat "$ST/installed-sha")" = old ] && ok "bootstrap failed: install record unchanged" || no "failed bootstrap changed the record (rc $rc)"
+boot :; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$ST/installed-sha")" = "$(git -C "$KIT" rev-parse HEAD)" ] && ok "bootstrap passed (a manual install too): full SHA recorded" || no "no install record (rc $rc)"
+old="$(head_sha)"; boot 'git -C "$HERE" commit -q --allow-empty -m moved' "$HOME/agent-stack"; rc=$?
+[ "$rc" = 0 ] && [ "$old" != "$(head_sha)" ] && [ "$(cat "$ST/installed-sha")" = "$old" ] && ok "clone moved during an install: the commit it started from is recorded" || no "clone moved during an install (rc $rc)"
+git -C "$HOME/agent-stack" reset -q --hard "$old"
+head_sha > "$ST/installed-sha"
+
 newday; newcommit 1; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
 
 lines="$(wc -l < "$ST/update.log")"; rm -f "$HOME/ran"; newcommit 1b; "$U" --run
 [ ! -e "$HOME/ran" ] && [ "$(wc -l < "$ST/update.log")" = "$lines" ] && ok "second run on the same day: does nothing" || no "once a day"
 "$U" --run --force; [ -e "$HOME/ran" ] && ok "--force runs again on the same day" || no "force same day"
 
-newday; newcommit 2; STUB_RC=3 "$U" --run; rc=$?
+newday; newcommit 2; old="$(cat "$ST/installed-sha")"; STUB_RC=3 "$U" --run; rc=$?
+[ "$(cat "$ST/installed-sha")" = "$old" ] && ok "failed install: install record unchanged" || no "record changed by a failed install"
 [ "$rc" != 0 ] && grep -q ' fail ' "$ST/last-update" && ok "failed install: exit $rc, last run fail" || no "failed install"
 rm -f "$HOME/ran"; "$U" --run; [ ! -e "$HOME/ran" ] && ok "after a failure: no second try on the same day" || no "failure retried the same day"
 newday; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "after a failure the next day retries" || no "retry after failure"

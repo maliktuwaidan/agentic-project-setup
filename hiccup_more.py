@@ -73,10 +73,17 @@ def slow(c, limit, asks):
 
 
 def in_a1(e, threads, out):
-    """A PermissionDenied hook event of a call that A1 already counts: one finding, not two."""
-    a1 = {f["evidence"][0]["file"] for f in out if f["id"] == "A1" and f["evidence"]}
-    return any(c["err"] and c["name"] == e.get("tool_name") and c["rts"] and abs(c["rts"] - e.get("ts", 0)) < 5
-               for i, th in enumerate(threads) if ("main" if i == 0 else os.path.basename(th["path"])) in a1 for c in th["calls"])
+    """A PermissionDenied hook event of a call that A1 already counts, or that got no verdict: no finding of its own.
+
+    An event from before the call id was recorded: only when every failed call of its tool within 5 s is such a call.
+    """
+    a1, tid = {f["evidence"][0]["file"] for f in out if f["id"] == "A1" and f["evidence"]}, e.get("tool_use_id")
+    own = [kind == "unjudged" or ("main" if i == 0 else os.path.basename(th["path"])) in a1
+           for i, th in enumerate(threads) for kind in ("unjudged", "calls") for c in th[kind]
+           if c["err"] and (c["id"] == tid if tid else c["name"] == e.get("tool_name") and c["rts"] and abs(c["rts"] - e.get("ts", 0)) < 5)]
+    return bool(own) and all(own)
+
+
 START_CAP, RELAY_CTX, RELAY_BIG = 60_000, 200_000, 3
 WAIT = re.compile(r"\s*timeout (\d{1,2}|1[0-7]\d)s? (ba)?sh -c (['\"])\s*until\b.*\bdone\s*\3\s*$")   # A8: the prescribed wait call alone, not a slow command
 RELAY = re.compile(r"<(side-sessions-event|cross-session-message)\b")   # E5: a session note or a message from another session
@@ -142,6 +149,22 @@ def bug_report(p, calls, edit):
 
 
 REFUSED = re.compile(r"\s*(<\w+>\s*)?PreToolUse:")   # C1 C2 C3 C5 C6: a hook refused the call, its command never ran
+
+
+# L5: the auto mode could not judge the call, so it never ran: no error, no check, no edit
+UNJUDGED = re.compile(r"\s*(<\w+>\s*)?The server-side auto mode classifier gave no verdict\b")
+FAILED = re.compile(r"(?s)\s*<task-notification>(?:(?!<summary>|<result>).)*?<status>failed</status>\s*(?:<summary>(.*?)</summary>)?")   # L4
+
+
+def split(calls):
+    no = [c for c in calls if c["err"] and UNJUDGED.match(c["res"])]
+    return {"calls": [c for c in calls if c not in no], "unjudged": no}
+
+
+def failed_runs(th, label):
+    """C2: background runs the app reported as failed; a typed message that quotes a notice has no such origin."""
+    return [(p["ts"], p["line"], label, m[1] or "background run failed") for p in th["prompts"]
+            if p.get("origin") == "task-notification" and (m := FAILED.match(p["text"]))]
 
 
 def merged(spans):

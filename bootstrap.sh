@@ -183,7 +183,24 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 # shellcheck source=lib/bootstrap-access.sh
 . "$HERE/lib/bootstrap-access.sh"
 
+record_installed() { # the commit agent-stack-update compares with origin; no git: empty, so it installs again
+  local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack"
+  mkdir -p "$st"
+  printf '%s\n' "$KIT_SHA" > "$st/installed-sha" || true
+}
+
+link_rtk_hook() { # the link named rtk of RTK_HOOK_CMD; ln -sfn puts it inside a folder of that name and still succeeds
+  local l="$HOME/.local/share/agent-stack/rtk-hook/rtk"
+  if [ -d "$l" ] && [ ! -L "$l" ]; then
+    [ ! -L "$l/agent-rtk-hook" ] || rm -f "$l/agent-rtk-hook"   # put there by an earlier install
+    rmdir "$l" 2>/dev/null || die "$l must be a link, but it is a folder that holds files: move it away, then install again"
+  fi
+  mkdir -p "${l%/*}"
+  ln -sfn "$BIN_DIR/agent-rtk-hook" "$l"
+}
+
 main() {
+  KIT_SHA="$(git -C "$HERE" rev-parse HEAD 2>/dev/null)" || KIT_SHA=""   # read first: the clone can move during the install
   local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep="" chrom=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
@@ -230,6 +247,7 @@ main() {
   prune_backups
   setup_github
   verify
+  record_installed   # last: set -e stops a failed run before this
   log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
 }
 # Sourcing (tests) defines the functions without running anything.

@@ -105,6 +105,9 @@ GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
 # agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
 CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
+# agent-rtk-hook: rtk's rewrite, not for compound commands in auto mode. Called by a link named rtk: rtk knows its hook only by
+# that file name; else it asks for `rtk init -g`, which adds the plain hook again.
+RTK_HOOK_CMD='"$HOME/.local/share/agent-stack/rtk-hook/rtk" hook claude'
 # graphify reminders (decision 56): the 3 hooks its plugin had, run by the pinned CLI. The plugin's MCP deny rule goes with it.
 GFY_HOOK_CMD='"$HOME/.local/bin/graphify" hook-guard'
 
@@ -118,8 +121,8 @@ merge_settings() { # merge_settings <settings.json>
      --argjson rdeny "$RETIRED_DENY" --argjson rallow "$RETIRED_ALLOW" --argjson rask "$RETIRED_ASK" \
      --argjson rsb "$RETIRED_SANDBOX" --arg main "$MAIN_HOOK_CMD" --argjson ENV_ADD "$ENV_ADD" \
      --arg hk "$HICCUP_HOOK_CMD" --arg hon "${WITH_HICCUP_HOOKS:-1}" --arg cpu "$CPU_HOOK_CMD" --arg nudge "$NUDGE_HOOK_CMD" \
-     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" '
-    def rtk: "\(.command)" | test("^(\\w+=[^\\s;&|(`]* )*([^\\s;&|(`]*/)?rtk hook claude$");
+     --arg guard "$GUARD_HOOK_CMD" --arg wait "$WAIT_HOOK_CMD" --arg cap "$CAP_HOOK_CMD" --arg mig "$mig" --arg gfy "$GFY_HOOK_CMD" --arg rtk "$RTK_HOOK_CMD" '
+    def rtk: "\(.command)" | test("^(\\w+=[^\\s;&|(`]* )*([^\\s;&|(`]*/)?rtk\"? hook claude$");
     def ounion($a; $b): reduce $b[] as $x ($a; if index([$x]) then . else . + [$x] end);
     def nohook($h; $needle): ($h // []) | map(select((.hooks // []) | map(.command // "") | any(contains($needle)) | not));
     def gfy($m; $k): {"matcher":$m,"hooks":[{"type":"command","command":($gfy + " " + $k),"timeout":10}]};
@@ -142,8 +145,10 @@ merge_settings() { # merge_settings <settings.json>
            {"matcher":"*","hooks":[{"type":"command","command":$cap,"timeout":5}]},
            gfy("Bash|Grep"; "search"), gfy("Read|Glob"; "read"),
            {"matcher":"Agent|Workflow|Bash|Edit|Write|ExitPlanMode|mcp__ccd_session__start_session","hooks":[{"type":"command","command":$nudge,"timeout":10}]}])
-    # one rtk hook
-    | .hooks.PreToolUse |= (reduce .[] as $e ([]; . + [if any(.[].hooks[]?; rtk) then $e | .hooks |= map(select(rtk | not)) else $e end]) | map(select(.hooks != [])))
+    # one rtk hook, the wrapper: the first keeps its place and env prefix, the others go
+    | [path(.hooks.PreToolUse[].hooks[]? | select(rtk))] as $p | delpaths($p[1:])
+    | if $p != [] then getpath($p[0]).command |= sub("[^ ]*rtk\"? hook claude$"; $rtk) else . end
+    | .hooks.PreToolUse |= map(select(.hooks != []))
     | .hooks.UserPromptSubmit = (nohook(nohook(.hooks.UserPromptSubmit; "bin/agent-context-nudge"); "bin/agent-cpu-gate")
         + [{"hooks":[{"type":"command","command":$cpu,"timeout":30}]}, {"hooks":[{"type":"command","command":$nudge,"timeout":5}]}])
     | .hooks.PostToolUse = (nohook(.hooks.PostToolUse; "bin/agent-context-nudge")
@@ -238,27 +243,14 @@ install_config() {
   # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
   local py; py="$(pick_python)" || py=""
   [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
-  sed "1s|.*|#!$py|" "$HERE/token-audit.py" > "$BIN_DIR/agent-token-audit"
-  chmod 755 "$BIN_DIR/agent-token-audit"
-  install -m 644 "$HERE/token_audit_find.py" "$BIN_DIR/token_audit_find.py"   # imported by agent-token-audit
-  sed "1s|.*|#!$py|" "$HERE/token-usage.py" > "$BIN_DIR/agent-token-usage"
-  chmod 755 "$BIN_DIR/agent-token-usage"
-  sed "1s|.*|#!$py|" "$HERE/hiccups.py" > "$BIN_DIR/agent-hiccups"
-  chmod 755 "$BIN_DIR/agent-hiccups"
-  install -m 644 "$HERE/"hiccup_{rules,more,list}.py "$BIN_DIR/"   # imported by agent-hiccups
-  sed "1s|.*|#!$py|" "$HERE/clean.py" > "$BIN_DIR/agent-clean"
-  install -m 644 "$HERE/"clean_{git,todo}.py "$BIN_DIR/"   # imported by agent-clean
-  chmod 755 "$BIN_DIR/agent-clean"
+  install -m 644 "$HERE/"{token_audit_find,hiccup_{rules,more,list},clean_{git,todo},context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # imported by the next ones
+  local f
+  for f in token-audit token-usage hiccups clean context-nudge secret-guard wait-guard call-cap rtk-hook; do
+    sed "1s|.*|#!$py|" "$HERE/$f.py" > "$BIN_DIR/agent-$f"
+    chmod 755 "$BIN_DIR/agent-$f"
+  done
+  link_rtk_hook   # bootstrap.sh
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
-  install -m 644 "$HERE/"{context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # the next three need them
-  sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
-  chmod 755 "$BIN_DIR/agent-context-nudge"
-  sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
-  chmod 755 "$BIN_DIR/agent-secret-guard"
-  sed "1s|.*|#!$py|" "$HERE/wait-guard.py" > "$BIN_DIR/agent-wait-guard"
-  chmod 755 "$BIN_DIR/agent-wait-guard"
-  sed "1s|.*|#!$py|" "$HERE/call-cap.py" > "$BIN_DIR/agent-call-cap"
-  chmod 755 "$BIN_DIR/agent-call-cap"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
   ln -sfn "$HERE/report.sh" "$BIN_DIR/agent-stack-report"   # link: it reads install.sh from the kit

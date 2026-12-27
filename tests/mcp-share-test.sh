@@ -1,21 +1,33 @@
 #!/usr/bin/env bash
 # agent-mcp-share: one copy of a stdio MCP server behind the bridge, token check, import of a .mcp.json, rollback, rm.
 # Runs the real mcp-proxy at the pin of mcp-share.sh (CI installs it); without it the test is skipped, or fails with
-# MCP_SHARE_TEST_NEEDS_BRIDGE=1. Temp HOME, plain mode: no systemd unit and no crontab line is written.
+# MCP_SHARE_TEST_NEEDS_BRIDGE=1. The port search runs without it. Temp HOME, plain mode: no systemd unit and no crontab line.
 # usage: tests/mcp-share-test.sh <kit dir>
 set -uo pipefail
 KIT="${1:?usage: mcp-share-test.sh <kit dir>}"; [ -f "$KIT/mcp-share.sh" ] || { echo "not a kit dir: $KIT" >&2; exit 2; }
 V="$(sed -n 's/^PROXY_V="\([^"]*\)".*/\1/p' "$KIT/mcp-share.sh")"
-if ! command -v mcp-proxy >/dev/null 2>&1 || [ "$(mcp-proxy --version 2>/dev/null | awk '{print $NF}')" != "$V" ]; then
-  [ "${MCP_SHARE_TEST_NEEDS_BRIDGE:-0}" = 1 ] && { echo "mcp-share-test: mcp-proxy $V is not on PATH" >&2; exit 1; }
-  echo "mcp-share-test: SKIP, mcp-proxy $V is not on PATH"; exit 0
-fi
 T="$(mktemp -d)"; mkdir -p "$T/home"
+pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
+
+echo "port: none recorded yet (needs no bridge: start with no server only sets up the state)"
+first_start() { HOME="$T/$1" XDG_CONFIG_HOME="$T/$1/.config" AGENT_MCP_SHARE_MODE=plain CLAUDE_CONFIG_DIR="$T/$1/.claude" bash "$KIT/mcp-share.sh" start >/dev/null 2>&1; cat "$T/$1/.config/agent-stack/mcp-share/port" 2>/dev/null; }
+busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+p1="$(first_start p1)"
+[[ "$p1" =~ ^89[345][0-9]$ ]] && ! busy "$p1" && ok "a free port is chosen and recorded" || no "port: '$p1'"
+exec 3< <(exec python3 -c 'import socket, sys, time; s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(8); print(flush=True); time.sleep(60)' "$p1"); holder=$!
+read -r -t 20 <&3; p2="$(first_start p2)"
+[[ "$p2" =~ ^89[345][0-9]$ ]] && [ "$p2" != "$p1" ] && ok "that port busy: another one is chosen" || no "busy $p1, chosen '$p2'"
+kill "$holder" 2>/dev/null; exec 3<&-
+
+if ! command -v mcp-proxy >/dev/null 2>&1 || [ "$(mcp-proxy --version 2>/dev/null | awk '{print $NF}')" != "$V" ]; then
+  rm -rf "$T"
+  [ "${MCP_SHARE_TEST_NEEDS_BRIDGE:-0}" = 1 ] && { echo "mcp-share-test: mcp-proxy $V is not on PATH" >&2; exit 1; }
+  echo "mcp-share-test: SKIP of the bridge tests, mcp-proxy $V is not on PATH ($pass passed, $fail failed)"; [ "$fail" = 0 ]; exit
+fi
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" AGENT_MCP_SHARE_MODE=plain; unset CLAUDE_CONFIG_DIR
 S=(bash "$KIT/mcp-share.sh"); D="$XDG_CONFIG_HOME/agent-stack/mcp-share"
 # an own free port: two runs at once would both take the first one from 8930
 mkdir -p "$D"; python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' > "$D/port"
-pass=0; fail=0; ok() { echo "  PASS $1"; pass=$((pass + 1)); }; no() { echo "  FAIL $1"; fail=$((fail + 1)); }
 
 cat > "$T/srv.py" <<'PY'   # a stdio MCP server with the standard library only: one tool that returns its pid
 import json, os, sys, time

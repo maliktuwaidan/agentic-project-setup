@@ -68,4 +68,6 @@ if ! ls /lib/ld-musl-* >/dev/null 2>&1; then
 fi
 # decision 63: Pillow has a wheel for this libc and CPU, and the picture hook works
 "$HOME/agent-stack/bootstrap.sh" --verify 2>&1 | grep -q 'PASS.*agent-image-fit' || { echo "[distro-test] agent-image-fit does not work"; exit 1; }
+# real root only (not the sudo and doas rows): unpack_verified does not restore an archive's owners; prints PASS or SKIP
+[ "$(id -u)" != 0 ] || bash "$HOME/agent-stack/tests/private-download-test.sh" "$HOME/agent-stack" root-unpack || exit 1
 echo "[distro-test] PASS $(. /etc/os-release && echo "$PRETTY_NAME") $(uname -m) user=$(id -un)"

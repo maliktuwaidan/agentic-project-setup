@@ -27,7 +27,7 @@ CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "agent-stack/hiccups")
 PROBE = re.compile(r"claude-\d+-.*-scratchpad(-|$)")   # folders of sessions started in a scratchpad to try a hook or tool: no real work
 KEEP_AUDITED, KEEP_ROWS, OPEN_S, LIVE_DAYS, SHOW_CAP = 8, 200, 600, 30, 40_000
-LIVE_KEYS = ("hook_event_name", "notification_type", "error", "error_details", "tool_name", "reason", "trigger")
+LIVE_KEYS = ("hook_event_name", "notification_type", "error", "error_details", "tool_name", "tool_use_id", "reason", "trigger")
 
 
 def scope(value, env):
