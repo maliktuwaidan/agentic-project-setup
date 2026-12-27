@@ -66,6 +66,7 @@ batch("bat2", two, [("a", 60, 0), ("b", 130, 0)])
 batch("bat3", two, [("b", 5, 0), ("a", 130, 0)])
 batch("bat4", two, [("a", 60, 0), ("b", 40, 1), ("b", 125, 0)])
 batch("bat5", two, [("a", 130, 0), ("b", 0, 0)])
+batch("bat6", two, [("a", 0, 1), ("b", 0, 1), ("a", 100, 0), ("b", 100, 0)])
 batch("agt1", [("a", "Agent"), ("t", "Task"), ("w", "Workflow")], [("a", 900, 0), ("t", 900, 0), ("w", 900, 0)])
 bad = lambda v, k, ctx=20_000: v.call("Bash", {"command": f"step {k}"}, f"boom {k}", True, ctx=ctx)
 v = S("cst1", A, B0); v.prompt("tidy up")   # main and an agent work at the same time, each has 3 errors
@@ -97,7 +98,14 @@ S("ctx2", A, B0).save(f"{P}/ctx2.jsonl"); steps(S("ctx2", A, B0), f"{P}/ctx2/sub
 v = S("ctx3", A, B0)
 for i in range(200):
     v.call("Bash", {"command": f"step {i} " + "y" * 400}, f"{i} " + "z" * 400, i % 25 == 24, wait=1)
+for k in "de":   # a second finding, after the windows of the first
+    v.call("Bash", {"command": f"git revert {k}"})
 v.save(f"{P}/ctx3.jsonl")
+v = S("esc1", A, B0); v.prompt("hi")   # OSC 52 writes the clipboard, CSI 2J clears the screen, U+202E turns the text around
+v.call("Bash", {"command": "cat a"}, "ok \x1b]52;c;aGVsbG8=\x07 near")
+for k in "abc":
+    v.call("Bash", {"command": f"step {k}"}, f"caf\u00e9 {k} \x1b]52;c;aGVsbG8=\x07\x1b[2J\x9b2J\u202e end g\x1bhp_abcdefghij123", True)
+v.save(f"{P}/esc1.jsonl")
 EOF
 "${H[@]}" scan >/dev/null 2>&1
 while IFS='|' read -r sid want what; do has "$("${H[@]}" show "$sid" 2>&1)" "$want" "$sid $what"; done <<'EOF'
@@ -106,11 +114,12 @@ bat2|  130 s make b|A8: the clock starts at the result before
 bat3|  130 s make a|A8: results in another order
 bat4|  125 s make b|A8: its own start, later than the result before
 bat5|A8 slow command (120 s+) x1 |A8: two results at one time count once
+bat6|  200 s make b|A8: its own start wins over a result that came while it ran
 cst1|A1 tool errors x3 [GP] time 40 s, tokens 60030 |cost: main only
 cst1|A1 tool errors x3 [GP] time 40 s, tokens 90030 |cost: the agent only
 cst1|D3 undo or revert x2 [GP] time 20 s, tokens 40020 |cost: a D finding is main only
 cst1|A7 API error or rate limit x1 [G] time 0 s, tokens 0 hook|cost: a hook finding is main only
-cst2|E4 agents fail on one first error x2 [G] time 0 s, tokens 40020 |cost: each agent in its own window
+cst2|E4 agents fail on one first error x2 [G] time 40 s, tokens 40020 |cost: each agent from its failure to its next good call
 agt|session agt1 |show: a unique prefix
 wide1|session wide1 |show: an exact id wins over a prefix
 EOF
@@ -129,6 +138,15 @@ grep -q "boom 6" <<<"$(sed -n "${n:-1}p" "$T/home/.claude/projects/-a/ctx1.jsonl
 o="$("${H[@]}" show --around 1 ctx2 2>&1)"; [ "$(win "$o")" = 7 ] && ok "around: records of a subagent file" || no "around: subagent: $(win "$o")"
 [ "$(win "$("${H[@]}" show ctx1 --around 2>&1)")" = 11 ] && ok "around: 3 records by default" || no "around: default"
 o="$("${H[@]}" show ctx3 --around 20 2>&1)"; [ "${#o}" -gt 30000 ] && [ "${#o}" -lt 41000 ] && has "$o" "cut at 40" "around: a long output is cut and says so" || no "around: size ${#o}"
+[ "$(grep -c "cut at 40" <<<"$o")" = 1 ] && ok "around: the cut is said once" || no "around: the cut is said once"
+p="$("${H[@]}" show ctx3)"; has "$p" "D3 undo" "around: the long session has a second finding"
+l="$(grep -vxFf <(echo "$o") <<<"$p")"; [ -z "$l" ] && ok "around: the cut keeps every finding and evidence line" || no "around: lost in the cut: $l"
+o="$("${H[@]}" show esc1 --around 2>&1)"; has "$o" "café a ]52;c;aGVsbG8=[2J2J end" "clean: accents stay, escapes lose their control characters"
+[ "$(win "$o")" -gt 3 ] && ! LC_ALL=C.UTF-8 grep -qP '[\x00-\x08\x0b-\x1f\x7f\x{80}-\x{9f}\x{202a}-\x{202e}]' <<<"$o" && ok "clean: no control or bidi character in show --around" || no "clean: control character in: $(cat -v <<<"$o")"
+hasnt "$o" "hp_abc" "clean: a token split by a control character is masked"
+hasnt "$o" "changed after the scan" "around: no warning for an unchanged transcript"
+touch "$T/home/.claude/projects/-a/esc1.jsonl"; o="$("${H[@]}" show esc1 --around 2>&1)"
+[ "$(grep -c "changed after the scan" <<<"$o")" = 1 ] && ok "around: a transcript changed after the scan: one warning" || no "around: no warning for a changed transcript"
 o="$("${H[@]}" show perm1 --around 2>&1)"; [ "$o" = "$("${H[@]}" show perm1)" ] && ok "around: no window for a hook event" || no "around: hook: $o"
 for n in 0 21; do "${H[@]}" show ctx1 --around $n >/dev/null 2>&1; [ $? = 2 ] && ok "around: $n is refused" || no "around: $n"; done
 rm "$T/home/.claude/projects/-a/ctx1.jsonl"; has "$("${H[@]}" show ctx1 --around 2>&1)" "not in the transcript" "around: a deleted transcript says so"

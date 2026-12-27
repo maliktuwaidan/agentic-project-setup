@@ -47,8 +47,8 @@ def limit(tid):
 
 
 def clean(s, n=120):
-    s = SECRET.sub("[redacted]", " ".join(str(s).split()))
-    return s[:n]
+    s = "".join(filter(str.isprintable, " ".join(str(s).split())))   # no terminal escape, no bidi character; before the mask: they can split a token
+    return SECRET.sub("[redacted]", s)[:n]
 
 
 ts = hm.ts

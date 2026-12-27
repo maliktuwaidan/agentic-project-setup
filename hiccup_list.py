@@ -183,6 +183,23 @@ def around(transcript, findings, n):
                         e["around"].append(f"{'>' if (e['file'], k) in marks else ' '}{k}  {at}  {kind}  {clean(s, 300)}")
 
 
+def lines(findings, cap):
+    """What show prints of the findings: every header and evidence line, the records of --around while the whole stays under cap bytes."""
+    rows, size = [], lambda x: len(x.encode(errors="replace")) + 1
+    for f in findings:
+        rows.append((0, f"\n{f['id']} {f['name']} x{f['count']} [{f['home']}] time {f['seconds']} s, tokens {f['tokens']} {f['note']}"))
+        for e in f["evidence"]:
+            rows += [(0, f"  {e['file']}:{e['line']}  {e['text']}")] + [(1, "    " + x) for x in e.get("around", [])]
+    left, out = cap - sum(size(x) for record, x in rows if not record), []
+    for record, x in rows:
+        left -= size(x) if record else 0
+        if not record or left >= 0:
+            out.append(x)
+    if left < 0 and len(out) < len(rows):
+        out.append(f"\n(records cut at {cap // 1000} KB, every finding is listed: a smaller --around shows records of more findings)")
+    return out
+
+
 def pick(files, q):
     """Transcripts named by an id or id prefix, or whose title holds every word of q (any case). An exact id wins."""
     sid = lambda f: os.path.basename(f)[:-6]

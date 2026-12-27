@@ -218,15 +218,15 @@ def find(sid):
 
 
 def show(sid, as_json, near=None):
-    s, _ = find(sid)
+    s, idx = find(sid)
     if not s and sid:   # an id prefix
         ids = sorted({k for _, idx in indexes() for k in idx if k.startswith(sid)})
         if len(ids) > 1:
             print(f"agent-hiccups show: {len(ids)} sessions match {sid!r}" + "".join("\n  " + k for k in ids))
             return 1
         sid = ids[0] if ids else sid
-        s, _ = find(sid)
-    a =jload(os.path.join(STATE, s, sid + ".json"), None) if s else None
+        s, idx = find(sid)
+    a = jload(os.path.join(STATE, s, sid + ".json"), None) if s else None
     if not a:
         print(f"agent-hiccups: no details for {sid} (run scan; audited details older than the newest {KEEP_AUDITED} are pruned)")
         return 1
@@ -240,17 +240,11 @@ def show(sid, as_json, near=None):
     if not a["findings"]:
         print("no trigger fired: review only (hiccups.md part 3)")
     if near:
+        if os.path.exists(a["transcript"]) and os.path.getmtime(a["transcript"]) != idx[sid].get("mtime"):
+            print("(the transcript changed after the scan: line numbers can be off, run scan again)")
         hl.around(a["transcript"], a["findings"], near)
-    out = []
-    for f in a["findings"]:
-        out.append(f"\n{f['id']} {f['name']} x{f['count']} [{f['home']}] time {f['seconds']} s, tokens {f['tokens']} {f['note']}")
-        for e in f["evidence"]:
-            out += [f"  {e['file']}:{e['line']}  {e['text']}"] + ["    " + x for x in e.get("around", [])]
-    out = "\n".join(out).encode(errors="replace")
-    if near and len(out) > SHOW_CAP:
-        out = out[:SHOW_CAP].rpartition(b"\n")[0] + f"\n(cut at {SHOW_CAP // 1000} KB: a smaller --around shows more findings)".encode()
-    if out:
-        print(out.decode())
+    if out := "\n".join(hl.lines(a["findings"], SHOW_CAP)):
+        print(out.encode(errors="replace").decode())
     return 0
 
 

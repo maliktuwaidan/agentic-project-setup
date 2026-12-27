@@ -53,12 +53,12 @@ def res_hash(content, body):
 def ran(c):
     """A8: seconds the command itself ran: from its call-started record; without one, 0 for a denial or a queue hold.
 
-    Calls of one message run one after another, so the clock starts at the result before this one ("prev") when that is later.
+    Without the record, calls of one message count as run one after another: the clock starts at the result before this one ("prev") when that is later.
     """
-    # shortcut: of calls that ran side by side only the time after the result before counts, use the call-started record when each has one
+    # shortcut: of calls that ran side by side without the record only the time after the result before counts, drop "prev" when every call has one
     if not (c["ts"] and c["rts"]) or not c.get("sts") and (QUEUED.search(c["res"]) or c["err"] and DENIED.search(c["res"])):
         return 0
-    return max(0, c["rts"] - max(c["ts"], c.get("sts") or 0, c.get("prev") or 0))
+    return max(0, c["rts"] - (c.get("sts") or max(c["ts"], c.get("prev") or 0)))
 
 
 def asked(c, asks):
@@ -176,7 +176,7 @@ def waits(live, threads):
 
 
 def blocked(th, at):
-    """A11: from each refusal to the end of the next good call of this thread, or to its last record."""
+    """A11, E4: from each refusal or failure to the end of the next good call of this thread, or to its last record."""
     calls, out = [c for c in th["calls"] if c["ts"] and c["rts"]], []
     last = max([x["ts"] for x in th["msgs"] + th["prompts"] if x["ts"]] + [c["rts"] for c in calls] + at)
     for t in at:
@@ -186,7 +186,7 @@ def blocked(th, at):
 
 
 def costs(threads, out, cards, idle):
-    """Tokens and seconds of each finding, in its own thread: first to last event, but A11 per refusal and D8 the time its cards were open."""
+    """Tokens and seconds of each finding, in its own thread: first to last event, but A11 per refusal, E4 per agent's failure and D8 the time its cards were open."""
     own = {os.path.basename(th["path"]): th for th in threads[1:]}
     for f in out:
         by, tokens, secs = {}, 0, 0   # thread -> its events; a hook event names no thread: main; E1 has no times, so no cost
@@ -194,7 +194,7 @@ def costs(threads, out, cards, idle):
             by.setdefault(label if label in own else "main", []).append(t)
         for label, at in by.items():
             th = own.get(label, threads[0])
-            spans = blocked(th, at) if f["id"] == "A11" else merged(cards) if f["id"] == "D8" and cards else [(min(at), max(at))]
+            spans = blocked(th, at) if f["id"] in ("A11", "E4") else merged(cards) if f["id"] == "D8" and cards else [(min(at), max(at))]
             st = sorted({x["ts"] for x in th["msgs"] + th["prompts"] + th["calls"] if x["ts"]} | {c["rts"] for c in th["calls"] if c["rts"]} | set(at))
             tokens += sum(x["ctx"] for x in th["msgs"] if x["ts"] and any(a <= x["ts"] <= b for a, b in spans))
             secs += sum(y - x for x, y in zip(st, st[1:])   # active time only: an idle gap (night, owner away) is not cost
