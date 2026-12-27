@@ -16,7 +16,7 @@ WRAP = {"sudo": "ughpCUD", "doas": "u", "timeout": "ks", "env": "uCS", "nice": "
 # in a word \0 stands for a $(...), \1 for one that only reads a file: $(cat app.pid)
 FULL = re.compile(r"--fu?l*\Z|-[^-dFgGPrstuU]*[f$\0\1]")   # -f, -af, --full, -$X
 OWN = re.compile(r"^-(?:(?:[a-z]*[Pgs]|-(?:parent|pgroup|session)[=\n])\n?(?!1$)[\d$\1][\w${}!,\1]*|(?:[a-z]*F|-pidfile[=\n])\n?[^\n\0\1-][^\n\0\1]*)$", re.M)
-PID = re.compile(r"-*(?:\d*|%\S*|\$[!$]|[\1]|\$\{?([A-Za-z_]\w*)(?:[^\w$\0\1][^$\0\1]*)?)")   # 12, %1, $!, $$, $(cat f), $p, ${p[0]}; no other sign
+PID = re.compile(r"-*(?:\d*|%\d+|\$[!$]|[\1]|\$\{?([A-Za-z_]\w*)(?:[^\w$\0\1][^$\0\1]*)?)")   # 12, %1, $!, $$, $(cat f), $p, ${p[0]}; no other sign
 DEEP = 20
 
 
