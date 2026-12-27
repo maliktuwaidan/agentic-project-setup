@@ -70,6 +70,9 @@ setup_github() {
       warn "gh not logged in and no terminal: set GH_TOKEN or run 'gh auth login' later"
     fi
   fi
+  if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then
+    "$BIN_DIR/agent-lessons" identity --repo "$HERE" || warn "kit clone: public git identity not set"
+  fi
   [ "$PUSH_KEY" = "1" ] || { log "kit deploy key skipped (--no-push-key)"; return 0; }
   git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || { warn "kit is not a git clone: no deploy key"; return 0; }
   log "kit deploy key"

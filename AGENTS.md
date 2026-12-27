@@ -17,5 +17,5 @@ Not covered: hook scripts, installers, tests and the numbered human docs. They a
 - **KIT-10** In: a change. Do: branch from `main`, Conventional Commits, one PR to `main`, squash merge only after the owner's word. Check: `gate` is green.
 - **KIT-11** In: before the push. Do: `sh -n`, `bash -n`, `shellcheck -S warning -x`, `sh project-template/scripts/check-file-size.sh`, `bash tests/doc-numbers.sh`, and each `tests/*-test.sh "$PWD"` that covers the change. Check: every result was read.
 - **KIT-12** In: a new decision, check or overlap row. Do: read the last row number in that table first. Check: `tests/doc-numbers.sh`.
-- **KIT-13** In: this repo is public. Do: no secrets, personal data, server, project or customer names. Check: read your own diff.
+- **KIT-13** In: this repo is public. Do: no secrets, personal data, server, project or customer names, also not in the commit identity (`agent-lessons identity`). Check: read your own diff, and `git log --format='%ae %ce' origin/main..`.
 - **KIT-14** In: a rule file near its token budget (`token-audit.py`). Do: move the reason or detail to an on-demand file, never drop the rule. Check: `bash tests/token-audit-test.sh "$PWD"`.

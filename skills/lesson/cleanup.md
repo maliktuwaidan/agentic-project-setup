@@ -40,7 +40,7 @@ agent-clean branches --yes
 
 ## 3. Kit clone
 
-- **CLEAN-3.1** In: a leftover `lessons/*` branch in the clone named in `kit-path` in the kit folder. Do: check again that no entry names a project, host or person (public repo), then land it like CLEAN-2.2 with `gh`, in a temporary worktree so the clone stays on `main`. Conflict in `LESSONS-INBOX.md`: keep both sides. No push access: one `TODO` line. Other kit branches are not part of this step. Check: merged, or in `TODO`.
+- **CLEAN-3.1** In: a leftover `lessons/*` branch in the clone named in `kit-path` in the kit folder. Do: check again that no entry names a project, host or person (public repo) and that `git log --format='%ae %ce'` of the branch shows only the kit clone's public identity, then land it like CLEAN-2.2 with `gh`, in a temporary worktree so the clone stays on `main`. Conflict in `LESSONS-INBOX.md`: keep both sides. No push access: one `TODO` line. Other kit branches are not part of this step. Check: merged, or in `TODO`.
 
 ## 4. Report
 
