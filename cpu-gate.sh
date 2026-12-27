@@ -7,7 +7,8 @@
 #                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
 #                            or only reads cheaply (cat, head, tail, sed -n 5,9p, grep and ls without recursion, wc, stat,
 #                            sort without a file, jq without a glob, git status, git log, diff, show and gh <noun> view, list, checks with
-#                            plain options, NAME=value alone) in every part passes at once, a plain $NAME as an argument too;
+#                            plain options, a common script NAME=word alone) in every part passes at once, a plain $NAME as an
+#                            argument too, never in an option (but head -$N, tail -n$N);
 #                            a redirect to a file, $(...), a comment, /dev/, a loop, any other command or a doubt queues.
 #                            Before a real wait the kit's own guards beside this script see the call: one refuses it = no wait.
 #                            A wait is logged (cpu-holds.log). UserPromptSubmit: the first message of a conversation is
@@ -130,26 +131,31 @@ case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
     # 4th line "1": a Bash command made only of look, stop and cheap read commands (try: a jq with no regex says no).
-    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character inside them is _), a new line
+    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character inside them is !), a new line
     # as ";", a plain $NAME or ${NAME} as ^ (no command word has one, so it passes only as an argument). What is left of a comment,
     # an open quote, a quoted new line, $, a redirect or {a,b} queues. \u0027 is a single quote. (?<!x)x*: no quadratic rescan.
-    # An assigned value never looks like an option (F=-r; grep $F). 5th line: the program name for the hold log, or "-"
+    # An assigned value is one plain word: no option, blank or glob (F=-r; grep $F). 5th line: the program name for the hold log, or "-"
+    # A word that is or may become an option through a variable is unknown (grep -$A, ${D}r, an empty $X before -r): queues.
+    # name: allow list, a later command must not change with it (PATH, IFS, LD_*, GIT_*, PAGER; zsh ties path to PATH). env: read only
     f="$(printf '%s' "$in" | jq -r '
-      def var: "\\$(?:[A-Za-z_]\\w*|\\{[A-Za-z_]\\w*\\})";
+      def name: "(?:[A-Z]{1,2}[0-9]?|(?![a-z]*path)[a-z][a-z0-9]*|OUT|DIR|LOG|FILE|REPO|ROOT|BASE|SRC|REL|BIN|APP|PID|TMP|URL|SHA|TAG|RUN|VER)";
+      def env: "(?:HOME|PWD|OLDPWD|PATH|USER|TMPDIR|(?:CLAUDE|XDG)_\\w+)";
+      def var: "\\$(?:(?:" + name + "|" + env + ")(?!\\w)|\\{(?:" + name + "|" + env + ")\\})";
       # over 500 quotes, $, \ and ; together: queues, each costs a regex
       def view: (if ([explode[] | select(. == 34 or . == 36 or . == 39 or . == 59 or . == 92)] | length) > 500 then "#" else . end)
         | gsub("[0-9&]?>>? *(?:/dev/null|&1)(?=[\\s;&|]|$)"; " ")
         | gsub("\\\\(?<e>[^\\n])|\u0027(?<s>[^\u0027\\n]*)\u0027|\"(?<d>(?:[^\"$`\\\\\\n]|\\\\[^\\n]|" + var + ")*)\"|(?<v>" + var + ")";
-            (.v // "") + (.e // "") + (.s // "" | split("$") | join("_")) + (.d // "")
-            | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%^-]"; if (.v // "") != "" then "^" else "_" end))
+            (.v // "") + (.e // "") + (.s // "" | split("$") | join("!")) + (.d // "")
+            | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%-]"; if (.v // "") != "" then "^" else "!" end))
         | gsub("(?<![;\\s])[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
-      def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not) and (
+      def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not)
+        and ((test(" (-[^ ]*\\^|\\^+-)") | not) or test("^(echo |(head|tail) -[nc]?\\^( [^ -][^ ]*)*$)")) and (
         test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq(?!.*[*?]))( |$)")   # jq reads about 90 MB per CPU second: no file glob
-        or test("^[A-Za-z_]\\w*=(?!-|.*_-)[\\w/.,:=+@%~-]*$")
+        or test("^" + name + "=(?!-)[\\w/.,:=+@%~-]*$")
         or test("^gh (pr|issue|run|release|repo|workflow|label|cache|variable|secret|gist|project|ruleset) (view|list|checks)(?!.* (-[a-zA-Z0-9]*w|--w(eb|atch)))( |$)")
-        or test("^sed -n [0-9]+(,([0-9]+|_))?p( [^ -][^ ]*)*$")
+        or test("^sed -n [0-9]+(,([0-9]+|!))?p( [^ -][^ ]*)*$")
         or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")
-        or test("^sort( -[bdfghkMnrsuVzt0-9,.:_]+| [0-9,.]+)*$")
+        or test("^sort( -[bdfghkMnrsuVzt0-9,.:_!]+| [0-9,.]+)*$")
         or test("^git( -C [^ ]+| --no-pager)* ((status|rev-parse)( |$)"
           + "|(diff|show|log(?!.* (--(stat|short|num|name|cached|staged|check)|-U)))"
           + "( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+"
@@ -196,5 +202,5 @@ case "${1:-}" in
     admit "$left" || { echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75; }
     { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,23s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,24s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
