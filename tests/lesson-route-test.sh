@@ -92,4 +92,24 @@ git -C "$T/kit2" push -q origin lessons/h-2 lessons/h-3
 got="$(source "$KIT/bootstrap.sh" >/dev/null 2>&1; unpushed_lessons "$T/kit2" | tr '\n' ' ')"
 [ -z "$got" ] && ok "after pushing: nothing unpushed" || no "after push: $got"
 
+# 11 public identity: the kit clone never commits as the server, whose git identity can name a private host
+K="$T/kit3"; PUB='maliktuwaidan <maliktuwaidan@users.noreply.github.com>'
+git init -q -b main "$K"; git -C "$K" remote add origin https://github.com/maliktuwaidan/agentic-project-setup.git
+printf '# Stack lessons inbox\n' > "$K/LESSONS-INBOX.md"; git -C "$K" add -A; git -C "$K" commit -qm init
+git config --global user.name srv; git config --global user.email srv@git.private.example
+who() { git -C "$K" log -1 --format='%an <%ae>|%cn <%ce>' "$1"; }
+entry "bootstrap.sh" "a lesson" "x"; sleep 1; (cd "$T/nogit" && bash "$L" stack-sync --repo "$K") > "$T/out.log" 2>&1
+b="$(git -C "$K" branch --list 'lessons/*' --format='%(refname:short)' | head -1)"
+[ "$(who "$b")" = "$PUB|$PUB" ] && ok "stack-sync commits as the public identity, not the environment's or the server's" || no "identity: $(who "$b")"
+( unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+  git -C "$K" worktree add -q "$T/wt3" "$b"; git -C "$T/wt3" commit -q --amend --no-edit --reset-author )
+[ "$(who "$b")" = "$PUB|$PUB" ] && ok "an amend in a worktree of the clone keeps it" || no "amend: $(who "$b")"
+[ "$(git config --global user.email)" = srv@git.private.example ] && ok "the server's own git identity stays" || no "global identity changed"
+git -C "$K" config --local user.email me@example.org; bash "$L" identity --repo "$K" >/dev/null 2>&1
+[ "$(git -C "$K" config --local user.email)" = me@example.org ] && ok "an identity set in the clone by hand stays" || no "own clone identity replaced"
+git init -q "$T/kit4"; git -C "$T/kit4" remote add origin ssh://git@git.private.example/team/kit.git; out="$(bash "$L" identity --repo "$T/kit4" 2>&1)"
+[ "$(git -C "$T/kit4" config --local user.email)" = agent-stack@noreply.invalid ] && ! grep -q private <<<"$out" \
+  && ok "origin not on GitHub: a neutral identity, no host name" || no "other origin: $(git -C "$T/kit4" config --local user.email) $out"
+grep -q 'agent-lessons" identity' "$KIT/lib/bootstrap-access.sh" && ok "each install and update sets it" || no "bootstrap does not set it"
+
 [ "$fails" -eq 0 ]

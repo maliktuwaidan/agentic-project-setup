@@ -344,3 +344,4 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-27 | gotcha | rebase in a public repo | Pass the public identity to a rebase as to a commit; check `git log --format=%ce` before the push. | GOT-6.43 |
 | 2026-12-27 | gotcha | stopping a session and server memory | It only interrupts the turn and frees no memory. | TOOL-14 |
 | 2026-12-27 | gotcha | grep wrapper in the AI tool's shell | The wrapped `grep` skips binary files: use `command grep`. | TOOL-15 |
+| 2026-12-27 | gotcha | `agent-lessons stack-sync`, commit identity | The commit for the public kit repo carried the server's git identity, which named a private host; caught before the push. The kit clone gets a public identity of its own. | `lessons.sh` `public_id`, `tests/lesson-route-test.sh`, `02` decision 67 |

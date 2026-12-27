@@ -12,6 +12,11 @@
 #                                      repo's docs/lessons/inbox.md (/retro), or send with --force.
 #                                      The branch names the server as AGENT_STACK_SERVER, default
 #                                      server-<short hash of the hostname>, never the hostname.
+#   agent-lessons identity [--repo PATH]
+#                                      give the kit clone the public git identity of its GitHub owner
+#                                      (noreply address), so no commit there names this server's own
+#                                      identity. Runs in every install and stack-sync; one you set in
+#                                      the clone yourself stays.
 #   agent-lessons push-key [--repo PATH]
 #                                      make this server's SSH deploy key for the kit repo (once, in the
 #                                      agent-secrets store: SSH_AGENT_STACK_KIT; an old ~/.ssh/agent-stack-kit
@@ -55,6 +60,18 @@ slug_of() { # slug_of <git dir>: owner/name from the origin URL, empty when ther
   git -C "$1" remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##' || true
 }
 
+public_id() { # public_id <kit repo>: the kit repo is public, and a server's git identity can name a private host
+  # Set in the clone, so stack-sync, a later amend or rebase and every worktree use it. One you set there by hand stays.
+  local slug url
+  [ -z "$(git -C "$1" config --local user.email || true)" ] || return 0
+  url="$(git -C "$1" remote get-url origin 2>/dev/null || true)"; slug="$(slug_of "$1")"
+  case "$url" in
+    https://github.com/*|git@github.com:*)
+      git -C "$1" config --local user.name "${slug%%/*}"
+      git -C "$1" config --local user.email "${slug%%/*}@users.noreply.github.com" ;;
+    *) git -C "$1" config --local user.name agent-stack; git -C "$1" config --local user.email agent-stack@noreply.invalid ;;
+  esac
+}
 leak_check() { # leak_check <kit repo>: the kit repo is public, so a stack entry must not name this project
   local root kit name slug p hits; local -a args=()
   root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
@@ -101,7 +118,8 @@ stack_sync() {
     awk -v re="$ENTRY_RE" 'p || $0 ~ re {p=1; print}' "$STACK_INBOX"
   } >> "$out"
   git -C "$repo" add LESSONS-INBOX.md
-  if ! git -C "$repo" commit -q -m "docs(lessons): add $n stack lesson(s) from $host"; then
+  public_id "$repo"   # the environment may not override it
+  if ! env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL git -C "$repo" commit -q -m "docs(lessons): add $n stack lesson(s) from $host"; then
     git -C "$repo" switch -q "$prev"; git -C "$repo" branch -q -D "$branch"
     echo "commit failed (see hook output above); nothing changed" >&2; exit 1
   fi
@@ -199,6 +217,8 @@ case "${1:-status}" in
     done
     stack_sync "$r" "$f" ;;
   push-key) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; push_key "$r" ;;
+  identity) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; r="$(kit_repo "$r")"; public_id "$r"
+    echo "kit clone commits as: $(git -C "$r" config user.name) <$(git -C "$r" config user.email)>" ;;
   check-push) shift; r=""; [ "${1:-}" = "--repo" ] && r="${2:-}"; check_push "$r" ;;
   -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p}' "$0" ;;
   *) echo "unknown command: $1" >&2; exit 2 ;;
