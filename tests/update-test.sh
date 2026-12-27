@@ -68,7 +68,7 @@ boot() { # boot <verify body> [kit clone]
   ( # shellcheck disable=SC1091
     source "$KIT/bootstrap.sh" >/dev/null 2>&1
     for s in on_exit report_choice install_lock check_prereqs install_rtk install_graphify_cli install_security_tools install_browsers \
-             install_plugins install_skills install_agents install_config install_output_style install_image_fit setup_access \
+             install_plugins install_skills install_agents install_config install_permission_mode install_output_style install_image_fit setup_access \
              setup_auto_update setup_token_report prune_backups setup_github; do eval "$s() { :; }"; done
     eval "verify() { $1; }"
     HERE="${2:-$HERE}"
