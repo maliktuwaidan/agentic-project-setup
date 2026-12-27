@@ -51,10 +51,19 @@ setup_ssh() {
   else git remote set-url "$SOURCE" "$(ssh_url)"; info "remote $SOURCE now uses SSH: $(ssh_url)"; fi
   git config --local core.sshCommand "$SECRETS ssh $KEY_NAME"
 }
-set_helper() { # set_helper TOKEN USER: this repo only; '' first clears helpers from other config files
-  git config --local --unset-all credential.helper 2>/dev/null || true
-  git config --local --add credential.helper ''
-  git config --local --add credential.helper "!$SECRETS git-credential $1 --user $2 --repo-dir $ROOT"
+drop_helpers() { # the local helpers this command wrote: per host, or the any-host one of older installs
+  local k
+  for k in $(git config --local --name-only --get-regexp '^credential\..*helper$' ' git-credential .* --repo-dir ' 2>/dev/null); do
+    git config --local --unset-all "$k" || true
+  done
+}
+set_helper() { # set_helper TOKEN USER: this repo and its host only; '' first clears helpers from other config files
+  local h="$U_HOST" k
+  [ "$U_SCHEME" != https ] || h="$U_HOST${U_PORT:+:$U_PORT}"   # an https remote keeps its port; https_url has none
+  k="credential.https://$h.helper"
+  drop_helpers
+  git config --local --add "$k" ''
+  git config --local --add "$k" "!$SECRETS git-credential $1 --user $2 --repo-dir $ROOT"
 }
 store_token() { # store_token NAME WHY: hidden prompt (owner); without a terminal print the step
   has_secret "$1" && return 0
@@ -118,7 +127,7 @@ cmd_setup() {
   local d; d=ssh; [ "$FORGE" = bitbucket ] && d=https
   [ -n "$ACCESS" ] || ACCESS="$(state_get .access)"
   [ -n "$ACCESS" ] || ACCESS="$(ask "Push auth for $U_HOST: ssh (deploy key), https (token) or gh (GitHub login)" "$d")"
-  case "$ACCESS" in ssh) setup_ssh ;; https) setup_https ;; gh) setup_gh ;; *) die "--access: ssh, https or gh" ;; esac
+  case "$ACCESS" in ssh) setup_ssh; drop_helpers ;; https) setup_https ;; gh) setup_gh; drop_helpers ;; *) die "--access: ssh, https or gh" ;; esac
   setup_api
   local dm=auto; [ "$TOKEN" = "-" ] && dm=none
   [ -n "$MERGE" ] || MERGE="$(jq -r '.merge.policy // empty' .agent-stack.json 2>/dev/null || true)"
@@ -170,7 +179,7 @@ cmd_rotate() {
 cmd_remove() {
   in_repo
   git config --local --unset core.sshCommand 2>/dev/null || true
-  git config --local --unset-all credential.helper 2>/dev/null || true
+  drop_helpers
   rm -f "$(state_file)"
   info "removed git auth settings and the server record. Left as they are: remotes, .agent-stack.json, .forge, .claude/rules/forge.md."
   info "Store values stay until: agent-secrets rm $KEY_NAME ; agent-secrets rm GH_TOKEN or FORGE_TOKEN. Delete the deploy key on the forge too."
