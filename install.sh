@@ -11,7 +11,7 @@
 #
 # Flags are passed to bootstrap.sh: --install-prereqs, --no-push-key, --verify, --auto-update, --no-auto-update,
 # --private-repos, --no-private-repos, --gh-git, --no-gh-git, --chromium, --no-chromium, --token-report, --no-token-report,
-# --report, --no-report.
+# --report, --no-report, --bypass, --no-bypass.
 # How to upgrade a server, and the daily auto-update: UPGRADE.md.
 # A failed run saves a short summary (no logs) and sends it as a GitHub issue on the kit repo
 # when gh is logged in (report.sh). --no-report turns this off (kept until --report).

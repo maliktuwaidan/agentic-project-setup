@@ -137,9 +137,7 @@ verify() {
   else ok "no Bash sandbox (decision 31)"; fi
   local aw; aw="$(jq -r '.autoCompactWindow // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
   if [ "$aw" != none ]; then ok "auto-compact window $aw"; else warn "no auto-compact window: run ~/agent-stack/install.sh (kit default 800000)"; fi
-  local pm; pm="$(jq -r '.permissions.defaultMode // "none"' "$CLAUDE_DIR/settings.json" 2>/dev/null)"
-  if [ "$pm" = auto ]; then ok "permission mode auto"
-  else warn "permission mode '$pm' (yours): the kit default is auto; set permissions.defaultMode to auto to stop routine prompts"; fi
+  verify_permission_mode   # lib/bootstrap-mode.sh
   local cv cbad=bad; cv="$(claude --version 2>/dev/null | awk '{print $1}')"
   in_container && cbad=warn   # distro CI: report, do not fail
   if version_ge "${cv:-0}" "$CLAUDE_MIN"; then ok "claude $cv (>= $CLAUDE_MIN)"; else "$cbad" "claude ${cv:-none} (want >= $CLAUDE_MIN): claude update"; fi

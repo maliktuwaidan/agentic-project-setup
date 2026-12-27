@@ -172,8 +172,6 @@ merge_settings() { # merge_settings <settings.json>
       else . end
     | .permissions.deny  = (ounion(.permissions.deny  // []; $deny) - ["mcp__plugin_graphify_graphify"])
     | .permissions.allow = ounion(.permissions.allow // []; $allow)
-    # auto mode for the other tools, only when you set none (yours wins).
-    | .permissions.defaultMode = (.permissions.defaultMode // "auto")
     # auto-compact window 800000 (decision 53), only when you set none or still have the old default.
     | .autoCompactWindow = (if .autoCompactWindow == null or ($mig == "1" and .autoCompactWindow == 400000) then 800000 else .autoCompactWindow end)
   ' "$s" > "$s.tmp"

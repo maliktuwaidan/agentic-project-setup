@@ -344,3 +344,4 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-27 | gotcha | rebase in a public repo | Pass the public identity to a rebase as to a commit; check `git log --format=%ce` before the push. | GOT-6.43 |
 | 2026-12-27 | gotcha | stopping a session and server memory | It only interrupts the turn and frees no memory. | TOOL-14 |
 | 2026-12-27 | gotcha | grep wrapper in the AI tool's shell | The wrapped `grep` skips binary files: use `command grep`. | TOOL-15 |
+| 2026-12-27 | gotcha | bypass mode in the settings, as root | With `permissions.defaultMode` `bypassPermissions` in the user settings, Claude Code does not start at all as root, `-p` included (2.1.358); with bypass turned off by policy it falls back to manual mode, which prompts more than auto. Set another mode there, and test a permission setting with a real start as root and as a normal user. | `lib/bootstrap-mode.sh`, `tests/permission-mode-test.sh`, decision 67 |

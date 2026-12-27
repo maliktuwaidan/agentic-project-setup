@@ -16,6 +16,8 @@
 #   ./bootstrap.sh --private-repos    private repos, other forges or private deps here: installs forge (pinned);
 #                                     --no-private-repos turns it off; asked once with a terminal; kept until changed
 #   ./bootstrap.sh --gh-git           git uses the gh login on github.com (gh auth setup-git); --no-gh-git: off
+#   ./bootstrap.sh --no-bypass        new sessions start in permission mode auto; --bypass: in bypassPermissions (default,
+#                                     decision 67; not as root); kept until changed
 #   ./bootstrap.sh --verify           run the checks only
 #   ./bootstrap.sh --no-report        no automatic failure reports (GitHub issue on the kit repo); --report turns them
 #                                     back on; kept until changed. Env AGENT_STACK_REPORT=0|1 for one run (report.sh)
@@ -86,7 +88,7 @@ FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
 FNOX_MUSL_SHA_x86_64="8035a2284187a7bdeb357128edabf455bbb685145ed3dca6b4f3264f3a4d88fa"   # musl build (Alpine)
 FNOX_MUSL_SHA_aarch64="a0f772d47161c885ca19ba143b3273ccea2dc9390668fc85a4fd9d708dbd49f9"
-CLAUDE_MIN="2.1.285"      # tested minimum (permission mode auto); older: warn only
+CLAUDE_MIN="2.1.285"      # tested minimum (the default permission mode in user settings); older: warn only
 
 WITH_RETRO="${WITH_RETRO:-1}"
 WITH_HICCUP_HOOKS="${WITH_HICCUP_HOOKS:-1}"
@@ -172,6 +174,8 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 . "$HERE/lib/bootstrap-plugins.sh"
 # shellcheck source=lib/bootstrap-config.sh
 . "$HERE/lib/bootstrap-config.sh"
+# shellcheck source=lib/bootstrap-mode.sh
+. "$HERE/lib/bootstrap-mode.sh"
 # shellcheck source=lib/bootstrap-image.sh
 . "$HERE/lib/bootstrap-image.sh"
 # shellcheck source=lib/bootstrap-style.sh
@@ -201,7 +205,7 @@ link_rtk_hook() { # the link named rtk of RTK_HOOK_CMD; ln -sfn puts it inside a
 
 main() {
   KIT_SHA="$(git -C "$HERE" rev-parse HEAD 2>/dev/null)" || KIT_SHA=""   # read first: the clone can move during the install
-  local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep="" chrom=""
+  local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep="" chrom="" byp=""
   PUSH_KEY="${PUSH_KEY:-1}"
   for a in "$@"; do
     case "$a" in
@@ -219,6 +223,8 @@ main() {
       --no-gh-git) ghgit=off ;;
       --chromium) chrom=on ;;
       --no-chromium) chrom=off ;;
+      --bypass) byp=on ;;
+      --no-bypass) byp=off ;;
       *) die "unknown option: $a" ;;
     esac
   done
@@ -239,6 +245,7 @@ main() {
   install_skills
   install_agents
   install_config
+  install_permission_mode "$byp"
   install_output_style
   install_image_fit
   setup_access "$priv" "$ghgit"
