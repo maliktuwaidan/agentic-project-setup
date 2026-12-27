@@ -36,7 +36,7 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 - **MAIN-2.5** In: hit. Do: DETAIL-2.11 first: `grilling` and `domain-modeling` take over brainstorming's interview, then the design doc, then `writing-plans`. Over 100k context (here or MAIN-2.4): DETAIL-2.5 before the approval. Check: one approval, of the design doc.
 - **MAIN-2.6** In: gate found late. Do: mid-brainstorm: MAIN-2.5, never re-ask. Mid-execution: stop, grill only new decisions. Check: ADR and plan updated.
 - **MAIN-2.7** In: the user opts out. Do: brainstorming's opt-out. Check: one line per architecture choice.
-- **MAIN-2.8** In: `icm-architect`. Do: read `ICM.md` in the kit folder first. Check: ICM-1.
+- **MAIN-2.8** In: `icm-architect`. Do: read `ICM.md` there first. Check: ICM-1.
 - **MAIN-2.9** In: building to a mockup, template or screenshot. Do: DETAIL-2.9 before the plan. Check: acceptance table.
 - **MAIN-2.10** In: plan mode is on. Do: DETAIL-2.10 before the first question. Check: one approval.
 
@@ -52,7 +52,7 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 
 ## 5. Diagrams
 
-- **MAIN-5.1** In: a diagram. Do: no Mermaid, ASCII or PlantUML unless asked; DETAIL-5.1 before drawing or saving. Check: saved in `docs/diagrams/`.
+- **MAIN-5.1** In: a diagram. Do: no Mermaid, ASCII or PlantUML unless asked; DETAIL-5.1 first. Check: in `docs/diagrams/`.
 
 ## 6. Reply style
 
@@ -68,7 +68,7 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 
 ## 8. Lessons
 
-- **MAIN-8.1** In: the same fix failed twice; the user corrected you; a tool surprised you; a step cost far more than needed (`cost`); a decision too small for an ADR; an approved ignore; a `Lesson candidate:` line. Do: append one entry now, no approval (DETAIL-8.1: which inbox). Never fix the rules mid-task. Check: footer `Lesson:`.
+- **MAIN-8.1** In: the same fix failed twice; the user corrected you; a tool surprised you; a step cost far more than needed (`cost`); a decision too small for an ADR; an approved ignore; a `Lesson candidate:` line. Do: append one entry now, no approval (DETAIL-8.1; kit fix: public repo, no project names). Never fix the rules mid-task. Check: footer `Lesson:`.
 - **MAIN-8.2** In: `finishing-a-development-branch` done on gate-hit work, or `agent-lessons status` says so. Do: offer `/retro`; promote by part 4 of the `lesson` skill. Check: inbox emptied into `LOG.md`.
 
 ## 9. Owner preferences (delete on a shared server)
