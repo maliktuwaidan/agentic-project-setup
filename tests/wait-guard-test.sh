@@ -214,6 +214,8 @@ for c in 'tail a -f; ' 'echo "$? ' "echo 'a' \"b\" " '; echo $? ' ';echo "$?' ';
 done
 # shellcheck source=wait-guard-part2.sh
 . "$KIT/tests/wait-guard-part2.sh"
+# shellcheck source=wait-guard-part3.sh
+. "$KIT/tests/wait-guard-part3.sh"
 echo "non-Bash tool, malformed input"
 printf '%s' '{"tool_name":"Read","tool_input":{"command":"until grep -q x f; do sleep 1; done"}}' > "$T/in.json"
 out="$(python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; rc=$?

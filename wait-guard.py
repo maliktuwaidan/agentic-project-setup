@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """agent-wait-guard: PreToolUse hook on Bash, three checks. AGENT_WAIT_GUARD=0 turns them off.
 By text (main session and subagents, both modes): denies pgrep -f in a loop that sleeps (it finds its own shell), and pkill -f, killall and
-a kill of what pgrep -f found (it may be a process of another session). pkill limited by an id (-P, -g, -s, -F) passes. The other two
-checks are for the main session only.
+a kill of what pgrep -f found (it may be a process of another session): next to a pgrep -f, a kill passes only with a number, $!, $$, %1,
+$(cat file) or a variable that holds nothing else. pkill and pgrep limited by an id (-P, -g, -s, -F) pass. The other two checks are for
+the main session only. A command that the checks cannot finish in time is refused.
 Wait (foreground calls): denies an until/while loop that sleeps and polls a file or output (grep, rg, [ -e|-f|-s ]),
 any loop with a sleep of 10 s or more, any sleep of 60 s or more, and a tail that waits (--pid, -f, -F, --follow, --retry) unless it is
 detached or under a timeout below 60 s. Short retries pass. The main session ends its turn instead; the completion notice wakes it.
@@ -20,14 +21,13 @@ import re
 import signal
 import sys
 
-LOOP = re.compile(r"\b(?:until|while)\b(.*?)[;\n]\s*do\b(.*?)\bdone\b", re.S)
 POLL = re.compile(r"\b(?:grep|rg)\b|\[\s*-[efs]\s|\btest\s+-[efs]\s")
 HERE = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?|\\)([\w-]+)(?:\1|(?<=\w))")
 QUOTED = re.compile(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|(?<!\S)#[^\n]*", re.S)
 SUBST = re.compile(r"\$\([^()]*\)")
-ANYLOOP = re.compile(r"\b(?:for|until|while)\b[^\n;]*[;\n]\s*do\b(.*?)\bdone\b", re.S)
 SLEEP = re.compile(r"(?:^|[;&|(\n{]|\bdo\b|\bthen\b|\belse\b)\s*(?:rtk\s+)?sleep\s+(\d+(?:\.\d+)?)([smh]?)\b(?!\s*&(?!&))")
-LOOP_S, SLEEP_S, MAX_FORM, FORM_S = 10, 60, 1500, 1
+LOOP_S, SLEEP_S, MAX_FORM = 10, 60, 1500
+CHECK_S, FORM_S = 2, 1   # CPU seconds for the checks and for safe(), not the clock: a busy server changes nothing; the hook may run 10 s
 GAP = re.compile(r"\n\s+")   # blank lines and indent: thousands of them take seconds in the patterns below
 CODE = re.compile(r"\$\?(?=([\w\[])?)")
 START = r"(?:^|[;|({\n]|(?<!&)&|\b(?:do|then|else)\b)\s*"   # where a command starts, except after &&: that one runs on success only
@@ -76,6 +76,7 @@ WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, a long
         "never ends by itself: put `timeout N` before it or add `--pid=N`. AGENT_WAIT_GUARD=0 turns this off.")
 MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `<cmd> > file 2>&1` alone, or "
         "`set -o pipefail; <cmd> 2>&1 | tee file` (not with head), or `<cmd> > file 2>&1; rc=$?; tail file; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
+LONG = "This command is too long to check: put it in a script file and run that. AGENT_WAIT_GUARD=0 turns this off."
 
 
 def nodoc(cmd):
@@ -121,17 +122,26 @@ def follows(cmd):
     return False
 
 
-def ended(cmd):
-    """Where the last done ends."""
-    return max((m.end() for m in re.finditer(r"\bdone\b", cmd)), default=0)
+def loops(cmd, words):
+    """The condition and the body of each loop that starts with one of these words, in one pass: a single pattern starts again at every word."""
+    start = body = None
+    for m in re.finditer(r"\b(?:" + words + r")\b|[;\n]\s*do\b|\bdone\b", cmd):
+        if m[0] == "done":
+            if body:
+                yield cmd[start:end], cmd[body:m.start()]
+                start = body = None
+        elif m[0][0] not in ";\n":
+            start = start or m.end()
+        elif start and not body:
+            end, body = m.span()
 
 
 def waits(cmd):
-    cmd = nodoc(GAP.sub("\n", cmd))   # LOOP takes seconds on a long script body, and on loop words after the last done
-    if any("sleep" in m.group(0) and POLL.search(m.group(1)) for m in LOOP.finditer(cmd, 0, ended(cmd))):
+    cmd = nodoc(GAP.sub("\n", cmd))
+    if any("sleep" in a + b and POLL.search(a) for a, b in loops(cmd, "until|while")):
         return True
     cmd = bare(cmd)
-    return longest(cmd) >= SLEEP_S or any(longest(";" + m.group(1)) >= LOOP_S for m in ANYLOOP.finditer(cmd, 0, ended(cmd))) or follows(cmd)
+    return longest(cmd) >= SLEEP_S or any(longest(";" + b) >= LOOP_S for _, b in loops(cmd, "for|until|while")) or follows(cmd)
 
 
 def safe(cmd):
@@ -201,30 +211,47 @@ def masked(cmd):
     return len(stages) > 1 and bool(FILTER.match(stages[-1]))
 
 
+class Slow(BaseException):
+    """The CPU time is up. No Exception: a handler for errors must not take it."""
+
+
+def slow(*_):
+    raise Slow
+
+
+def refusal(cmd, back, agent):
+    """Why this command is refused, "" when it may run."""
+    try:   # a missing module or an error in it never turns the older checks off
+        from wait_guard_procs import TEXT, bytext
+        text = bytext(nodoc(cmd))
+    except Exception:
+        text = False
+    reason = TEXT + " " if text else ""
+    wait = not agent and not back and waits(cmd)
+    if wait:
+        reason += WAIT + " "
+    if (wait or back and not agent) and masked(cmd):   # a wait is sent again in the background: say both in one refusal
+        reason += MASK
+        try:   # past its time, or on an error: no form, but still refused
+            signal.setitimer(signal.ITIMER_VIRTUAL, FORM_S)
+            reason += "" if text else safe(cmd)
+        except (Exception, Slow):
+            pass
+    return reason
+
+
 def main():
     try:
         d = json.load(sys.stdin)
         if os.environ.get("AGENT_WAIT_GUARD") == "0" or d.get("tool_name") != "Bash":
             return
-        cmd, back = d["tool_input"]["command"], d["tool_input"].get("run_in_background")
-        try:   # a missing module or an error in it never turns the older checks off
-            from wait_guard_procs import TEXT, bytext
-            text = bytext(nodoc(cmd))
-        except Exception:
-            text = False
-        reason = TEXT + " " if text else ""
-        wait = not d.get("agent_id") and not back and waits(cmd)
-        if wait:
-            reason += WAIT + " "
-        if (wait or back and not d.get("agent_id")) and masked(cmd):   # a wait is sent again in the background: say both in one refusal
-            reason += MASK
-            try:   # CPU time, not the clock: a busy server changes nothing. Past it, or on an error: no form, but still refused
-                signal.signal(signal.SIGVTALRM, lambda *_: 1 // 0)
-                signal.setitimer(signal.ITIMER_VIRTUAL, FORM_S)
-                reason += "" if text else safe(cmd)
-            except Exception:
-                pass
+        try:
+            signal.signal(signal.SIGVTALRM, slow)
+            signal.setitimer(signal.ITIMER_VIRTUAL, CHECK_S)
+            reason = refusal(d["tool_input"]["command"], d["tool_input"].get("run_in_background"), d.get("agent_id"))
             signal.signal(signal.SIGVTALRM, signal.SIG_IGN)
+        except Slow:
+            reason = LONG
         if reason:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                               "permissionDecision": "deny", "permissionDecisionReason": reason}}))
