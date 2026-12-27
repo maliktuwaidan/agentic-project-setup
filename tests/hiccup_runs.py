@@ -1,8 +1,9 @@
 """Synthetic transcripts for tests/hiccups-part2.sh: background-run notices and calls with no auto-mode verdict."""
+import json, os
 from hiccup_fixtures import S
 
 
-def runs(P, A, B0):
+def runs(P, A, B0, live):
     """Background-run notices (C2) and calls the auto mode gave no verdict (nothing)."""
     def note(status, summary, tail=""):
         return (f"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>t1</tool-use-id>\n<output-file>/tmp/b1.output</output-file>\n"
@@ -32,3 +33,18 @@ def runs(P, A, B0):
             for i in range(3):
                 check(f"npm test -- {i}", f"Exit code 1\nFAIL {i}")
         check("npm test", "ok", False); w.say("done"); w.save(f"{P}/-a/{sid}.jsonl")
+    # A6: two calls in one response, the first really denied, the second with no verdict; one hook event, with or without its call id
+    deny = "Permission for this action has been denied by the auto mode classifier. Reason: not asked for."
+    os.makedirs(live, exist_ok=True)
+    for sid, results, own in (("den1", (deny, no), None), ("den2", (deny, no), 0), ("den3", (deny, no), 1), ("den4", (no,), None)):
+        w = S(sid, A, B0); w.prompt("go"); ids = [f"t{sid}{i}" for i in range(len(results))]
+        w.rec({"type": "assistant", "message": {"id": f"m{sid}", "content": [
+            {"type": "tool_use", "id": t, "name": "Bash", "input": {"command": f"rm -r {t}"}} for t in ids]}})
+        for t, res in zip(ids, results):
+            w.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": t, "content": res, "is_error": True}]}}, 1)
+        event = {"hook_event_name": "PermissionDenied", "tool_name": "Bash", "reason": "not asked for", "ts": w.t - 1}
+        if own is not None:
+            event["tool_use_id"] = ids[own]
+        w.say("done"); w.save(f"{P}/-a/{sid}.jsonl")
+        with open(f"{live}/{sid}.jsonl", "w") as fh:
+            fh.write(json.dumps(event) + "\n")

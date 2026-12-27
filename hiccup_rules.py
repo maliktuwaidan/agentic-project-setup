@@ -107,7 +107,7 @@ def read(path):
                     if b.get("id") and b["id"] in by_id:   # one call stored twice
                         continue
                     inp = b.get("input") or {}
-                    c = {"name": b.get("name", ""), "input": inp, "ts": t, "line": n, "err": False, "res": "", "rts": None,
+                    c = {"id": b.get("id"), "name": b.get("name", ""), "input": inp, "ts": t, "line": n, "err": False, "res": "", "rts": None,
                          "key": hashlib.sha1((b.get("name", "") + json.dumps(inp, sort_keys=True)).encode()).hexdigest()[:12],
                          "cmd": " ".join(str(inp.get("command", "")).split()), "file": inp.get("file_path") or inp.get("notebook_path") or ""}
                     calls.append(c)
