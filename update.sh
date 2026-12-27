@@ -166,13 +166,14 @@ do_run() {
   fi
   [ -d "$KIT/.git" ] || { result fail "$KIT is not a git clone"; return 1; }
   if ! git -C "$KIT" fetch -q origin "$REF" 2>>"$STATE/update.log"; then result skip "cannot fetch the kit (offline?); tries again in an hour"; return 1; fi
-  if [ "$force" = 0 ] && [ "$(git -C "$KIT" rev-parse HEAD)" = "$(git -C "$KIT" rev-parse "origin/$REF")" ] \
-     && grep -q ' ok ' "$STATE/last-update" 2>/dev/null; then
-    result ok "kit already at $(git -C "$KIT" rev-parse --short HEAD), nothing new"; return 0
-  fi
   if git -C "$KIT" rev-parse -q --verify "refs/heads/$REF" >/dev/null \
      && ! git -C "$KIT" merge-base --is-ancestor "refs/heads/$REF" "origin/$REF"; then
     result fail "local $REF in $KIT has commits that are not on origin: not running them unattended"; return 1
+  fi
+  # the installed commit (written by bootstrap), not the clone HEAD: the clone can move without an install
+  if [ "$force" = 0 ] && [ "$(cat "$STATE/installed-sha" 2>/dev/null)" = "$(git -C "$KIT" rev-parse "origin/$REF")" ] \
+     && grep -q ' ok ' "$STATE/last-update" 2>/dev/null; then
+    result ok "kit already at $(git -C "$KIT" rev-parse --short "origin/$REF"), nothing new"; return 0
   fi
   [ -f "$CONF/update-args" ] && mapfile -t args < "$CONF/update-args"
   log "update from $(git -C "$KIT" rev-parse --short HEAD) to $(git -C "$KIT" rev-parse --short "origin/$REF")"

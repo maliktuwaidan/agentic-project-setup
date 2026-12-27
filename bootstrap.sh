@@ -183,6 +183,12 @@ install_lock() { # install_lock <seconds>: one install per server; two runs brok
 # shellcheck source=lib/bootstrap-access.sh
 . "$HERE/lib/bootstrap-access.sh"
 
+record_installed() { # the commit agent-stack-update compares with origin; no git: empty, so it installs again
+  local st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack"
+  mkdir -p "$st"
+  git -C "$HERE" rev-parse HEAD > "$st/installed-sha" 2>/dev/null || true
+}
+
 main() {
   local only_verify=0 prereqs=0 auto="" priv="" ghgit="" tokrep="" chrom=""
   PUSH_KEY="${PUSH_KEY:-1}"
@@ -230,6 +236,7 @@ main() {
   prune_backups
   setup_github
   verify
+  record_installed   # last: set -e stops a failed run before this
   log "done. Start a NEW claude session so hooks and skills load. In each repo: agent-project-init"
 }
 # Sourcing (tests) defines the functions without running anything.
