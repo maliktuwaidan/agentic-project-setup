@@ -84,7 +84,7 @@ old="$(head_sha)"; boot 'git -C "$HERE" commit -q --allow-empty -m moved' "$HOME
 git -C "$HOME/agent-stack" reset -q --hard "$old"
 head_sha > "$ST/installed-sha"
 
-newday; newcommit 1;"$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
+newday; newcommit 1; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
 
 lines="$(wc -l < "$ST/update.log")"; rm -f "$HOME/ran"; newcommit 1b; "$U" --run
 [ ! -e "$HOME/ran" ] && [ "$(wc -l < "$ST/update.log")" = "$lines" ] && ok "second run on the same day: does nothing" || no "once a day"
