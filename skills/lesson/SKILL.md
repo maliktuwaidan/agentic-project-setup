@@ -6,19 +6,20 @@ disable-model-invocation: true
 
 # /lesson
 
-Record one lesson now. It is promoted later by `/retro`.
+Record one lesson now. It is promoted later by `/retro`. A step has an ID, `In` (when), `Do`, `Check` (proof). Kit folder: `~/.agents/agent-stack/`.
 
 ## 1. Pick the inbox
 
-Ask: where does the fix live?
+- **LES-1.1** In: a lesson. Do: ask "where does the fix live?" and pick the row. Check: a stack entry names no project, repo, path, host, customer or person (it goes to the public kit repo).
 
-- **Project lesson**: the fix is in this repo (its code, config, CI, hooks, data, product, brand, deploy), even when a plugin, hook or Claude Code caused it. File: `docs/lessons/inbox.md` in the repo.
-- **Stack lesson**: the fix is in the kit (`bootstrap.sh`, `install.sh`, `lessons.sh`, the `lesson` skill, `agent-hiccups` triggers, `project-template`, `agent-project-init`) or in server-wide config (`~/.claude`, plugin pins). File: `~/.claude/agent-stack/lessons-inbox.md`.
-- Not sure: project. Not inside a repo: stack.
-- A stack entry is sent to the public kit repo. Never put a project, repo, path, host, customer or person name in it.
-- Cost lessons route the same way: a repo script or project rule is project; a `token-cost` rule, `lean-worker`, an audit budget or a kit script is stack.
+| Kind | The fix is in | File |
+|---|---|---|
+| Project | this repo (its code, config, CI, hooks, data, product, brand, deploy), even when a plugin, hook or the AI tool caused it; a cost lesson fixed by a repo script or project rule; not sure | `docs/lessons/inbox.md` in the repo |
+| Stack | the kit (`bootstrap.sh`, `install.sh`, `lessons.sh`, the `lesson` and `token-cost` skills, `lean-worker`, `agent-hiccups` triggers, an audit budget, `project-template`, `agent-project-init`), server-wide config (AI tool settings, plugin pins); not inside a repo | `lessons-inbox.md` in the kit folder |
 
 ## 2. Append one entry (never rewrite the file)
+
+- **LES-2.1** In: the inbox is picked. Do: append the entry below, today's date, the user's words for a correction. Same lesson already there: add `(seen again YYYY-MM-DD)` to its `What:` line instead. Check: no secrets, tokens, customer or personal data in it.
 
 ```
 - YYYY-MM-DD | <gotcha|decision|correction|false-positive|cost|hiccup|detector-gap> | <path, tool or area>
@@ -27,39 +28,19 @@ Ask: where does the fix live?
   Rule: <what to do next time, one sentence>
 ```
 
-- `cost` triggers: an agent over 40 calls or 150k context; the same check run by hand a third time; a step that took many calls where one script or chained call would do; an `agent-token-usage` finding. No numbers yet: run `agent-token-usage --project .` first.
-
-- Use today's date. Use the user's words for a correction.
-- No secrets, tokens, customer data or personal data in an entry.
-- Same lesson already in the inbox: add `(seen again YYYY-MM-DD)` to its `What:` line instead of a new entry.
+- **LES-2.2** In: an agent over 40 calls or 150k context; the same check run by hand a third time; many calls where one script or chained call would do; an `agent-token-usage` finding. Do: type `cost`; no numbers yet: `agent-token-usage --project .` first. Check: the `Cost:` line has numbers and their source.
 
 ## 3. Show it
 
-One footer line: `Lesson: <Rule>` (`stack` or `project` in brackets).
-
-Do not promote it now. Promotion happens in `/retro` with user approval.
+- **LES-3.1** In: the entry is written. Do: one footer line `Lesson: <Rule>`, with `stack` or `project` in brackets. Do not promote it now. Check: the line is there.
 
 ## 4. Promote (in `/retro`, not now)
 
-Offer `/retro` after `finishing-a-development-branch` on gate-hit work, or when `agent-lessons status` says run `/retro`. First run the hiccup audit: `hiccups.md` in this skill folder. Then read this repo's `docs/lessons/inbox.md` and `LOG.md`, then the stack inbox, with the session log.
-
-Misfiled stack entry: its fix is in this repo, or it names this project. Ask approval, then (1) append it to this repo's `docs/lessons/inbox.md`, same format, adding `(moved from stack inbox YYYY-MM-DD)` to its `What:` line, (2) check it is there, (3) remove it from the stack inbox. Never remove first. Entries about another project or the kit stay.
-
-For each entry pick the first rung that fits, then ask for approval:
-
-1. automated check (test, lint, `.opengrep/rules/`, hook, CI)
-2. ADR (architecture)
-3. `GLOSSARY.md` (a word)
-4. `CODING_STANDARDS.md` (judgment, review time)
-5. one pointer line in `CLAUDE.md`
-6. drop (one-off)
-
-For a `cost` entry the first rung is a script or check (one command for repeated hand runs, a budget in `agent-token-audit`); next a row in the `token-cost` skill (stack; `SKILL.md` stays under 4,500 tok, tool gotchas and handover rows go in its `gotchas.md`) or a project rule, with its `Why:` numbers and date. Never drop a cost entry without numbers that show it is gone. After promotion, the next `agent-token-usage` run must show the drop; no drop: back to the inbox with `(no drop YYYY-MM-DD)`.
-
-Also read the newest weekly report (`agent-token-usage --last --project .`) for this repo's cost findings, and offer each as a `cost` entry. The report can be switched off (`agent-token-usage --status` prints "token report: off"): then run `agent-token-usage --days 7 --project .` instead. Never skip the cost part in silence.
-
-After approval: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it.
-
-Applying more than 5 approved rows, or rows in more than one repo: one detached apply session per repo (it reports to the owner), and each row agent lands its own PR and reports one line; the session that ran the retro applies nothing itself. Why: 2026-12-20, one session applied 13 rows in 3 repos: 138 main calls, 122 over 150k context, median 301k, peak 451k, 40.5M main tokens, and it sent a release at 424k. The apply step starts in fresh sessions or agents before the retro passes 200k context, also when the owner says "do all". Why: 2026-12-22, a retro over 15 sessions applied its rows itself, reached 310k and the context gate refused its last landing.
-
-Always and without asking: `cleanup.md` in this skill folder. Its part 1 deletes the finished sessions as soon as the audit has written its entries, before any approval; the rest removes or lands the branches they left, last.
+- **LES-4.1** In: `finishing-a-development-branch` done on gate-hit work, or `agent-lessons status` says run `/retro`. Do: offer `/retro`. In it, read in this order: the hiccup audit (`hiccups.md` in this skill folder), this repo's `docs/lessons/inbox.md` and `LOG.md`, the stack inbox, with the session log. Check: each was read.
+- **LES-4.2** In: a stack entry whose fix is in this repo, or that names this project. Do: ask approval, then (1) append it to this repo's `docs/lessons/inbox.md`, same format, `(moved from stack inbox YYYY-MM-DD)` added to its `What:` line, (2) check it is there, (3) remove it from the stack inbox. Never remove first. Entries about another project or the kit stay. Check: one copy, in the repo.
+- **LES-4.3** In: each entry. Do: pick the first rung that fits, then ask for approval: 1. automated check (test, lint, `.opengrep/rules/`, hook, CI); 2. ADR (architecture); 3. `GLOSSARY.md` (a word); 4. `CODING_STANDARDS.md` (judgment, review time); 5. one pointer line in the project's `AGENTS.md` (or its older rules file); 6. drop (one-off). A rule for the kit follows the kit's own `AGENTS.md`: any AI, step ID. Check: the user said yes.
+- **LES-4.4** In: a `cost` entry. Do: first rung a script or check (one command for repeated hand runs, a budget in `agent-token-audit`); next a step in the `token-cost` skill (stack; `SKILL.md` under 4,500 tok, its reason in `why.md`, tool gotchas and handover in `gotchas.md`) or a project rule, with its numbers and date. Never drop one without numbers that show it is gone. Check: the next `agent-token-usage` run shows the drop; no drop: back to the inbox with `(no drop YYYY-MM-DD)`.
+- **LES-4.5** In: every `/retro`. Do: read the newest weekly report (`agent-token-usage --last --project .`) and offer each finding as a `cost` entry. Report switched off (`agent-token-usage --status` prints "token report: off"): `agent-token-usage --days 7 --project .` instead. Check: the cost part is in the report, never skipped in silence.
+- **LES-4.6** In: approved. Do: apply it, move the entry to `docs/lessons/LOG.md` with "Promoted to". Stack lessons wait in their inbox for `agent-lessons stack-sync`. Code moved away from an ADR: a new ADR replaces it. Check: the row is in `LOG.md`, the entry is gone from the inbox.
+- **LES-4.7** In: more than 5 approved rows, or rows in more than one repo. Do: one detached apply session per repo (it reports to the owner); each row agent lands its own PR and reports one line; the session that ran the retro applies nothing itself. The apply step starts in fresh sessions or agents before the retro passes 200k context, also when the owner says "do all". Check: the retro session has no apply commits. Why: 2026-12-20, one session applied 13 rows in 3 repos: 138 main calls, 122 over 150k, peak 451k, 40.5M main tokens; 2026-12-22, a retro over 15 sessions applied its rows itself, reached 310k and the context gate refused its last landing.
+- **LES-4.8** In: every `/retro`, without asking. Do: `cleanup.md` in this skill folder. Its part 1 deletes the finished sessions as soon as the audit has written its entries, before any approval; the rest removes or lands the branches they left, last. Check: its report table (CLEAN-4.1).

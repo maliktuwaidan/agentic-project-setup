@@ -4,34 +4,26 @@ Goal: fewer tokens and less time on the next request. `agent-hiccups` reads tran
 
 ## 1. Find sessions
 
-**Full pass (owner choice, decision 47):** every session the owner still sees in Claude Code, in every repo on this server. Archived sessions are left out: not audited, not deleted. Do not stop early or sample.
+**Full pass (owner choice, decision 47):** every session the owner still sees in the AI tool, in every repo on this server. Archived sessions are left out: not audited, not deleted. Do not stop early or sample.
 
-1. Desktop app: the archived mark is only in the app. When a session tool `list_sessions` can be loaded, call it with `include_archived: true` and a limit above the number of sessions (it returns the newest 20 by default; page through until the list is complete), write its JSON (at least `title`, `cwd`, `isArchived`, `lastActivityAt` per session, unchanged) to a scratch file, then `agent-hiccups listed --archived <file>` (`--archived`: `agent-clean sessions --orphans` needs it; valid 1 hour). No such tool: go on; Desktop sessions are left out, and the report says to run `/retro` from the Desktop app.
-2. Then:
-
-```
-agent-hiccups scan
-agent-hiccups pending
-```
-
-Pending = not audited yet, or went on after its audit. Sessions where a trigger fired come first. A session changed in the last 10 minutes waits for the next run. `left out` lines tell what is missing and why: put them in the report, never guess an archived mark.
-
-The owner can make it smaller:
+- **HIC-1.1** In: the start of `/retro`; the archived mark is only in the app. Do: your tool can list the app's sessions (`TOOLS.md`, "session list"): get all of them, archived ones included, unchanged, as JSON (at least `title`, `cwd`, `isArchived`, `lastActivityAt` per session) in a scratch file, then `agent-hiccups listed --archived <file>` (valid 1 hour; `agent-clean sessions --orphans` needs `--archived`). No such list: go on; app sessions are left out, and the report says to run `/retro` from the app. Check: the count is the app's own count.
+- **HIC-1.2** In: HIC-1.1 done. Do: `agent-hiccups scan`, then `agent-hiccups pending`. Pending = not audited yet, or went on after its audit; sessions where a trigger fired come first; one changed in the last 10 minutes waits for the next run. Check: each `left out` line and its reason is in the report, never a guessed archived mark.
+- **HIC-1.3** In: the owner wants it smaller. Do: the row below. Check: the report names the limit used.
 
 | For | Do |
 |---|---|
-| Good (owner edits it) | `env` in `~/.claude/settings.json`: `"AGENT_RETRO_SESSIONS": "10"` (at most 10 per run, flagged first), `"AGENT_RETRO_DAYS": "30"` (changed in the last 30 days). Unset or `all`: everything |
+| Good (owner edits it) | `env` in the AI tool's settings: `AGENT_RETRO_SESSIONS` `10` (at most 10 per run, flagged first), `AGENT_RETRO_DAYS` `30` (changed in the last 30 days). Unset or `all`: everything |
 | This run, from the owner's words ("retro 10", "retro, last 30 days", "retro this repo", "retro all") | `pending --limit 10`, `--days 30`, `--project .`, `--limit all --days all`; they win over the setting |
 
-Over 5 sessions: load `token-cost`, then read-only subagents with about 5 sessions each, flagged ones first, sent in one message. Each gets its session ids and parts 2 and 3, and returns per session: confirmed findings with `file:line`, false alarms, missed hiccups. The main session checks the evidence line of each finding, merges causes, and alone writes the inboxes and runs `done`.
+- **HIC-1.4** In: over 5 sessions. Do: load `token-cost`, then read-only subagents with about 5 sessions each, flagged ones first, sent in one message. Each gets its session ids and parts 2 and 3, and returns per session: confirmed findings with `file:line`, false alarms, missed hiccups. The main session merges causes, and alone writes the inboxes and runs `done`. Check: the main session read the evidence line of each finding.
 
 ## 2. Each session
 
-1. `agent-hiccups show <id>`: time (wall, active, first edit), calls, tokens, findings with `file:line` evidence.
-2. Read only the listed lines, by `offset`/`limit` (about 20 lines around each), plus the owner prompts. Never read a whole transcript.
-3. Each finding: real hiccup, or false alarm (intended work, such as a planned retry).
-4. Check the review-only types (part 3), also in sessions with no finding.
-5. A hiccup no trigger caught: `detector-gap` entry (part 5).
+- **HIC-2.1** In: a pending session. Do: `agent-hiccups show <id>`. Check: you have time (wall, active, first edit), calls, tokens, findings with `file:line`.
+- **HIC-2.2** In: those findings. Do: read only the listed lines, by line range (about 20 around each), plus the owner prompts. Check: never a whole transcript.
+- **HIC-2.3** In: each finding. Do: decide: real hiccup, or false alarm (intended work, such as a planned retry). Check: the line that shows it.
+- **HIC-2.4** In: every session, also with no finding. Do: check the review-only types (part 3). Check: each type looked at.
+- **HIC-2.5** In: a hiccup no trigger caught. Do: a `detector-gap` entry (HIC-5.1). Check: it is in the stack inbox.
 
 ## 3. Review-only types
 
@@ -42,17 +34,17 @@ Script triggers, thresholds and hit counts: `agent-hiccups triggers`. These need
 | B4 | Lost constraint or redone step | a step done twice, an owner rule dropped after a compaction |
 | C4 | Blind strategy switch | an approach dropped with no stated reason |
 | C9 | Kept going after done | calls or wake-ups after the goal was met |
-| C10 | False "done" | said done or passing, later found broken |
+| C10 | False "done" | said done or passing, later found broken; a check skipped or assumed (CORE-9) |
 | D4 | Owner rule broken | a stated owner or project rule not followed |
 | D5 | Misread intent | built the wrong thing |
 | D6 | Scope overreach | changed more than asked |
 | D7 | Asked what the docs answer, or did not ask when unclear | |
 | E2 | Agent result ignored | parent redid or ignored an agent's output |
-| E3 | Says one thing, does another | action differs from the stated plan |
+| E3 | Says one thing, does another | action differs from the stated plan, or from the step IDs in the footer |
 
 ## 4. Write entries
 
-One entry per cause, merged across sessions; already in the inbox: `(seen again YYYY-MM-DD)`. Format: lesson skill part 2, type `hiccup`:
+- **HIC-4.1** In: confirmed hiccups. Do: one entry per cause, merged across sessions, in the format below (LES-2.1); already in the inbox: `(seen again YYYY-MM-DD)`. Check: numbers come from `agent-hiccups`.
 
 ```
 - YYYY-MM-DD | hiccup | <ID> <tool or area>
@@ -61,13 +53,12 @@ One entry per cause, merged across sessions; already in the inbox: `(seen again 
   Rule: <what to do next time, one sentence>
 ```
 
-The fix decides the inbox (lesson skill part 1). The trigger home (G, P, GP) is only a hint.
-- **General**: a fix any project can reuse (kit, skill, hook, server config, `token-cost` row). Stack inbox. No project, repo, path, host, customer or person name.
-- **Specific**: the fix is in the repo the session worked in. That repo's `docs/lessons/inbox.md`. Another repo than this one: append it in a temporary worktree of that repo, branch `chore/retro-lessons-<date>` from its default branch, commit only that file, and land it like a leftover (`cleanup.md` part 2), then `agent-clean branches <branch> --repo <path> --yes`. It is promoted there, by its own `/retro`. Repo without `docs/lessons/`: one `TODO` line.
+- **HIC-4.2** In: which inbox (LES-1.1; the trigger home G, P, GP is only a hint). Do: **General**, a fix any project can reuse (kit, skill, hook, server config, `token-cost` step): stack inbox. **Specific**, the fix is in the repo the session worked in: that repo's `docs/lessons/inbox.md`. Check: a General entry has no project, repo, path, host, customer or person name.
+- **HIC-4.3** In: a Specific entry for another repo than this one. Do: append it in a temporary worktree of that repo, branch `chore/retro-lessons-<date>` from its default branch, commit only that file, land it like a leftover (CLEAN-2.2), then `agent-clean branches <branch> --repo <path> --yes`. It is promoted there, by its own `/retro`. Repo without `docs/lessons/`: one `TODO` line. Check: merged, or in `TODO`.
 
 ## 5. Detector health
 
-- Missed hiccup, stack inbox:
+- **HIC-5.1** In: a missed hiccup. Do: the stack entry below. Promote it (kit PR) after it is seen twice, or once when severe: a rule and `TRIGGERS` row in `hiccup_rules.py`, a fixture and check in `tests/hiccups-test.sh`, and a row in part 3 if it stays review-only. Check: the new test fails on the old code.
 
 ```
 - YYYY-MM-DD | detector-gap | agent-hiccups
@@ -75,13 +66,12 @@ The fix decides the inbox (lesson skill part 1). The trigger home (G, P, GP) is 
   Rule: new trigger: <signal>, threshold <n>, home <G|P|GP>
 ```
 
-  Promote it (kit PR) after it is seen twice, or once when severe: a rule and `TRIGGERS` row in `hiccup_rules.py`, a fixture and check in `tests/hiccups-test.sh`, and a row in part 3 if it stays review-only.
-- False alarm: `agent-hiccups done <id> --fp <IDs>`. `triggers` marks NOISY (half or more of the hits were false) and DEAD (no hit in 20+ sessions): propose a threshold (`AGENT_HICCUP_<ID>=<n>`, 0 turns it off) or a kit PR.
+- **HIC-5.2** In: a false alarm. Do: `agent-hiccups done <id> --fp <IDs>`. `triggers` marks NOISY (half or more of the hits were false) and DEAD (no hit in 20+ sessions): propose a threshold (`AGENT_HICCUP_<ID>=<n>`, 0 turns it off) or a kit PR. Check: `triggers` counts it.
 
 ## 6. Close
 
-1. Entries written and checked first, then `agent-hiccups done <id>...`. Never the other way round. Mark only sessions that were really reviewed.
-2. Validate the pass: `agent-hiccups pending` again, with the same options. With no limit it must be empty. What is left goes in the report with the reason (over the owner's limit, changed during the run, agent refused by the CPU gate, `left out` lines).
-3. Promote (lesson skill part 4). For `hiccup`, the first rung is a check, script or trigger that prevents or catches it, then a `token-cost` row (stack) or a project rule, with its numbers. After promotion the next scan must show fewer hits; none fewer: back to the inbox with `(no drop YYYY-MM-DD)`.
-4. Processed entries move to `LOG.md`: the inbox is emptied, the history is kept.
-5. Report one table, ranked by severity: Rank, Category (General or Specific), Severity, Mandatory, Why, Action, Time lost, Tokens. Above it one line: sessions audited, left, left out and why, and the limit used.
+- **HIC-6.1** In: the entries are written. Do: read them back in the inbox. Check: each is there, before HIC-6.2, never the other way round.
+- **HIC-6.2** In: sessions that were really reviewed. Do: `agent-hiccups done <id>...` for those only. Check: exit 0.
+- **HIC-6.3** In: HIC-6.2 done. Do: `agent-hiccups pending` again, with the same options. Check: with no limit it is empty; what is left goes in the report with the reason (over the owner's limit, changed during the run, agent refused by the CPU gate, `left out` lines).
+- **HIC-6.4** In: promoting (LES-4.3). Do: for `hiccup`, the first rung is a check, script or trigger that prevents or catches it, then a `token-cost` step (stack) or a project rule, with its numbers. Processed entries move to `LOG.md`. Check: the next scan shows fewer hits; none fewer: back to the inbox with `(no drop YYYY-MM-DD)`.
+- **HIC-6.5** In: the end. Do: one table, ranked by severity: Rank, Category (General or Specific), Severity, Mandatory, Why, Action, Time lost, Tokens. Check: above it one line: sessions audited, left, left out and why, and the limit used.

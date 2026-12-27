@@ -7,6 +7,8 @@ if [ -d "$TEMPLATE" ]; then
   while IFS= read -r -d '' f; do
     rel="${f#"$TEMPLATE"/}"
     [ "$rel" = "PROJECT-SETUP.md" ] && continue
+    # AGENTS.md holds the rules. A repo with its own CLAUDE.md and no AGENTS.md: the owner moves it (report step).
+    [ "$rel" = "AGENTS.md" ] && [ -e CLAUDE.md ] && [ ! -e AGENTS.md ] && continue
     case "$FORGE:$rel" in
       github:*) ;;
       *:.github/CODEOWNERS) continue ;;   # forgejo, gitea, gitlab: their own CODEOWNERS below
@@ -19,6 +21,12 @@ if [ -d "$TEMPLATE" ]; then
   done < <(find "$TEMPLATE" -type f -print0 | sort -z)
 else
   warn "template not found at $TEMPLATE (run bootstrap.sh first). Skipping docs."
+fi
+# CLAUDE.md is a link to AGENTS.md, not an '@AGENTS.md' import: Claude Code skips that import when it starts in a subfolder
+if [ -f AGENTS.md ] && [ ! -e CLAUDE.md ] && [ ! -L CLAUDE.md ] && [ ! -e .claude/CLAUDE.md ]; then
+  GEN+=(CLAUDE.md)
+  if [ -n "${PREV_FILE[CLAUDE.md]:-}" ]; then REMOVED+=(CLAUDE.md)
+  else ln -s AGENTS.md CLAUDE.md && WROTE+=("CLAUDE.md (link to AGENTS.md)"); fi
 fi
 if [ "$FORGE" = forgejo ] || [ "$FORGE" = gitea ]; then
 put ".$FORGE/CODEOWNERS" <<'EOF'
