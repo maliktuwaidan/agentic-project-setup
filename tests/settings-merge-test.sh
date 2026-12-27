@@ -99,5 +99,13 @@ chk "user Notification hook kept beside the kit one" '(.hooks.Notification | len
 WITH_HICCUP_HOOKS=0 merge_settings "$s2" >/dev/null
 chk "opt out: hiccup hooks gone"  '([.hooks[][].hooks[] | select(.command | contains("agent-hiccups"))] | length) == 0 and (.hooks | has("StopFailure") | not)'
 chk "opt out: user hook kept"     '.hooks.Notification[0].hooks[0].command == "notify-send x"'
+# the rtk hook link where a real folder is: repaired when it holds only an earlier install's link, never when it holds files
+l="$HOME/.local/share/agent-stack/rtk-hook/rtk"; mkdir -p "$l"; ln -s x "$l/agent-rtk-hook"
+(link_rtk_hook) >/dev/null 2>&1 || true
+if [ "$(readlink "$l")" = "$BIN_DIR/agent-rtk-hook" ]; then echo "PASS rtk hook link: leftover folder repaired"; else echo "FAIL rtk hook link: leftover folder"; fails=1; fi
+rm -rf "$l"; mkdir "$l"; echo mine > "$l/f"; rc=0
+out="$( (link_rtk_hook) 2>&1)" || rc=$?
+if [ "$rc" != 0 ] && [ "$(cat "$l/f")" = mine ] && grep -q 'holds files' <<<"$out"; then echo "PASS rtk hook link: folder with files kept, install fails"
+else echo "FAIL rtk hook link: folder with files (rc $rc) $out"; fails=1; fi
 rm -rf "$T"
 [ "$fails" -eq 0 ]

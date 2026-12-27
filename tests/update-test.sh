@@ -64,13 +64,14 @@ newday; rm "$ST/installed-sha"; "$U" --run; [ -e "$HOME/ran" ] && ok "no install
 newday; echo garbage > "$ST/installed-sha"; "$U" --run; [ -e "$HOME/ran" ] && ok "garbage install record: install.sh runs" || no "garbage record"
 
 # the real bootstrap main, every step stubbed: the record is written only when all of them passed
-boot() { # boot <verify body>
+boot() { # boot <verify body> [kit clone]
   ( # shellcheck disable=SC1091
     source "$KIT/bootstrap.sh" >/dev/null 2>&1
     for s in on_exit report_choice install_lock check_prereqs install_rtk install_graphify_cli install_security_tools install_browsers \
              install_plugins install_skills install_agents install_config install_output_style install_image_fit setup_access \
              setup_auto_update setup_token_report prune_backups setup_github; do eval "$s() { :; }"; done
     eval "verify() { $1; }"
+    HERE="${2:-$HERE}"
     main
   ) >/dev/null 2>&1
 }
@@ -78,9 +79,12 @@ echo old > "$ST/installed-sha"; boot false; rc=$?
 [ "$rc" != 0 ] && [ "$(cat "$ST/installed-sha")" = old ] && ok "bootstrap failed: install record unchanged" || no "failed bootstrap changed the record (rc $rc)"
 boot :; rc=$?
 [ "$rc" = 0 ] && [ "$(cat "$ST/installed-sha")" = "$(git -C "$KIT" rev-parse HEAD)" ] && ok "bootstrap passed (a manual install too): full SHA recorded" || no "no install record (rc $rc)"
+old="$(head_sha)"; boot 'git -C "$HERE" commit -q --allow-empty -m moved' "$HOME/agent-stack"; rc=$?
+[ "$rc" = 0 ] && [ "$old" != "$(head_sha)" ] && [ "$(cat "$ST/installed-sha")" = "$old" ] && ok "clone moved during an install: the commit it started from is recorded" || no "clone moved during an install (rc $rc)"
+git -C "$HOME/agent-stack" reset -q --hard "$old"
 head_sha > "$ST/installed-sha"
 
-newday; newcommit 1; "$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
+newday; newcommit 1;"$U" --run; [ -e "$HOME/ran" ] && grep -q ' ok ' "$ST/last-update" && ok "new commit: updated" || no "new commit"
 
 lines="$(wc -l < "$ST/update.log")"; rm -f "$HOME/ran"; newcommit 1b; "$U" --run
 [ ! -e "$HOME/ran" ] && [ "$(wc -l < "$ST/update.log")" = "$lines" ] && ok "second run on the same day: does nothing" || no "once a day"

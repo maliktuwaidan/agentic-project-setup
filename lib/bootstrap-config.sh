@@ -249,7 +249,7 @@ install_config() {
     sed "1s|.*|#!$py|" "$HERE/$f.py" > "$BIN_DIR/agent-$f"
     chmod 755 "$BIN_DIR/agent-$f"
   done
-  mkdir -p "$HOME/.local/share/agent-stack/rtk-hook"; ln -sfn "$BIN_DIR/agent-rtk-hook" "$HOME/.local/share/agent-stack/rtk-hook/rtk"
+  link_rtk_hook   # bootstrap.sh
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"
