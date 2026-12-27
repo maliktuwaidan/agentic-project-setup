@@ -63,8 +63,15 @@ install_prereqs() {
   elif kit_node_stale; then install_node
   fi
   if ! have gh || kit_gh_stale; then install_gh; fi
-  have uv || curl -LsSf https://astral.sh/uv/install.sh | sh
-  have claude || curl -fsSL https://claude.ai/install.sh | bash -s stable
+  have uv || run_installer https://astral.sh/uv/install.sh sh
+  have claude || run_installer https://claude.ai/install.sh bash stable
+}
+
+run_installer() { # run_installer <url> <shell> [arg...]: through a file, a retry inside a pipe could run a half script
+  local url="$1" sh="$2" tmp rc=0; shift 2; tmp="$(mktemp)"
+  curl -fsSL -o "$tmp" "$url" --retry 3 || { rm -f "$tmp"; die "cannot download $url"; }
+  "$sh" "$tmp" "$@" </dev/null || rc=$?
+  rm -f "$tmp"; return "$rc"
 }
 
 check_prereqs() {
