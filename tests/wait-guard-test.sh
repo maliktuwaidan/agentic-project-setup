@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# agent-wait-guard: PreToolUse Bash hook, main session only: denies a polling wait loop and a background call that hides its exit code.
+# agent-wait-guard: PreToolUse Bash hook: denies a polling wait loop and a background call that hides its exit code (main session), and
+# a kill or a wait loop that matches a process by text (also in a subagent).
 # Each case writes one hook event to a file and checks deny or allow.
 # Usage: bash tests/wait-guard-test.sh <kit dir>
 set -uo pipefail
 KIT="$(cd "${1:-$(dirname "$0")/..}" && pwd)"
 T="$(mktemp -d)"
+export PYTHONDONTWRITEBYTECODE=1
 pass=0; fail=0
 ok() { pass=$((pass + 1)); echo "  PASS $*"; }
 no() { fail=$((fail + 1)); echo "  FAIL $*"; }
@@ -164,10 +166,10 @@ SAFE=(   # command, safe form
   'cd a && make gate | tail -5' 'set -o pipefail; cd a && make gate | tail -5'
   # only reads after the echo
   'make gate > g.log 2>&1; echo "exit $?"; tail -5 g.log' 'make gate > g.log 2>&1; rc=$?; echo "exit $rc"; tail -5 g.log; exit $rc'
-  "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n\ngrep -E "a;b|c" g.log | head -3 2>&1;  echo done; exit $rc')"
+  "$(printf 'cd /x && make gate > g.log 2>&1\necho "exit $?"\n\ngrep -e "a, b" g.log | head -3 2>&1;  echo done\n')" "$(printf 'cd /x && make gate > g.log 2>&1\nrc=$?; echo "exit $rc"\n\ngrep -e "a, b" g.log | head -3 2>&1;  echo done; exit $rc')"
   'make gate 2>&1 | tee g.log; echo "exit $?"; grep FAIL g.log | head -3' 'set -o pipefail; make gate 2>&1 | tee g.log; rc=$?; echo "exit $rc"; grep FAIL g.log | head -3; exit $rc'
   'make gate > g.log; echo rc=$?; tail g.log' 'make gate > g.log; rc=$?; echo rc=$rc; tail g.log; exit $rc'
-  "make gate; echo \$?; awk '{print \$1; n++}' g.log" "make gate; rc=\$?; echo \$rc; awk '{print \$1; n++}' g.log; exit \$rc"
+  "make gate; echo \$?; grep 'a b' g.log" "make gate; rc=\$?; echo \$rc; grep 'a b' g.log; exit \$rc"
 )
 for ((i = 0; i < ${#SAFE[@]}; i += 2)); do
   bgx "${SAFE[i]}" ""; formof; [ "$form" = "${SAFE[i+1]}" ] && ok "safe form: ${SAFE[i]}" || no "safe form: ${SAFE[i]} -> $form"
@@ -183,6 +185,7 @@ GENERIC=(   # refused, no exact form: the generic text only
   "$(printf 'make; echo "exit $?"; cat <<EOF\nend\nEOF')" "$(printf 'make <<EOF; echo "exit $?"; tail g.log\nin\nEOF')"
   '(make gate; echo "exit $?")' 'make gate; echo "$rc $?"' 'make gate; echo "$(date) $?"' 'make gate; echo "$$?" $?' 'make gate; echo '"'"'$?'"'"'; echo ${?}$?'
   'make gate | tail; echo "${PIPESTATUS[0]}"' 'echo $?' 'make gate > g.log; rc=$?; echo "$rc"; ./after | sort'
+  'make; echo "exit $?"; grep -E "a;b|c" g.log' "make; echo \$?; awk '{print \$1; n++}' g.log"   # an operator in quotes: no form, also in a read
 )
 for c in "${GENERIC[@]}"; do bgx "$c" ""; formof; grep -q '"deny"' <<<"$out" && [ -z "$form" ] && ok "generic text: $c" || no "generic text: $c -> $out"; done
 pad="$(printf 'x%.0s' $(seq 1600))"
@@ -192,7 +195,7 @@ run 'timeout 170 tail --pid=4 -f /dev/null; make gate; echo "exit $?"'; formof
 denied && [ "$form" = 'timeout 170 tail --pid=4 -f /dev/null; make gate; rc=$?; echo "exit $rc"; exit $rc' ] && ok "foreground wait that also hides its code: the form to send in the background" || no "foreground and masked -> $out"
 echo "the offered form runs: same output, the real exit code"
 for n in 0 3; do
-  J="sh -c 'echo out; exit $n'"
+  echo "echo out; exit $n" > "$T/job$n"; J="sh $T/job$n"
   for c in "$J; echo \"exit \$?\"" "$J; printf 'rc=%s\\n' \$?" "$J | tee $T/tee.log" "$J | tail -5" "$J 2>&1 | tail -5; echo \"\$?s\"" \
     "$J > $T/r.log 2>&1; echo \"exit \$?\"; tail -5 $T/r.log" "$(printf '%s > %s 2>&1\necho "exit $?"\n\ngrep -c nothing %s; cat %s | sort\n' "$J" "$T/r.log" "$T/r.log" "$T/r.log")"; do
     bgx "$c" ""; formof; was="$(bash -c "$c")"; got="$(bash -c "$form")"; rc=$?
