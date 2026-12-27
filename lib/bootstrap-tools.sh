@@ -69,7 +69,7 @@ install_prereqs() {
 
 run_installer() { # run_installer <url> <shell> [arg...]: through a file, a retry inside a pipe could run a half script
   local url="$1" sh="$2" tmp rc=0; shift 2; tmp="$(mktemp)"
-  curl -fsSL -o "$tmp" "$url" --retry 3 || { rm -f "$tmp"; die "cannot download $url"; }
+  curl -fsSL -o "$tmp" "$url" --retry 6 || { rm -f "$tmp"; die "cannot download $url"; }
   "$sh" "$tmp" "$@" </dev/null || rc=$?
   rm -f "$tmp"; return "$rc"
 }
@@ -94,7 +94,8 @@ check_prereqs() {
 # ---------- downloads with pinned sha256 ----------
 fetch_verified() { # fetch_verified <url> <sha256> <out> [dir]: dir, the caller's private folder, is removed when the download fails or is refused
   local tmp; tmp="$(mktemp)"
-  curl -fsSL -o "$tmp" "$1" --retry 3 || { rm -rf "$tmp" ${4:+"$4"}; die "cannot download $1"; }
+  # 6 retries wait 1+2+4+8+16+32 s: 3 gave up after 7 s, inside a short outage of the file host
+  curl -fsSL -o "$tmp" "$1" --retry 6 || { rm -rf "$tmp" ${4:+"$4"}; die "cannot download $1"; }
   echo "$2  $tmp" | sha256sum -c - >/dev/null || { rm -rf "$tmp" ${4:+"$4"}; die "sha256 mismatch for $1"; }
   mv "$tmp" "$3"
 }

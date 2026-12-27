@@ -95,6 +95,8 @@ rm -rf "${TMPDIR:?}"/*; printf 'echo "ran $1"\nexit 3\n' > "$T/dl/node"
   && ok "install script: gets its argument, its failure stops the install" || no "failing install script: rc=$rc, $(tail -1 "$T/out")"
 bad="$(grep -nE '^[^#]*curl .*\| *(ba)?sh' "$KIT"/lib/bootstrap*.sh "$KIT/bootstrap.sh")"
 [ -z "$bad" ] && ok "no install script goes from curl straight into a shell" || no "piped install script, no retry: $bad"
+bad="$(grep -nE '^[^#]*curl .* -o ' "$KIT"/lib/bootstrap*.sh | grep -vE -- '--retry ([6-9]|1[0-9]) ')"
+[ -z "$bad" ] && ok "every install download outlasts an outage of about a minute (6 retries or more)" || no "too few retries: $bad"
 
 # no script or generated workflow names a file directly in /tmp, and no test works in a fixed folder there
 bad="$(grep -nE '/tmp/[A-Za-z.]' "$KIT"/lib/*.sh "$KIT"/{install,bootstrap,update,project-init,repo-access,mcp-share,secrets}.sh)"
