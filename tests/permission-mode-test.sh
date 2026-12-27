@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: tests/permission-mode-test.sh <kit dir>
-# Permission mode of new sessions (decision 67): bypass by default, auto moved once, own modes kept, --no-bypass, root and
+# Permission mode of new sessions (decision 68): bypass by default, auto moved once, own modes kept, --no-bypass, root and
 # a managed "off" get auto; with a claude binary: the mode a session really starts in (local fake API, no login).
 set -uo pipefail
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config" MANAGED_SETTINGS="$T/managed.json"; unset CLAUDE_CONFIG_DIR

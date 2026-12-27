@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-stack bootstrap part: permission mode of new sessions (decision 67). Sourced by bootstrap.sh; not run on its own.
+# agent-stack bootstrap part: permission mode of new sessions (decision 68). Sourced by bootstrap.sh; not run on its own.
 # shellcheck shell=bash disable=SC2154  # shared variables live in bootstrap.sh and the other parts
 
 # Default: bypassPermissions, with Claude Code's one-time warning accepted (owner choice). --no-bypass (saved): auto.

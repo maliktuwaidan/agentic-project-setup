@@ -17,7 +17,7 @@
 #                                     --no-private-repos turns it off; asked once with a terminal; kept until changed
 #   ./bootstrap.sh --gh-git           git uses the gh login on github.com (gh auth setup-git); --no-gh-git: off
 #   ./bootstrap.sh --no-bypass        new sessions start in permission mode auto; --bypass: in bypassPermissions (default,
-#                                     decision 67; not as root); kept until changed
+#                                     decision 68; not as root); kept until changed
 #   ./bootstrap.sh --verify           run the checks only
 #   ./bootstrap.sh --no-report        no automatic failure reports (GitHub issue on the kit repo); --report turns them
 #                                     back on; kept until changed. Env AGENT_STACK_REPORT=0|1 for one run (report.sh)
