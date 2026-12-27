@@ -101,7 +101,7 @@ CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
-# agent-wait-guard: PreToolUse, Bash, main only: denies polling waits and background calls hiding a failure (AGENT_WAIT_GUARD=0 off).
+# agent-wait-guard: PreToolUse, Bash: denies kills by text; main only: polling waits, hidden exit codes (AGENT_WAIT_GUARD=0 off).
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
 # agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
 CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
@@ -250,7 +250,7 @@ install_config() {
   install -m 644 "$HERE/"clean_{git,todo}.py "$BIN_DIR/"   # imported by agent-clean
   chmod 755 "$BIN_DIR/agent-clean"
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
-  install -m 644 "$HERE/"{context_gate,secret_guard_{args,settings,shell}}.py "$BIN_DIR/"   # the next two need them
+  install -m 644 "$HERE/"{context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # the next three need them
   sed "1s|.*|#!$py|" "$HERE/context-nudge.py" > "$BIN_DIR/agent-context-nudge"
   chmod 755 "$BIN_DIR/agent-context-nudge"
   sed "1s|.*|#!$py|" "$HERE/secret-guard.py" > "$BIN_DIR/agent-secret-guard"
