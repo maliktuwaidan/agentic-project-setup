@@ -13,6 +13,25 @@
   Check: the answer came before the approval. A hook can refuse the plan approval once per session when the question is missing (`AGENT_CONTEXT_PLAN`, 0 = off). Why: 2026-12-23, "build here" was picked at 240k, the design was replaced at 259k and approved at 282k with no new question: 106 main calls, 52.4M tokens, context up to 772k.
 - **DETAIL-2.9** In: building to a reference design (mockup, template, screenshot). Do: the plan's acceptance table is its every screen x element x state x effect (light/dark, phone/wide). Check: a row is done only after a side-by-side screenshot.
 - **DETAIL-2.10** In: the design gate in plan mode. Do: questions through the question tool; the plan file holds the design (ADRs by title) and the `writing-plans` plan; the plan approval is the one approval; before the first task `domain-modeling` writes the ADRs and `GLOSSARY.md`. Check: ADR files exist before the first task.
+- **DETAIL-2.11** In: the gate hits (MAIN-2.5). Do, in order:
+  1. `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches" and "Play It Back": an approach is one question with your recommendation; at most 5 questions a round.
+  2. `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`.
+  3. Of brainstorming only "Size the Work" and "The Written Design" run: the doc links ADRs, never repeats them; its builder check covers unsettled items only.
+
+  Check: one interview, and one approval, of the design doc.
+
+## 3. Packages, libraries, imported components
+
+- **DETAIL-3.1** In: before you install a package or library, or import a component (also one that brings its own packages). Do, in order:
+  1. Look for it, and for one that does the same job: manifest, lockfile, workspace packages, existing imports and components (graphify, `grep`, the package manager's list command).
+  2. Found: use that one from where it is. Too old: update it there, never add a second version beside it.
+  3. Not found: write one line in the plan before installing: `Reuse: <package> <version>, installed in <one place>, imported through <one place>, used by <list>`.
+  4. A component that brings its own copy: make it use the project's copy (peer dependency, shared or external import, the package manager's dedupe).
+  5. Keep it simple: one user imports it directly; a shared module or wrapper only from the second user on, and only when it is smaller than the repeated code. No new layer, registry or build step for reuse alone.
+  6. Reuse is not possible (two major versions needed, a separate deploy unit with its own lockfile, a licence): say why and ask the user. A new runtime dependency still hits the design gate (MAIN-2.3).
+
+  Check: the package manager's list shows one version, `grep` shows no second import path for the same job, and the `Reuse:` line is in the plan.
+- **DETAIL-3.2** In: you find a double that was there before. Do: do not clean it up inside another task: one `TODO` row with both places. Check: the row is there.
 
 ## 4. Refused secrets run, ignores
 

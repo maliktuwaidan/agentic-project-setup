@@ -29,8 +29,9 @@ fresh; mkdir "$T/kit/tools/other"; grep -v '^| goal ' "$T/kit/tools/claude-code/
 finds "a tool map with a missing term" "tools/other/TOOLS.md lacks the term: goal"
 
 # what the texts must keep saying: a refused call is changed to an allowed form, a check is never skipped or assumed
-grep -q 'CORE-8.*refused.*change the call to a form that is allowed.*Never hide or reroute' "$KIT/03-AGENTS.md" && ok "CORE-8: refused calls" || no "CORE-8 text"
+grep -q 'CORE-8.*refused.*change it to an allowed form.*Never hide or reroute' "$KIT/03-AGENTS.md" && ok "CORE-8: refused calls" || no "CORE-8 text"
 grep -q 'CORE-9.*never skip it or assume its result' "$KIT/03-AGENTS.md" && ok "CORE-9: always validate" || no "CORE-9 text"
+grep -q 'CORE-10.*plan its reuse first.*never the same one twice' "$KIT/03-AGENTS.md" && ok "CORE-10: reuse before install" || no "CORE-10 text"
 grep -q 'REPLY-8.*`Steps:`' "$KIT/output-styles/agent-stack.md" && ok "REPLY-8: the footer names the steps" || no "REPLY-8 text"
 rm -rf "$T"
 echo "fails=$fails"; [ "$fails" -eq 0 ]
