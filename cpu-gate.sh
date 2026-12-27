@@ -138,7 +138,7 @@ case "${1:-}" in
     # A word that is or may become an option through a variable is unknown (grep -$A, ${D}r, an empty $X before -r): queues.
     # name: allow list, a later command must not change with it (PATH, IFS, LD_*, GIT_*, PAGER; zsh ties path to PATH). env: read only
     f="$(printf '%s' "$in" | jq -r '
-      def name: "(?:[A-Z]{1,2}[0-9]?|(?![a-z]*path)[a-z][a-z0-9]*|OUT|DIR|LOG|FILE|REPO|ROOT|BASE|SRC|REL|BIN|APP)";
+      def name: "(?:[A-Z]{1,2}[0-9]?|(?![a-z]*path)[a-z][a-z0-9]*|OUT|DIR|LOG|FILE|REPO|ROOT|BASE|SRC|REL|BIN|APP|PID|TMP|URL|SHA|TAG|RUN|VER)";
       def env: "(?:HOME|PWD|OLDPWD|PATH|USER|TMPDIR|(?:CLAUDE|XDG)_\\w+)";
       def var: "\\$(?:(?:" + name + "|" + env + ")(?!\\w)|\\{(?:" + name + "|" + env + ")\\})";
       # over 500 quotes, $, \ and ; together: queues, each costs a regex

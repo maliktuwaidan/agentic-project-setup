@@ -16,7 +16,7 @@ for c in "$(long 600)" "$(long 400); make" 'gh pr view 12 --web' 'gh pr view -w 
 done
 # a variable never hides an option, a blank or a glob; only names that change no later command may be assigned
 for c in 'N=5; head -$N f; tail -n$N f; tail -n "$N" f' 'cat f | head -c$N' 'echo "--- $F"; echo "-$F-"' "grep -n '^- ' f; grep -c '^--x' f" 'OUT=/x/a.log; tail -n 5 $OUT' 'sha1=ab; git show --stat $sha1' \
-  'cat $HOME/a "$CLAUDE_PROJECT_DIR/b"; echo "$PATH"' 'N=3; cat /x/app-$N.log a-$N-b' 'W1=/x; WT=/y; ls $W1 $WT/a' "cat f | sort -t'|' -k2 | sort -t_" 'A=a; B=b; grep $A$B x'; do
+  'cat $HOME/a "$CLAUDE_PROJECT_DIR/b"; echo "$PATH"' 'N=3; cat /x/app-$N.log a-$N-b' 'W1=/x; WT=/y; ls $W1 $WT/a' "cat f | sort -t'|' -k2 | sort -t_" 'A=a; B=b; grep $A$B x' 'PID=12; kill $PID' 'TMP=/x; ls $TMP; URL=/x; echo $URL'; do
   setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "cheap held: $c: $(sleeps) $out"
 done
 for c in 'A=r; grep -$A x /' 'B=R; ls -l$B /' 'A=r; grep -"$A" x /' 'A=r; grep "-$A" x /' 'A=r; grep -${A} x /' 'A=recursive; grep --$A x /' 'A=x; git log -$A' 'A=w; gh pr view -$A' 'A=r; cat a | rtk grep -$A x /' \
