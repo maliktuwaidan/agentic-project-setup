@@ -1,6 +1,6 @@
 """Find what agent-token-audit measures: file readers, and each enabled plugin's folder, hooks and descriptions.
 Imported by token-audit.py; bootstrap installs it next to agent-token-audit."""
-import glob, json, re
+import glob, json, os, re
 from pathlib import Path
 
 
@@ -121,3 +121,26 @@ def reply_style(claude, settings, repo, budget, tok):
     if tok(len(text)) > budget:
         return len(text), "FAIL", over_detail(text, budget, tok)
     return len(text), "PASS", f"{tok(len(text))} / {budget} tok, on in {where}"
+
+
+def size_with_imports(path, seen=None):
+    """CLAUDE.md size including @path imports (one level deep is what matters here)."""
+    seen = seen or set()
+    path = Path(path)
+    if not path.is_file() or path in seen:
+        return 0, []
+    seen.add(path)
+    text = read(path)
+    total, big = len(text), []
+    for imp in re.findall(r"^@(\S+)\s*$", text, re.M):
+        ip = (path.parent / os.path.expanduser(imp)).resolve() if not imp.startswith("/") else Path(imp)
+        n, _ = size_with_imports(ip, seen)
+        total += n
+        if n > 2000 and Path(imp).name != "AGENTS.md":   # the rules themselves (decision 65): the PROJECT budget judges them
+            big.append(f"{imp} ({round(n / 3.6)} tok)")
+    return total, big
+
+
+def rules_entry(repo):
+    """The project rules file that loads at start: CLAUDE.md (in kit repos a link to AGENTS.md), else AGENTS.md itself."""
+    return "CLAUDE.md" if (repo / "CLAUDE.md").is_file() else "AGENTS.md"

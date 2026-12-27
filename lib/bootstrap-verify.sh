@@ -104,13 +104,10 @@ verify() {
   [ "$WITH_RETRO" = "1" ] && sk+=(retro writing-for-agents)
   [ "$WITH_ICM" = "1" ] && sk+=(icm-architect)
   for s in "${sk[@]}"; do chk "skill $s" test -f "$CLAUDE_DIR/skills/$s/SKILL.md"; done
-  chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
+  verify_rules
   verify_output_style
   if image_fit_ok; then ok "agent-image-fit shrinks a big picture"
   else warn "agent-image-fit does not work: big pictures cost full tokens; run $HERE/install.sh"; fi
-  chk "MAIN.md installed"      test -s "$CLAUDE_DIR/agent-stack/MAIN.md"
-  chk "ICM.md installed"       test -s "$CLAUDE_DIR/agent-stack/ICM.md"
-  chk "DETAIL.md installed"    test -s "$CLAUDE_DIR/agent-stack/DETAIL.md"
   [ "$WITH_HICCUP_HOOKS" = "1" ] && chk "hiccup hooks (3, async)" jq -e '[.hooks[]?[]?.hooks[]? | select((.command // "") | contains("bin/agent-hiccups")) | select(.async == true)] | length == 3' "$CLAUDE_DIR/settings.json"
   chk "agent-cpu-gate"         grep -q '^cpu: ' <<<"$("$BIN_DIR/agent-cpu-gate" status 2>&1 || true)"
   chk "CPU gate hooks (agents, commands, first message)" jq -e '[.hooks.PreToolUse[]?, .hooks.UserPromptSubmit[]? | select(.hooks[]?.command // "" | contains("bin/agent-cpu-gate")) | .matcher // "prompt"] == ["Agent|Workflow|Bash", "prompt"]' "$CLAUDE_DIR/settings.json"
@@ -159,7 +156,7 @@ verify() {
   if [ -e "$CLAUDE_DIR/.i-have-adhd-always" ]; then ok "adhd mode: full (flag set)"; else ok "adhd mode: compact"; fi
   log "token audit"
   if "$BIN_DIR/agent-token-audit" --global; then ok "token budgets"; else bad "token budgets (see agent-token-audit output)"; fi
-  chk "project template"       test -f "$CLAUDE_DIR/templates/product-brand-project/CLAUDE.md"
+  chk "project template"       test -f "$CLAUDE_DIR/templates/product-brand-project/AGENTS.md"
   if have gh && gh auth status >/dev/null 2>&1; then ok "gh logged in"; else warn "gh not logged in (PRs from the agent will fail)"; fi
   if [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -s "$CLAUDE_DIR/.credentials.json" ]; then ok "claude login found"
   else warn "claude not logged in yet: run 'claude' once"; fi

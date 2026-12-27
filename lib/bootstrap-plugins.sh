@@ -131,6 +131,8 @@ install_agents() {
       warn "moved user-owned agent $(basename "$f") to $BACKUP_DIR/agents/"
     fi
     install -m 644 "$f" "$dest"
+    # the neutral text, then the steps only this AI tool needs (tools/claude-code/<agent>.md)
+    [ ! -f "$HERE/tools/claude-code/${f##*/}" ] || cat "$HERE/tools/claude-code/${f##*/}" >> "$dest"
     log "agent $(basename "$f" .md) <- agent-stack"
   done
 }
