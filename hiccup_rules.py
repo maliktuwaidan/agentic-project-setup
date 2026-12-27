@@ -20,7 +20,7 @@ TRIGGERS = {
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
     **hm.TRIGGERS,
 }
-RULES = 1   # raise it when a rule or a cost changes, here or in hiccup_more: scan then analyses unchanged sessions again
+RULES = 2  # raise it when a rule or a cost changes, here or in hiccup_more: scan then analyses unchanged sessions again
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
@@ -47,8 +47,8 @@ def limit(tid):
 
 
 def clean(s, n=120):
-    s = SECRET.sub("[redacted]", " ".join(str(s).split()))
-    return s[:n]
+    s = "".join(filter(str.isprintable, " ".join(str(s).split())))   # no terminal escape, no bidi character; before the mask: they can split a token
+    return SECRET.sub("[redacted]", s)[:n]
 
 
 ts = hm.ts
@@ -65,7 +65,7 @@ def text(c):
 def read(path):
     """One transcript -> dict with calls, prompts, msgs (ts, ctx, text-only, end of turn), system events, cwd, session."""
     calls, by_id, prompts, msgs, sysev, seen, skip = [], {}, [], [], [], set(), set()
-    cwd = sid = None
+    cwd = sid = last = None   # last: time of the newest result
 
     def ask(p):   # an owner or system prompt ends the assistant turn before it
         prompts.append(p)
@@ -119,7 +119,8 @@ def read(path):
                         if c:
                             body = text(b.get("content"))
                             c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
-                                     rhash=hm.res_hash(b.get("content"), body))
+                                     rhash=hm.res_hash(b.get("content"), body), prev=c.get("prev", last))   # a result stored twice keeps its first
+                            last = t or last
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])
                     if tur.get("interrupted") or "[Request interrupted by user" in rest:
@@ -149,7 +150,7 @@ def hit(out, tid, ev, note="", need=0):
         return
     t = [e[0] for e in ev if e[0]]
     out.append({"id": tid, "name": TRIGGERS[tid][2], "home": TRIGGERS[tid][1], "count": len(ev), "note": note,
-                "t0": min(t) if t else None, "t1": max(t) if t else None, "at": t,
+                "t0": min(t) if t else None, "t1": max(t) if t else None, "at": [(e[0], e[2]) for e in ev if e[0]],
                 "evidence": [{"line": e[1], "file": e[2], "text": clean(e[3])} for e in ev[:8]]})
 
 

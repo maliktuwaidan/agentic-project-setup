@@ -4,7 +4,8 @@
   agent-hiccups scan [--days N|all] [--project PATH]   analyse new or changed sessions, save details
   agent-hiccups pending [--limit N|all] [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
   agent-hiccups listed FILE|- [--archived]  keep the Desktop app's session list (JSON), so archived sessions are left out
-  agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines to read
+  agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines; SESSION: an id or a unique start of one
+  agent-hiccups show SESSION --around [N]   the same with N transcript records before and after each line (default 3, at most 20)
   agent-hiccups done SESSION... [--fp A9,C7]   mark audited; --fp: triggers that fired on intended work
   agent-hiccups said SESSION|TITLE WORDS [--full]   one session: typed prompts, question answers, permission clicks, with times
   agent-hiccups triggers                    each trigger: threshold, sessions hit, false alarms, NOISY or DEAD
@@ -25,7 +26,7 @@ HOME = os.path.expanduser("~")
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "agent-stack/hiccups")
 PROBE = re.compile(r"claude-\d+-.*-scratchpad(-|$)")   # folders of sessions started in a scratchpad to try a hook or tool: no real work
-KEEP_AUDITED, KEEP_ROWS, OPEN_S, LIVE_DAYS = 8, 200, 600, 30
+KEEP_AUDITED, KEEP_ROWS, OPEN_S, LIVE_DAYS, SHOW_CAP = 8, 200, 600, 30, 40_000
 LIVE_KEYS = ("hook_event_name", "notification_type", "error", "error_details", "tool_name", "reason", "trigger")
 
 
@@ -216,8 +217,15 @@ def find(sid):
     return None, None
 
 
-def show(sid, as_json):
-    s, _ = find(sid)
+def show(sid, as_json, near=None):
+    s, idx = find(sid)
+    if not s and sid:   # an id prefix
+        ids = sorted({k for _, idx in indexes() for k in idx if k.startswith(sid)})
+        if len(ids) > 1:
+            print(f"agent-hiccups show: {len(ids)} sessions match {sid!r}" + "".join("\n  " + k for k in ids))
+            return 1
+        sid = ids[0] if ids else sid
+        s, idx = find(sid)
     a = jload(os.path.join(STATE, s, sid + ".json"), None) if s else None
     if not a:
         print(f"agent-hiccups: no details for {sid} (run scan; audited details older than the newest {KEEP_AUDITED} are pruned)")
@@ -231,10 +239,12 @@ def show(sid, as_json):
           f"main calls {m['calls']}, agent calls {m['agent_calls']}, tokens read {m['tokens']}")
     if not a["findings"]:
         print("no trigger fired: review only (hiccups.md part 3)")
-    for f in a["findings"]:
-        print(f"\n{f['id']} {f['name']} x{f['count']} [{f['home']}] time {f['seconds']} s, tokens {f['tokens']} {f['note']}")
-        for e in f["evidence"]:
-            print(f"  {e['file']}:{e['line']}  {e['text']}")
+    if near:
+        if os.path.exists(a["transcript"]) and os.path.getmtime(a["transcript"]) != idx[sid].get("mtime"):
+            print("(the transcript changed after the scan: line numbers can be off, run scan again)")
+        hl.around(a["transcript"], a["findings"], near)
+    if out := "\n".join(hl.lines(a["findings"], SHOW_CAP)):
+        print(out.encode(errors="replace").decode())
     return 0
 
 
@@ -288,7 +298,9 @@ def main():
     ap.add_argument("--archived", action="store_true", help="listed: the list was asked with include_archived (agent-clean --orphans needs it)")
     ap.add_argument("--fp", default="")
     ap.add_argument("--full", action="store_true", help="said: whole prompts, not the first 300 characters")
-    o = ap.parse_intermixed_args()   # `listed --archived FILE`: older Pythons leave FILE over after an empty ids
+    ap.add_argument("--around", nargs="?", const=3, type=int, choices=range(1, 21), metavar="N",
+                    help="show: N transcript records before and after each evidence line (default 3, at most 20; not with --json)")
+    o = ap.parse_intermixed_args()  # `listed --archived FILE`: older Pythons leave FILE over after an empty ids
     if o.cmd == "record":
         return record()
     if o.cmd == "said":
@@ -326,7 +338,7 @@ def main():
         print(f"session list kept for {hl.FRESH_S // 60} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")
         return 0
     if o.cmd == "show":
-        return show(o.ids[0], o.json) if o.ids else ap.error("show needs SESSION")
+        return show(o.ids[0], o.json, o.around) if o.ids else ap.error("show needs SESSION")
     if o.cmd == "done":
         return done(o.ids, [x for x in o.fp.split(",") if x in hr.TRIGGERS]) if o.ids else ap.error("done needs SESSION")
     return triggers()
