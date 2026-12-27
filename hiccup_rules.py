@@ -20,7 +20,7 @@ TRIGGERS = {
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
     **hm.TRIGGERS,
 }
-RULES = 2  # raise it when a rule or a cost changes, here or in hiccup_more: scan then analyses unchanged sessions again
+RULES = 3  # raise it when a rule or a cost changes, here or in hiccup_more: scan then analyses unchanged sessions again
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
@@ -126,9 +126,9 @@ def read(path):
                     if tur.get("interrupted") or "[Request interrupted by user" in rest:
                         ask({"ts": t, "line": n, "text": "[Request interrupted by user]"})
                 elif not d.get("isMeta") and not d.get("isCompactSummary"):
-                    ask({"ts": t, "line": n, "text": text(content)})
+                    ask({"ts": t, "line": n, "text": text(content), "origin": (d.get("origin") or {}).get("kind")})
             elif d.get("type") == "attachment" and (d.get("attachment") or {}).get("type") == "queued_command":
-                ask({"ts": t, "line": n, "text": text(d["attachment"].get("prompt"))})   # sent while the agent was busy
+                ask({"ts": t, "line": n, "text": text(d["attachment"].get("prompt")), "origin": (d["attachment"].get("origin") or {}).get("kind")})   # sent while the agent was busy
             elif d.get("type") == "call-started" and d.get("toolUseId") in by_id:
                 by_id[d["toolUseId"]]["sts"] = t   # A8: the command's own start
             elif d.get("type") == "system":
@@ -140,7 +140,7 @@ def read(path):
                     sysev.append({"kind": "api_error", "ts": t, "line": n, "text": clean(d.get("content") or st)})
                 elif st == "stop_hook_summary" and (d.get("hookErrors") or d.get("preventedContinuation")):
                     sysev.append({"kind": "hook", "ts": t, "line": n, "text": clean(d.get("hookErrors") or "prevented continuation")})
-    return {"calls": calls, "prompts": prompts, "msgs": msgs, "sys": sysev, "cwd": cwd or "", "session": sid, "path": path}
+    return {**hm.split(calls), "prompts": prompts, "msgs": msgs, "sys": sysev, "cwd": cwd or "", "session": sid, "path": path}
 
 
 def hit(out, tid, ev, note="", need=0):
@@ -190,7 +190,8 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}, start {start}") for m in th["msgs"] if m["ctx"] - start > CTX_CAP][:1])
     checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"]) and not hm.REFUSED.match(c["res"])]
     cid = {id(c) for c in checks}
-    hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]])
+    bg = hm.failed_runs(th, label)   # one failed run is a finding, one failed check is not
+    hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]] + bg, need=1 if bg else 0)
     loops = {}
     last_fail = coded = False   # coded: code edited since the last green check; without it a test edit is the TDD red step
     for c in cs:

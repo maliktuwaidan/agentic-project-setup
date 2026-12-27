@@ -15,6 +15,15 @@ hasnt "$o" "make quiet" "said: grant by mode left out"
 [ "$(sd widget CACHE)" = "$o" ] && ok "said: title words find the session" || no "said: title words"
 sd zebra >/dev/null; [ $? = 1 ] && ok "said: unknown word exits 1" || no "said: unknown word exit"
 
+echo "C2 from a failed background run, nothing from a call with no verdict"
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; from hiccup_runs import runs; runs(sys.argv[1], "/tmp/repo-x", time.time() - 3600)' "$T/home/.claude/projects"
+"${H[@]}" scan >/dev/null 2>&1
+for c in "bg1 y C2 failed-run-notice" "bg2 y C2 queued-failed-run-notice" "bg3 n C2 completed-run" "bg4 n C2 typed-quote" "bg5 n C2 agent-result-quote" \
+         "unj1 n A1 no-verdict" "unj1 n C1 no-verdict" "unj1 n C2 no-verdict" "unj1 n C3 no-verdict" "unj1 n C4 no-verdict" "unj1 n C5 no-verdict" "unj1 n C6 no-verdict" \
+         "unj2 y A1 real-failures-beside" "unj2 y C2 real-failures-beside"; do set -- $c
+  fired "$("${H[@]}" show "$1" 2>&1)" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"
+done
+
 echo "A8 from the command's own start, a hook A6 inside A1, B5 release over 200k"
 PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys, time; from hiccup_fixtures import timing; timing(sys.argv[1], sys.argv[2], time.time() - 3600, sys.argv[3])' \
   "$T/home/.claude/projects" "$T/repo-a" "$XDG_STATE_HOME/agent-stack/hiccups/live"
