@@ -50,7 +50,11 @@ setup 90 80 30; hook; allowed && [ "$(sleeps)" = 3 ] && ok "CPU gets free while 
 setup 10; mem 90 90 40; hook Agent; allowed && [ "$(sleeps)" -ge 2 ] && ok "memory gets free while waiting: agent allowed" || no "mem wait: $(sleeps) $out"
 # decision 54: low memory holds agents, workflows and heavy runs, never a plain shell command; low = over the percent and under the floor
 setup 10; mem 90; hook Bash; allowed && ok "memory 90%, shell command: not held" || no "mem bash: $(sleeps) $out"
-setup 10; mem 90; AGENT_CPU_WAIT=0 hook Workflow; denied && grep -q 'memory 90% (limit 70%), 0 MB available (floor 1024 MB)' <<<"$out" && ok "memory 90%, workflow: held, numbers with the floor" || no "mem workflow: $out"
+setup 10; mem 90; AGENT_CPU_WAIT=0 hook Workflow; denied && grep -q 'memory 90% (limit 70%), 0 MB available (floor 1536 MB)' <<<"$out" && ok "memory 90%, workflow: held, numbers with the floor" || no "mem workflow: $out"
+# the default floor, on an 8000 MB stand-in (CPU part off and no wait, so the sleep stub does not overwrite it)
+avail() { printf 'MemTotal: 8192000 kB\nMemAvailable: %s kB\n' $(($1 * 1024)) > "$T/meminfo"; }
+setup 10; avail 1400; AGENT_CPU_MAX=100 AGENT_CPU_WAIT=0 hook Agent; denied && grep -q '1400 MB available (floor 1536 MB)' <<<"$out" && ok "default floor: 1400 MB available, held" || no "floor 1400: $out"
+setup 10; avail 1600; AGENT_CPU_MAX=100 AGENT_CPU_WAIT=0 hook Agent; allowed && ok "default floor: 1600 MB available, runs" || no "floor 1600: $out"
 setup 10; mem 80; AGENT_MEM_FREE_MIN=1 hook Agent; allowed && ok "over the percent but above the floor (1 MB of 1 MB): agent allowed" || no "floor above: $out"
 setup 10; mem 90; AGENT_MEM_FREE_MIN=1 AGENT_CPU_WAIT=0 hook Agent; denied && ok "over the percent and under the floor: agent held" || no "floor under: $out"
 setup 10; mem 60; AGENT_MEM_FREE_MIN=999999 hook Agent; allowed && ok "under the percent: allowed whatever the floor" || no "under percent: $out"

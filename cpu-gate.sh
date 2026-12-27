@@ -1,6 +1,6 @@
 #!/bin/sh
 # agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU (decision 49); new agents, workflows
-# and heavy runs also wait while memory is low: over 70% in use and under 1024 MB available (decision 54).
+# and heavy runs also wait while memory is low: over 70% in use and under 1536 MB available (decision 54).
 #   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the
 #                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
 #                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
@@ -25,7 +25,7 @@
 # Memory holds only what adds much of it (an agent, a workflow, a heavy run), never a plain shell command: the sessions
 # that wait are the ones that hold the memory, so their commands must go on for work to finish and free it.
 # Env (settings.json "env", kept on updates): AGENT_CPU_MAX=60 and AGENT_MEM_MAX=70 (percent; 100 turns one off),
-# AGENT_MEM_FREE_MIN=1024 (MB available; memory counts as low only under it; 999999 = the percent alone decides),
+# AGENT_MEM_FREE_MIN=1536 (MB available; memory counts as low only under it; 999999 = the percent alone decides),
 # AGENT_CPU_WAIT=600 (seconds in the queue; at most 3500, the hook timeout is 3600).
 # Fails open: a value that cannot be read never holds anything back.
 set -u
@@ -37,7 +37,7 @@ HOLDS="${LAST%/*}/cpu-holds.log"   # "<epoch> <seconds> <tool> <program> started
 in=; since=   # the hook's event; when this call began to wait
 
 num() { case "$1" in ''|*[!0-9]*|0?*) echo "$2" ;; *) echo "$1" ;; esac; }
-MAX="$(num "${AGENT_CPU_MAX:-}" 60)"; MMAX="$(num "${AGENT_MEM_MAX:-}" 70)"; FREE="$(num "${AGENT_MEM_FREE_MIN:-}" 1024)"; NOMEM=
+MAX="$(num "${AGENT_CPU_MAX:-}" 60)"; MMAX="$(num "${AGENT_MEM_MAX:-}" 70)"; FREE="$(num "${AGENT_MEM_FREE_MIN:-}" 1536)"; NOMEM=
 WAIT="$(num "${AGENT_CPU_WAIT:-}" 600)"; [ "$WAIT" -le 3500 ] || WAIT=3500
 now() { date +%s; }
 
