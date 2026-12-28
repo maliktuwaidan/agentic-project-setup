@@ -111,11 +111,11 @@ agent-token-audit --json
 
 | Budget (est. tok) | Default | Why |
 |---|---|---|
-| Core rules | 700 | paid again by every subagent; 600 until decision 65 (step IDs, CORE-8, CORE-9) |
+| Core rules | 780 | paid again by every subagent; 600 until decision 65 (step IDs, CORE-8, CORE-9), 700 until decision 70 (CORE-11, CORE-12) |
 | Main rules | 2,400 (and under 10,000 chars) | above 10,000 chars Claude Code sends only a preview |
 | Reply style | 1,300 | the output style `agent-stack`, main session only; sent with every request (decision 60) |
 | Project `AGENTS.md` + rules | 900 | paid again by every subagent; a web repo with brands and `forge.md` starts at about 897 |
-| General-purpose subagent start | 2,400 | multiplied by plan size; covers core, project and ponytail (794) at their limits |
+| General-purpose subagent start | 2,480 | multiplied by plan size; covers core, project and ponytail (794) at their limits |
 | Main session start | 7,500 | before skill descriptions |
 | Skill descriptions | 3,500 | grows with every plugin; on a 200K window Claude Code lists only about 8,000 chars (the audit warns there) |
 | Body of each kit skill | 4,500 | after a compaction Claude Code keeps only the first 5,000 tok of a skill; detail goes in a file beside `SKILL.md` |

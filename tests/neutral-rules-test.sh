@@ -32,6 +32,9 @@ finds "a tool map with a missing term" "tools/other/TOOLS.md lacks the term: goa
 grep -q 'CORE-8.*refused.*change it to an allowed form.*Never hide or reroute' "$KIT/03-AGENTS.md" && ok "CORE-8: refused calls" || no "CORE-8 text"
 grep -q 'CORE-9.*never skip it or assume its result' "$KIT/03-AGENTS.md" && ok "CORE-9: always validate" || no "CORE-9 text"
 grep -q 'CORE-10.*plan its reuse first.*never the same one twice' "$KIT/03-AGENTS.md" && ok "CORE-10: reuse before install" || no "CORE-10 text"
+grep -q 'CORE-11.*always bind you.*proceed by them' "$KIT/03-AGENTS.md" && ok "CORE-11: bound by the rules" || no "CORE-11 text"
+grep -q 'CORE-12.*nested and spawned ones too.*refocus on the end goal.*pass it on' "$KIT/03-AGENTS.md" && ok "CORE-12: end goal" || no "CORE-12 text"
+grep -q 'DETAIL-1.3.*`Goal: .*`Part: ' "$KIT/03d-DETAIL.md" && grep -q 'TOK-2.9.*`Goal:` and `Part:`.*DETAIL-1.3' "$KIT/skills/token-cost/SKILL.md" && ok "briefs carry the end goal" || no "Goal: line in briefs"
 grep -q 'REPLY-8.*`Steps:`' "$KIT/output-styles/agent-stack.md" && ok "REPLY-8: the footer names the steps" || no "REPLY-8 text"
 rm -rf "$T"
 echo "fails=$fails"; [ "$fails" -eq 0 ]
