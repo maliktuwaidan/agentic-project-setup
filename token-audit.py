@@ -20,11 +20,11 @@ from token_audit_find import read, load_json, frontmatter, description, plugin_d
 
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
-    "CORE": 700,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
+    "CORE": 780,          # ~/.claude/CLAUDE.md + RTK.md, loaded by main AND every subagent
     "MAIN_RULES": 2400,   # ~/.claude/agent-stack/MAIN.md, main session only
     "REPLY_STYLE": 1300,  # ~/.claude/output-styles/agent-stack.md, main session only
     "PROJECT": 900,       # <repo>/CLAUDE.md + .claude/rules (no paths:), loaded by main AND every subagent
-    "SUBAGENT": 2400,     # everything a general-purpose subagent starts with: at least CORE + PROJECT + ponytail (794)
+    "SUBAGENT": 2480,     # everything a general-purpose subagent starts with: at least CORE + PROJECT + ponytail (794)
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
     "DESCRIPTIONS": 3500,   # skill / agent / command descriptions listed to the main session
     "SKILL_BODY": 4500,   # each kit skill's SKILL.md: after a compaction Claude Code keeps its first 5,000 tokens

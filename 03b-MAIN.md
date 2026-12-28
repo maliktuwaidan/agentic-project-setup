@@ -2,7 +2,7 @@
 
 User instructions. Subagents do not get them: put what one needs in its prompt.
 
-Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; the reply footer names the IDs (REPLY-8). In `~/.agents/agent-stack/`: `DETAIL.md` (DETAIL-n: read the named step first), `TOOLS.md` (your AI tool's names for terms like "question tool", and steps only it has: read part 1 first), `skills/<name>/SKILL.md` (no skill loader). `/name` = run that skill.
+Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8). In `~/.agents/agent-stack/`: `DETAIL.md` (DETAIL-n: read the named step first), `TOOLS.md` (your AI tool's names for terms, and steps only it has: read part 1 first), `skills/<name>/SKILL.md` (no skill loader). `/name` = run that skill.
 
 ## 1. Owners (one owner per job)
 
@@ -13,13 +13,13 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 | Find code | graphify |
 | Design | gate (part 2) |
 | Plan, run it, debug | `superpowers:writing-plans`, `superpowers:subagent-driven-development`, `superpowers:systematic-debugging` |
-| Quality review | superpowers review inside a plan; `ponytail-review` when asked ad hoc |
+| Quality review | superpowers review inside a plan; `ponytail-review` when asked |
 | Security review | `differential-review`, once per branch at finish, on a security trigger (MAIN-3.1) or when asked |
 | First production deploy, auth or config change | `insecure-defaults` |
 | New npm, PyPI or Go runtime dependency | reuse plan first (DETAIL-3.1), then `supply-chain-risk-auditor`, no advisory part |
 | Scans | `security.yml` every 3 days; local only for a repro, security-trigger work or (zizmor) workflow edits |
 | `web`, `mobile`, `api`, `brands` | Playwright MCP (not canary-watch's `/browser-qa`); Maestro; Schemathesis in CI; `scripts/build-tokens.sh`, never hand-copied hex |
-| Diagrams | `diagram-design` (part 5) |
+| Diagrams | `diagram-design` |
 | Deploy | `scripts/security-gate.sh` (fail: stop), `deployment-patterns`, `canary-watch` |
 | ICM workspace, "map this repo" | `icm-architect`, only when asked |
 | Versions, `CHANGELOG.md`; dependency updates | release-please; Renovate |
@@ -29,7 +29,7 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 
 ## 2. Design gate: one interview, never two
 
-- **MAIN-2.1** In: a build or change request. Do: read what the user pointed at, `graphify query`. Never ask what code or docs answer. Check: files named.
+- **MAIN-2.1** In: a build or change request. Do: read what the user pointed at, `graphify query`. Check: files named.
 - **MAIN-2.2** In: recon done. Do: write `Gate: <N> files, architecture: <yes|no>, security: <yes|no> -> <brainstorming|grilling>`. Check: that line in the chat.
 - **MAIN-2.3** In: that line. Do: gate hits when files > 3 or any trigger: new service, app or package; new runtime dependency; schema, data model, public API, auth, security boundary or deploy topology change; the project's extra triggers. Check: the trigger is named.
 - **MAIN-2.4** In: not hit. Do: `superpowers:brainstorming` as written. Check: its approval.
@@ -48,7 +48,7 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 
 - **MAIN-4.1** In: `agent-secrets set|allow`, `git config`, your AI tool's settings files, `.mcp.json`. Do: hand it to the owner. Check: a `TODO` row.
 - **MAIN-4.2** In: a check fails. Do: never edit `lefthook.yml`, workflows, `.agent-stack.json` or `.file-size-baseline` to pass it. Check: not in the diff.
-- **MAIN-4.3** In: `agent-secrets run` refused, or an ignore to add (user approval only). Do: DETAIL-4.1, 4.2. Check: as there.
+- **MAIN-4.3** In: `agent-secrets run` refused, or an ignore to add. Do: DETAIL-4.1, 4.2. Check: as there.
 
 ## 5. Diagrams
 
@@ -60,8 +60,8 @@ Step = ID, `In` (when, and what you need), `Do`, `Check` (proof), in ID order; t
 
 ## 7. Tokens
 
-- **MAIN-7.1** In: before planning, a subagent, a ship, a check run by hand before, or a goal. Do: load the `token-cost` skill; it beats plugin skills on subagent use. Check: footer `Skills:`.
-- **MAIN-7.2** In: independent steps. Do: parallel subagents always, one worktree per writer. Held in the queue: wait; after 10 min send it again, never drop it. Check: each has a result.
+- **MAIN-7.1** In: before planning, a subagent, a ship, a check run by hand before, or a goal. Do: load the `token-cost` skill. Check: footer `Skills:`.
+- **MAIN-7.2** In: independent steps. Do: parallel subagents always, one worktree per writer. Held in the queue: TOK-2.5. Check: each has a result.
 - **MAIN-7.3** In: a request is done and context is over 200k, or a release or `/retro` comes next. Do: offer a fresh session that reads only the state or plan file. Check: before the next request.
 - **MAIN-7.4** In: a plan task is finished. Do: `graphify update .`, only then. Check: exit 0.
 - **MAIN-7.5** In: writing project rules. Do: pointers, not content; never import large docs. Check: `agent-token-audit`.
