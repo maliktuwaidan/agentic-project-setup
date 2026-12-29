@@ -24,7 +24,7 @@ git -C "$T/repo" init -q -b main && git -C "$T/repo" commit -q --allow-empty -m 
 python3 - "$HOME" "$W" "$T" <<'PY'
 import json, os, sys, time
 H, W, T = sys.argv[1:]; D = H + "/.claude/projects/po"; now = time.time()
-rows = [(s, d, W, True) for s, d in (("o-old", 30), ("o-old2", 20), ("o-mid", 10), ("o-young", 1), ("o-match", 30), ("o-cur", 30))]
+rows = [(s, d, W, True) for s, d in (("o-old", 30), ("o-old2", 20), ("o-mid", 10), ("o-young", 1), ("o-match", 30), ("o-cur", 30), ("o-before", 45))]
 rows += [("o-untitled", 31, W + "/sub", False), ("o-untitled2", 31, T + "/else", False), ("o-wt", 30, W + "/.claude/worktrees/x", True), ("o-git", 30, T + "/repo", True)]
 for sid, days, cwd, titled in rows:
     first = {"entrypoint": "claude-desktop", "cwd": cwd, "type": "user", "timestamp": now - days * 86400, "gitBranch": "feat/x"}
@@ -58,6 +58,7 @@ has "$out" '^DELETE +o-untitled2$' "untitled orphan whose folder no listed sessi
 has "$out" '^KEEP +o-untitled  no title, a listed session shares its folder' "untitled in a listed folder kept"
 has "$out" '^4 orphan sessions older than 14 days, ' "count and size"
 has "$out" 'only covers sessions of the connection' "says the list covers one connection"
+has "$out" '^KEEP +o-before  older than every session in the list' "older than the oldest listed session: the list may end before it, kept"
 for s in o-mid o-young o-match o-cur c-old o-wt o-gone; do has "$(grep -c "$s" <<<"$out")" '^0$' "$s not listed"; done
 yes_ "dry run deletes nothing" test -f "$D/o-old.jsonl"
 has "$(C sessions --orphans --days 5)" '^DELETE +o-mid$' "--days 5 adds the 10 day old one"
@@ -90,4 +91,9 @@ import json, sys
 d = json.load(open(sys.argv[1])); d["at"] -= 7200; json.dump(d, open(sys.argv[1], "w"))
 PY
 has "$(C sessions --orphans)" 'needs a session list' "stale list: refused"
+python3 - "$LS" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["at"] += 7200 + 86400; json.dump(d, open(sys.argv[1], "w"))
+PY
+has "$(C sessions --orphans)" 'needs a session list' "a kept list dated in the future: refused"
 echo "clean-orphans: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

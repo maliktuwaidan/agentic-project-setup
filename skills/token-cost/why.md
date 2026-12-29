@@ -1,6 +1,6 @@
 # Token cost: why
 
-The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a step. Every number was measured on a real server.
+The measured reason for a step of `SKILL.md` (and MAIN-3.2), by step ID. Not needed to follow a step. Every number was measured on a real server.
 
 - **TOK-1.2**: main context 271k per call at the median, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M. 2026-12-24: plan and build in one session: 113 of 129 calls over 200k, 35.9M tokens. The 200k reminder waits for a new prompt, so the gate asks at 100k.
 - **TOK-1.3**: 14 PRs in one session, about 3.2 ship-step calls each at about 237k context.
@@ -25,6 +25,7 @@ The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a
 - **TOK-2.15**: 44 main calls (14.2M) before one local browser run found the cause.
 - **TOK-2.16**, **TOK-2.17**: 2026-12-27, 55 more text-only status turns in 2 sessions, 15.8M tokens; one parent still relayed results after its handover.
 - **TOK-2.18**, **TOK-2.19**: 2026-12-27, one guard was blocked four times, and the design changed only after the second: 16.1M of 25.8M tokens came after the first.
+- **TOK-2.20**: a 72 KB diff that the reviewer read too stayed in the main context for a whole session.
 - **TOK-3.1**: 4 gate runs and 2 revalidate passes for one feature; 2026-12-24, 75 min killed for a late piece. 2026-12-27, gates started beside the review: one doc finding forced a second run of all of them, about 33 min extra (three gates of about 11 min each).
 - **TOK-3.2**: 2026-12-17, a release merged on green CI alone, and the review afterwards found 2 defects and forced a second release. `land || gh ...` merges past a land refusal. Land holds a lock per PR.
 - **TOK-3.3**: 2026-12-16, two main sessions waited on CI in 14 and 11 chunked 170 s calls, then merged apart: 4,538 s and 14.3M tokens.
@@ -35,3 +36,4 @@ The measured reason for a step of `SKILL.md`, by step ID. Not needed to follow a
 - **TOK-4.2**: 2026-12-16, a guard merged unreviewed had a High bypass that the review after the merge found: 1 extra PR, 3 CI runs, about 2 h live with the hole.
 - **TOK-4.3**: a PR that wired a hook into every session merged with 0 reviews.
 - **TOK-5.1**: a hand sum gave 39.3M where the real figure was 24.3M (each API call counts once, by message id).
+- **MAIN-3.2**: 2026-12-27, 8 holes, most of them gaps in the design, were found only after 5 built and reviewed tasks: one extra session, 28M tokens.

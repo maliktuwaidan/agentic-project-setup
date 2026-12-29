@@ -43,6 +43,7 @@ Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8
 ## 3. Security trigger
 
 - **MAIN-3.1** In: the auth or security boundary trigger, or the change touches secrets, crypto, untrusted input parsing, file upload, payments or permissions. Do: local `opengrep scan` before push, `differential-review` at branch finish. Check: both results.
+- **MAIN-3.2** In: a security boundary change, its design doc written. Do: before the plan, one fresh agent reviews the doc as an attacker; fix the gaps in the doc; its one-line attacker model goes into every task brief. Check: that line is in each brief.
 
 ## 4. Hooks, ignores, secrets
 

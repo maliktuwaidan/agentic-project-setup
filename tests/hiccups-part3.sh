@@ -1,0 +1,77 @@
+# agent-hiccups listed without a file, and done by a unique start of an id. Sourced by hiccups-test.sh (its ok, no, has, hasnt, H, T).
+echo "listed from the running session's own transcript"
+mkdir -p "$T/ls/repo/.git"
+LS() { (cd "$T/ls/repo" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$T/ls/cfg" XDG_STATE_HOME="$T/ls/state" "${H[@]}" listed "$@" 2>&1); }
+kept() { python3 -c 'import json, sys, time; d = json.load(open(sys.argv[1])); print(d["archived"], len(d["sessions"]), round((time.time() - d["at"]) / 60))' "$T/ls/state/agent-stack/desktop-sessions.json"; }
+# fx AGE_MIN|none INPUT ARCHIVED VISIBLE [RESULT]: one list call and its result (rows, then plain text; or RESULT) in the transcript of $SID. TOOL: another tool; ERR=1: marked as an error; LATE: minutes the answer comes after the call
+ALL='{"limit": 200, "include_archived": true}'
+fx() { python3 - "$T/ls" "$SID" "${TOOL:-mcp__ccd_session_mgmt__list_sessions}" "$@" <<'EOF'
+import datetime, json, os, sys, uuid
+E = os.environ
+T, sid, tool, age, inp, arch, vis = sys.argv[1:8]
+rows = [{"sessionId": f"local_{i}", "title": f"t{i}", "cwd": "/srv/x", "isArchived": i < int(arch)} for i in range(int(arch) + int(vis))]
+out = sys.argv[8] if len(sys.argv) > 8 else json.dumps(rows, indent=1) + "\n\nOnly sessions of this connection are shown."
+ts = lambda late=0: {} if age == "none" else {"timestamp": (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=float(age) - late)).isoformat().replace("+00:00", "Z")}
+use = {"type": "tool_use", "id": f"toolu_{uuid.uuid4().hex}", "name": tool, "input": json.loads(inp)}
+res = {"type": "tool_result", "tool_use_id": use["id"], "content": [{"type": "text", "text": out}], **({"is_error": True} if E.get("ERR") else {})}
+p = os.path.join(T, "cfg/projects/x", sid + ".jsonl"); os.makedirs(os.path.dirname(p), exist_ok=True)
+with open(p, "a") as fh:
+    for role, b, late in (("assistant", use, 0), ("user", res, float(E.get("LATE", 0)))):
+        fh.write(json.dumps({"type": role, "cwd": os.path.join(T, "repo"), **ts(late), "message": {"role": role, "content": [b]}}) + "\n")
+EOF
+}
+refused() { o="$(LS "${@:3}")"; r=$?; [ "$r" = 1 ] && has "$o" "agent-hiccups: $2" "$1" || no "$1: exit $r, $o"; }
+
+SID=good; fx 5 "$ALL" 1 1
+SID=""; refused "no session id: refused, though another transcript has a list" "no transcript of the running session"
+has "$o" "FILE" "and it says to pass a file"
+SID=none; refused "no transcript of this session: refused" "no transcript of the running session"
+SID=never; TOOL=mcp__other__list_sessions fx 5 "$ALL" 1 1; TOOL=Read fx 5 "$ALL" 1 1
+refused "the same tool name of another server, and a list printed by another tool, do not count" "no session list call"
+SID=group; fx 9 "$ALL" 1 1; fx 5 '{"limit": 200, "include_archived": true, "group": "g"}' 1 1
+refused "a list of one group is refused, an older whole one is not taken" "the newest list is filtered"
+hasnt "$o" "FILE" "a refused list is not offered as a file"
+SID=linked; fx 5 '{"limit": 200, "include_archived": true, "linked": true}' 1 1; refused "a list of linked sessions is refused" "the newest list is filtered"
+SID=limit; fx 5 '{"limit": 3, "include_archived": true}' 1 2; refused "as many rows as the limit: refused" "the newest list may be cut"
+SID=limit20; fx 5 '{"include_archived": true}' 1 19; refused "no limit given: 20 rows are refused" "the newest list may be cut"
+SID=bad; fx 9 "$ALL" 1 1; fx 5 "$ALL" 0 0 "Error: not connected"; refused "newest call unreadable: refused, an older good one is not taken" "the newest list call has no readable answer"
+SID=error; fx 9 "$ALL" 1 1; ERR=1 fx 5 "$ALL" 1 1; refused "an answer marked as an error is refused, though it reads as a list" "the newest list call has no readable answer"
+SID=empty; fx 5 "$ALL" 0 0; refused "an empty list is refused" "the newest list call has no readable answer"
+SID=old; fx 61 "$ALL" 1 1; refused "a list older than 1 hour is refused" "the newest list is not from the last hour"
+SID=future; fx 9 "$ALL" 1 1; fx -5 "$ALL" 1 1; refused "a list from the future is refused" "the newest list is not from the last hour"
+SID=late; LATE=-70 fx 5 "$ALL" 1 1; refused "an answer older than 1 hour is refused, though its call is new" "the newest list is not from the last hour"
+SID=notime; fx 9 "$ALL" 1 1; fx none "$ALL" 1 1; refused "a list without a time is refused" "the newest list is not from the last hour"
+[ -e "$T/ls/state/agent-stack/desktop-sessions.json" ] && no "nothing kept after a refusal" || ok "nothing kept after a refusal"
+
+SID=skew; fx -0.5 "$ALL" 1 1; has "$(LS)" "2 sessions, 1 archived" "30 s of clock difference are allowed"
+SID=order; fx 40 "$ALL" 2 1; fx 45 "$ALL" 3 3; SID=foreign; fx 1 "$ALL" 4 4; SID=order
+has "$(LS)" "for 20 min: 3 sessions, 2 archived" "the newest list wins by time, not by line, and another session's newer one is ignored"
+[ "$(kept)" = "True 3 40" ] && ok "kept with the list's own time" || no "kept: $(kept)"
+SID=asked; fx 30 "$ALL" 0 2; LS >/dev/null; [ "$(kept)" = "True 2 30" ] && ok "asked with archived ones, none there: kept as asked with them" || no "kept: $(kept)"
+SID=unasked; fx 20 '{"limit": 50}' 1 3; refused "--archived is refused when the list was asked without archived ones" "the newest list was asked without archived" --archived
+[ "$(kept)" = "True 2 30" ] && ok "and the earlier list stays" || no "after a refused --archived: $(kept)"
+LS >/dev/null; [ "$(kept)" = "False 4 20" ] && ok "asked without archived ones, a row says archived: not kept as asked with them" || no "kept: $(kept)"
+SID=odd; fx 10 "$ALL" 1 4
+python3 - "$T/ls/cfg/projects/x/odd.jsonl" <<'EOF'
+import json, sys
+name = "mcp__ccd_session_mgmt__list_sessions"
+odd = [[], "x", {"type": "user", "message": "hi"}, {"type": "user", "message": ["hi"]}, {"type": "assistant", "message": {"content": ["x", None, {"type": "tool_use"}]}},
+       {"type": "assistant", "timestamp": 5, "message": {"content": [{"type": "tool_use", "id": ["a"], "name": name, "input": "x"}]}},
+       {"type": "user", "timestamp": {}, "message": {"content": [{"type": "tool_result", "tool_use_id": {"a": 1}, "content": 7}]}},
+       {"type": "request-copy", "message": {"content": [{"type": "tool_use", "id": "old", "name": name, "input": {}}]}}]   # Claude Code repeats old calls in records without a time
+with open(sys.argv[1], "a") as fh:
+    fh.write("not json\n" + "".join(json.dumps(d) + "\n" for d in odd))
+EOF
+has "$(LS)" "5 sessions, 1 archived" "records with an odd shape are passed over"
+
+echo "done by the start of an id"
+dn() { XDG_STATE_HOME="$T/dn" "${H[@]}" "done" "$@" 2>&1; }
+marks() { python3 -c 'import json, sys; print(*sorted(k for k, r in json.load(open(sys.argv[1])).items() if r["audited"]))' "$T/dn/agent-stack/hiccups/x-000000/index.json"; }
+mkdir -p "$T/dn/agent-stack/hiccups/x-000000"
+python3 -c 'import json; print(json.dumps({k: {"end": 1, "ids": [], "audited": False, "fp": []} for k in ("abcd1", "abcd2", "abcd23", "cdef45")}))' > "$T/dn/agent-stack/hiccups/x-000000/index.json"
+o="$(dn abcd)"; r=$?; [ "$r" = 1 ] && has "$o" "abcd23" "done: several matches are listed, exit 1" || no "done abcd: exit $r, $o"
+o="$(dn cde)"; r=$?; [ "$r" = 1 ] && has "$o" "at least 4" "done: a start under 4 characters is refused" || no "done cde: exit $r, $o"
+dn "" >/dev/null; [ $? = 1 ] && ok "done: an empty id is refused" || no "done: empty id"
+[ -z "$(marks)" ] && ok "done: an ambiguous, short or empty id marks nothing" || no "marked: $(marks)"
+has "$(dn cdef)" "audited: cdef45" "done: a unique start, the full id is printed"
+dn abcd2 >/dev/null; [ "$(marks)" = "abcd2 cdef45" ] && ok "done: an exact id wins over a start" || no "marked: $(marks)"
