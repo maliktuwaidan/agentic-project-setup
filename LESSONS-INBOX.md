@@ -19,6 +19,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
   Kept 2026-12-16: tightened in PR #61 and the context-nudge hook (PR #72); another server's last 2 days: median 179k, 2264 of 3485 over 150k (65%). Not gone.
   Kept 2026-12-22: report of 2026-12-21: median 187k, 7183 of 10286 over 150k (70%). Not gone.
+  Kept 2026-12-29: median 203k, 2753 of 3695 main calls over 150k on 2026-12-28, then median 191k, 1508 of 2078 on 2026-12-29, where 20 of 38 audited sessions worked on past 200k after the notice and 5 met the 250k edit refusal before their last edit. Not gone.
 - 2026-12-14 | cost | token-usage one-tool-calls
   What: 72% of agent calls carried one tool call (agent-token-usage).
   Cost: each extra call re-reads the context
@@ -31,6 +32,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
   Kept 2026-12-16: another server's last 2 days: 31 whole-file reads over 5 KB, 2 repeat reads. Drop when the source server's next weekly report shows a like drop.
   Kept 2026-12-22: report of 2026-12-21: 133 whole-file reads over 5 KB, 12 repeat reads. Not gone.
+  Kept 2026-12-29: 599 whole-file reads over 5 KB, 2 repeat reads. Not gone.
 - 2026-12-14 | cost | token-usage schema-loads
   What: 31 ToolSearch loads in one session (agent-token-usage).
   Cost: loaded schemas are re-read on every call
@@ -172,89 +174,23 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: Define `hasnt` there; a shell suite fails on "command not found" or on a wrong number of checks.
 
 <!-- from server-28c40e, synced 2026-12-29 -->
-- 2026-12-27 | gotcha | kit PR pushed without shellcheck
-  What: shellcheck is not installed on the build host, so a warning in a changed test showed only in CI and stopped the lint job before its tests.
-  Cost: one extra CI run, 1 session
-  Rule: when the linter CI runs is missing on the host, run the pinned one before the push or say in the PR that lint is unproven and watch it first.
-- 2026-12-27 | gotcha | deploy guard as a delete-list was blocked twice
-  What: a step that deleted the paths a bad build could plant before a deploy was blocked twice in review, each time for a path it missed.
-  Cost: two blocked reviews, 1 session
-  Rule: guard a deploy tree with an allow-list: keep only tracked files and the named build outputs, delete everything else; never list what to delete.
-- 2026-12-27 | cost | token-cost, order of review and full gate
-  What: the full gates were started alongside the review, so a one-clause doc finding forced a second run of all of them.
-  Cost: about 33 min of extra gate time (three gates of about 11 min each; source: gate output timestamps), 1 session
-  Rule: run the review first, apply its findings, then start the full gate once on the final tree.
-- 2026-12-28 | cost | token-usage main-context
-  What: main session context median 203k per call (agent-token-usage). (seen again 2026-12-29: median 191k, 1508 of 2078 main calls over 150k; 20 of 38 audited sessions worked on past 200k after the notice, 5 met the 250k edit refusal before their last edit and needed a hand-over session)
-  Cost: 2753 of 3695 main calls read over 150k
-  Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
-- 2026-12-28 | cost | token-usage file-reads
-  What: 599 whole-file reads over 5 KB and 2 repeat reads (agent-token-usage).
-  Cost: each stays in the context and is re-read on every later call
-  Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
-- 2026-12-29 | tool | agent-cpu-gate, a heavy run that waits for memory holds the start queue
-  What: `agent-cpu-gate run` keeps the machine-wide gate lock while it waits for memory (admit loops inside the flock), so every other shell command of every session waits 600 s and is refused, although the header says memory never holds a plain shell command.
-  Cost: two 600 s holds in one session and a full suite that never started in 21 min (source: hook messages, ps etimes), 1 session; other sessions on the server were held too
-  Rule: in `run`, wait for memory outside the gate lock (release it between samples), or take the lock only for the CPU check; until fixed, start a heavy run only when `agent-cpu-gate status` says free.
-- 2026-12-29 | cost | session briefs, a waiting session whose task another session takes over
-  What: a session started for heavy runs waited at a closed memory gate through 7 status reads; when the gate opened, another session had done the first step and a newer one had started on the rest in its own worktree, and the brief of the waiting session named neither.
-  Cost: 7 gate reads and about 25 tool calls in 1 session for no run of its own (source: this session's transcript); the overlap was found only by a peer list and the tail of the shared evidence file
-  Rule: a session that resumes after a wait lists its peer sessions and reads the tail of the shared evidence file before its first heavy step; whoever starts a replacement session tells the waiting one to stop.
-- 2026-12-29 | hiccup | A11 start gate, memory alone holds agent starts
-  What: with CPU at 5 to 18% and memory over its limit, each agent start waited 600 s and was refused, the resend too; idle AI sessions held 3.4 to 4.9 GB of 7.5 GB in 21 to 31 processes; a heavy run sent under the floor was killed (exit 137) and the server stalled and restarted.
-  Cost: 15 held starts in 5 sessions (about 9,000 s), about 3,050 s lost to the restart, 7 sessions cut off (agent-hiccups, transcripts)
-  Rule: when memory alone is over the limit, refuse an agent start at once with the numbers, the idle sessions and their memory, and "small task: do it here"; a parent stops each child session once it has reported.
-- 2026-12-29 | hiccup | A11 wait guard, background command that hides its exit code
-  What: a background command ending in `; echo "exit $?"` or `| tail` was refused and sent again, once in each of 15 sessions; in agents the same form followed by `; date` passed.
-  Cost: 15 resends at 140k to 290k context, about 3M tokens (agent-hiccups)
-  Rule: state the accepted form in one always-loaded line, and make the guard judge main sessions and agents alike.
-- 2026-12-29 | hiccup | B3 startup context
-  What: every session starts at 78k to 86k before its first action (skill list about 66 KB, instructions 52 KB, connector instructions 33 KB), while agent-token-audit counts 5.6k plus 3.4k and passes.
-  Cost: 38 of 38 sessions; about 7M of one session's 21.9M tokens (agent-hiccups)
-  Rule: token-audit measures the first request of the newest transcript and names its largest records; the owner switches off unused plugins, skills and connectors.
-- 2026-12-29 | hiccup | A11 call cap, the 40th call holds the report or the commit
-  What: the cap refused the call that held the report write, the last test run or the commit in 15 agents of 6 sessions; the parent or a fresh agent did it again.
-  Cost: one successor alone 2.9M tokens and about 2,000 s (agent-hiccups)
-  Rule: the cap lets one write to the result file named in the brief and one commit pass, and says "write the report and commit now" at call 32.
-- 2026-12-29 | cost | agents started only to wait
-  What: leads started 9 agents whose only job was to poll a background job; other agents waited in repeated 170 s or sleep calls, and a reviewer started beside its builder waited 2,400 s for a report that never came.
-  Cost: about 2.0M tokens for 9 waiters; 2,816 s and 974k in one agent (agent-hiccups)
-  Rule: a lead starts the long job in the background, ends its turn and goes on at the notice; never an agent to wait; a reviewer starts only after the builder's hand-back.
-- 2026-12-29 | cost | child sessions told late to report to the owner
-  What: "report to the owner yourself" was sent after the start, or the child was started with a wake-up and detached right after; the parent woke at 200k to 300k for nothing in 6 sessions.
-  Cost: about 0.9M tokens in one wake-up, a 39 min delay in another (transcripts)
-  Rule: the first brief names who the child reports to; no wake-up unless a step of the parent waits on it.
-- 2026-12-29 | cost | retro, session list retyped by the model
-  What: the retro needs the app's session list as a JSON file, so the model types it again (41 sessions, about 8k output tokens; 4k characters in an earlier run).
-  Cost: one write of about 8k tokens per retro (this session)
-  Rule: `agent-hiccups listed` reads the newest session-list result from the running session's transcript.
-- 2026-12-29 | hiccup | C10 a plan shown before a fact check
-  What: a plan for a schema, access and release change went to the owner before any check against the code; the owner answered "revalidate" three times and the plan was rewritten.
-  Cost: about 520 s and two plan rounds at 214k to 263k context (transcript)
-  Rule: before a gate-hit plan is shown, one read-only agent checks its facts against the code.
-- 2026-12-29 | gotcha | agent-cpu-gate status as the last command of a chain
-  What: `status` exits 1 when it answers "busy", so a chain that ends with it is reported as failed; counted as tool errors or failed checks in 5 sessions.
-  Rule: `status` exits 0 whenever it answers; a flag asks for the busy exit code.
-- 2026-12-29 | detector-gap | agent-hiccups
-  What: a hook refusal after a 600 s queue wait, a "no verdict" resend after a command was rewritten, and code edits made by a script inside a shell call (the report says "first edit None") are not findings.
-  Rule: new triggers: refusal text "waited 600 s", threshold 1, home G; "no verdict", threshold 2, home G; shell writes count as edits.
-- 2026-12-29 | cost | retro, the apply sessions could not start
-  What: a retro over 38 sessions took 11 audit reports of up to 60 lines into its own context and passed 250k before the apply step; the apply sessions were then refused, because a turn woken by agent notices may only propose a session, and a proposal takes no folder. `agent-hiccups done <8 characters> --fp <IDs>` failed for all 21 sessions while `done` with full ids worked.
-  Cost: 265k context at the apply step, one extra owner turn to start three sessions (this session)
-  Rule: audit agents write their report to a file and return ten lines; the retro asks the owner for the apply go-ahead in the same reply as the ranked table, and starts the apply sessions in the owner's next turn; `done --fp` accepts a unique start of an id.
 - 2026-12-29 | gotcha | apply session, coverage check on merged work only
   What: an apply session checked each lesson against the merged pull requests only; an open pull request of another session already held two of its items, found only when the first own pull request was listed, after an agent had built both again.
   Cost: one agent run of about 10 minutes thrown away, one stop, a renumbering of new step IDs (1 session)
   Rule: a coverage check lists the open pull requests and their branches first (`agent-forge pr list`), then the merged ones; a brief that says "check the merged ones" names the open ones too.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
 - 2026-12-29 | cost | apply session, the coordinator reads and briefs itself
   What: an apply session for 18 entries started at about 85k, did the coverage check and wrote eight brief files itself, and passed 200k when its first pull request opened; the hand-over to a fresh session then needed an owner click, because a turn that a notice started may only propose a session.
   Cost: about 45 main calls between 90k and 202k (the session's own count)
   Rule: an apply session over more than 5 entries hands the coverage check to one read-only agent that returns a table, writes one shared brief plus three lines per agent, and names the hand-over point (after the first wave is started) in its first plan.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
 - 2026-12-29 | gotcha | agent brief, a new module needs a workflow edit the brief forbids
   What: a brief asked for a new sibling module and forbade any workflow edit, but a workflow lists the siblings by name in two path lists; the agent read the code for 15 calls, stopped and built nothing.
   Cost: one agent run (about 79k tokens, 15 calls) and a second start with a corrected brief, 1 session
   Rule: before a brief asks for a new installed file, grep a sibling's name in the workflow files; the parent makes that edit first and the brief says it is done.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
 - 2026-12-29 | cost | agent briefs, code and its doc lines in one 40-call brief
   What: three builders of hook changes each reached the 40-call cap with the code committed and the doc or rule lines left (6 to 8 lines each); each needed a second small agent, and two reviews then blocked on the code, so the doc text was written before the design was final.
   Cost: 3 extra agent starts of about 41k to 45k tokens and one more parent wake-up each (agent usage lines), 1 session
   Rule: a hook or guard change is split at the brief: one agent for code and tests, the review, then one small agent for every rule and doc line that states the behaviour.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
