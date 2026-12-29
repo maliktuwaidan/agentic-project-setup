@@ -101,3 +101,23 @@ gap "gate1 y A15 refused-after-the-queue" "gate2 y A15 refused-with-the-hook-pre
     "gate1 n A1 sent-again-by-design" "gate1 n A2 sent-again-by-design" "gate1 n A3 sent-again-by-design"
 has "$(GAP show gate1)" "refused by the CPU gate x4" "A15: each refusal is counted"
 has "$(GAP triggers)" "refused by the CPU gate" "triggers: A15 is listed"
+
+echo "A16 calls that got no verdict"
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T/gap/.claude/projects/-a" <<'EOF'
+import sys, time
+from hiccup_fixtures import S
+P = sys.argv[1]
+no = "The server-side auto mode classifier gave no verdict for Bash: another call in this response was changed after auto mode reviewed it."
+for sid, main, agent, res, err in (("verd1", 2, 0, no, True), ("verd2", 1, 0, no, True), ("verd3", 1, 1, no, True), ("verd4", 3, 0, no, False), ("verd5", 3, 0, "Exit code 1\n" + no, True)):
+    w = S(sid, "/tmp/repo-x", time.time() - 7200); w.prompt("look")
+    for i in range(main):   # verd4, verd5: a file that holds the text
+        w.call("Bash", {"command": f"cat notes{i}"}, res, err)
+    w.say("ok"); w.save(f"{P}/{sid}.jsonl")
+    if agent:
+        a = S(sid, "/tmp/repo-x", time.time() - 7100); a.prompt("look"); a.call("Bash", {"command": "ls"}, res, err); a.save(f"{P}/{sid}/subagents/agent-v.jsonl")
+EOF
+GAP scan >/dev/null
+gap "verd1 y A16 two-in-a-session" "verd2 n A16 one-is-under-the-threshold" "verd3 y A16 one-in-main-one-in-an-agent" "verd4 n A16 good-call-that-shows-the-text" \
+    "verd5 n A16 failed-read-of-the-text" "verd1 n A1 no-failed-run" "verd1 n A2 no-failed-run" "verd1 n A15 no-gate-refusal"
+has "$(GAP show verd1)" "cat notes1" "A16: the evidence names the call"
+has "$(GAP triggers)" "calls with no verdict" "triggers: A16 is listed"
