@@ -172,3 +172,36 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-29 | detector-gap | tests/clean-test.sh, a check that never runs
   What: `tests/clean-test.sh` calls `hasnt`, which that file does not define: "command not found" is printed, the check is not counted, the suite stays green.
   Rule: Define `hasnt` there; a shell suite fails on "command not found" or on a wrong number of checks.
+
+<!-- from server-28c40e, synced 2026-12-29 -->
+- 2026-12-29 | hiccup | B4 two sessions on one task (session proposals, hand-overs)
+  What: Three times one open item had two owners: the same kit update was started by two sessions 6 s apart, a ship check was built by a proposed session and by another session that had already landed it, and one pull request got two re-reviews of the same head after a hand-over.
+  Cost: 1.5M tokens for the second update session, 398,620 for the second review, one extra owner decision; 7 sessions (agent-hiccups)
+  Rule: Before proposing or starting a session, or a review after a hand-over, list the running sessions and read the default branch for the same item; a hand-over names each running job and its one owner.
+- 2026-12-29 | hiccup | E5 detach refused for a child that shares its parent's checkout
+  What: The hook line asked for a detach; the app refused it ("shares its parent's checkout can't be moved to top level"), and the child then woke its parent 6 and 12 times at about 235k context, mostly only to say what it waited on.
+  Cost: 937 s, 3,818,253 tokens, 2 sessions (agent-hiccups)
+  Rule: A child that must be detached later gets its own worktree at the start; the detach line of the hook says so, and a refused detach is not sent again.
+- 2026-12-29 | gotcha | `agent-clean sessions` with a short id
+  What: The first 8 characters of an id give "no transcript (already deleted)" although the transcript is on disk (15 of 15); `agent-hiccups show` and `done` accept a short id, and `cleanup.md` does not say that this tool needs the full one.
+  Rule: `agent-clean` accepts a unique start of the id like `agent-hiccups`, and says "unknown id" when nothing matches, never "already deleted".
+- 2026-12-29 | gotcha | a refused clean-up step before a session archives itself
+  What: A forced worktree removal was denied and the branch delete then failed; the session went on to archive itself without telling the owner, and the worktree and its branch are still there.
+  Rule: A refused or failed clean-up step becomes a `TODO` row in a message to the owner before the session archives itself.
+- 2026-12-29 | gotcha | `git rev-parse --short` with two refs
+  What: `git rev-parse --short HEAD origin/main` stops with "Needed a single revision" (2 sessions).
+  Rule: One ref per `git rev-parse --short` call.
+- 2026-12-29 | false-positive | `agent-hiccups` C2, A13, C6, C12
+  What: False hits in 9 of 15 sessions: removal tests and selftests meant to go red (C2, A13), read-only chains whose last `grep` or `git` exited 1 (C2), a scratch probe counted as a code edit (C6), one pull request per repo counted as split work (C12).
+  Rule: C2 and A13 leave out a failed run that the text just before it announces as meant to fail, and a chain of read-only commands; C6 leaves out scratch paths; C12 counts per repo.
+- 2026-12-29 | cost | `agent-cpu-gate` holds read-only shell calls
+  What: While the CPU was over its limit, single `git grep`, `cat` and `grep` calls of subagents waited 147 to 218 s in the start queue; the transcripts show them as slow commands (A8), only the hold log tells the reason.
+  Cost: 982 s in 5 calls, 4 sessions (hold log); tokens not measured
+  Rule: A compound command made only of read-only parts passes the gate like a single cheap one, and A8 names a queue wait when the hold log has one for that call.
+- 2026-12-29 | hiccup | agents and sessions that share one file or folder (TOK-2.4 and TOK-2.16 not followed)
+  What: Two agents used the same name in the shared scratchpad, so one could not write its commit message file and the commit failed; two sessions edited one shared retro file and an edit was refused twice.
+  Cost: not measured, 1 session
+  Rule: The dispatch text itself names a scratch subfolder and a report file per agent; one writer per shared notes file.
+- 2026-12-29 | detector-gap | agent-hiccups
+  What: A missing tool or a failed check inside a call that exits 0 was not seen: "bc: command not found" in a `$(...)` left three uniqueness counts empty and the chain went on to push; a printed `shellcheck rc=1` was committed over and not reported.
+  Rule: new trigger: "command not found" or a printed `rc=` other than 0 in the output of a call that succeeded, threshold 1, home GP.
