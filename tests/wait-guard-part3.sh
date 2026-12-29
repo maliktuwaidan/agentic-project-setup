@@ -21,6 +21,18 @@ for c in 'p=$(pgrep -f x); echo $p; make & q=$!; kill $q' 'pgrep -f x; kill 123'
   'killall() { a; }' 'function killall { a; }' 'function killall() { a; }' $'pkgs=(\n jq\n killall\n)' $'local pkgs=( # list\n jq\n killall # two\n pkill -f\n)\necho' '[[ $x =~ (pkill|killall) ]]' '[[ $x == @(a|killall) ]]' $'if [[ $x == a ||\n killall == $x ]]; then b; fi' 'while ! [[ $x =~ ^(killall|b)$ ]]; do a; done'; do
   allow "$c" '"agent_id":"a1"'
 done
+echo "a hidden exit code: main session and subagent judged alike, also with a date after it"
+for c in 'make gate; echo "exit $?"' 'make gate 2>&1 | tail -5' 'make gate 2>&1 | tee f'; do
+  for end in '' '; date' ' && date +%T' $';\ndate -u; date'; do
+    for a in "" a1; do bgx "$c$end" "$a"; grep -q 'hides its exit code' <<<"$out" && ok "deny ${a:-main}: $c$end" || no "deny ${a:-main}: $c$end -> $out"; done
+    allow "$c$end" '"agent_id":"a1"'   # foreground: the output is read in the same call
+  done
+done
+for c in 'make | tail -5; date' 'make | tee f && date'; do bgx "$c" a1; formof; [ -z "$form" ] && ok "no form, pipefail would not reach past the date: $c" || no "form: $c -> $form"; done
+for c in 'git log | tail -5; date' 'make > f 2>&1' 'make | tail -5; date-gate.sh' 'make | tail -5; date; make b' 'make | tee f; rc=${PIPESTATUS[0]}; date; exit $rc' 'date | tee f' 'date'; do
+  for a in "" a1; do bgx "$c" "$a"; [ -z "$out" ] && ok "allow ${a:-main}: $c" || no "allow ${a:-main}: $c -> $out"; done
+done
+bgx 'until [ -e f.done ]; do sleep 10; done; cat f' a1; [ -z "$out" ] && ok "allow: a subagent waits in the background" || no "background wait, subagent -> $out"
 echo "loop words are found in one pass"
 deny 'for i in 1 2; do until grep -q x f; do sleep 1; done; done'
 deny 'echo for a while; until grep -q x f; do sleep 1; done'
