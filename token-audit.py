@@ -8,7 +8,7 @@ Usage:
   agent-token-audit --json          machine-readable output
 
 It runs each enabled plugin's SessionStart / SubagentStart hook the same way Claude Code does
-and measures the text they inject. Token numbers are estimates (characters / 3.6).
+and measures the text they inject. Token numbers are estimates (characters / 3.6), except the first request of the newest session transcript.
 Exit code 1 when a budget or a token setting fails.
 """
 import json, os, re, subprocess, sys, glob
@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True   # no __pycache__ next to the installed copy
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # its module sits beside it, also under python -I
-from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills, over_detail, reply_style, rules_entry, size_with_imports
+from token_audit_find import read, load_json, frontmatter, description, plugin_dirs, plugin_hook_files, descriptions_of, copied_skills, over_detail, reply_style, rules_entry, size_with_imports, first_request
 
 CHARS_PER_TOKEN = 3.6
 BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
@@ -28,6 +28,7 @@ BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
     "DESCRIPTIONS": 3500,   # skill / agent / command descriptions listed to the main session
     "SKILL_BODY": 4500,   # each kit skill's SKILL.md: after a compaction Claude Code keeps its first 5,000 tokens
+    "FIRST_REQUEST": 50000,  # measured, not estimated: warns only, its content is the owner's choice
 }
 for k in BUDGET:
     v = os.environ.get(f"AGENT_TOKEN_BUDGET_{k}")
@@ -231,6 +232,8 @@ def main():
             "not trigger; raise skillListingBudgetFraction in settings.json")
     add("PASS" if tok(sub_total) <= BUDGET["SUBAGENT"] else "FAIL", "general-purpose subagent start",
         f"{tok(sub_total)} / {BUDGET['SUBAGENT']} tok")
+    status, text = first_request(CLAUDE, BUDGET["FIRST_REQUEST"])
+    add(status, "first request of the newest session", text)
 
     # ---- token settings ----
     def want(name, ok, detail):
