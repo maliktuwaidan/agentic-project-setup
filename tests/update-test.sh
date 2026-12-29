@@ -2,6 +2,7 @@
 # Usage: tests/update-test.sh <kit dir>
 # agent-stack-update: enable/disable (cron and systemd stubs), run, skip, fail, lock, idle check, once a day (temp HOME)
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export T   # exported for the stubs
 mkdir -p "$T/stub" "$T/home/.local/bin"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state"

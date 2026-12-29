@@ -4,7 +4,7 @@
 # moves the counters and the stub clock (`date`) forward: each call adds $T/step seconds and takes the next busy percent from $T/plan (the last one
 # repeats) and the next memory percent from $T/mplan. The queue itself is tested with real processes at the end.
 set -uo pipefail
-KIT="$1"; T="$(mktemp -d)"; fails=0
+KIT="${1:-}"; T="$(mktemp -d)"; fails=0
 [ -f "$KIT/cpu-gate.sh" ] || { echo "usage: $0 <kit dir>"; exit 2; }
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 mkdir -p "$T/bin"; export AGENT_CPU_STAT="$T/stat" AGENT_MEMINFO="$T/meminfo" AGENT_GATE_LOCK="$T/gate.lock" XDG_STATE_HOME="$T/state" T

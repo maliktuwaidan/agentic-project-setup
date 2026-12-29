@@ -2,6 +2,7 @@
 # agent-context-nudge: UserPromptSubmit hook on synthetic transcripts (over, under, off, bad input, last usage wins).
 # Usage: bash tests/context-nudge-test.sh <kit dir>
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "${1:?kit dir}" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0

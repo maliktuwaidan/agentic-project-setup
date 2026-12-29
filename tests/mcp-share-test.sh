@@ -4,6 +4,7 @@
 # MCP_SHARE_TEST_NEEDS_BRIDGE=1. The port search runs without it. Temp HOME, plain mode: no systemd unit and no crontab line.
 # usage: tests/mcp-share-test.sh <kit dir>
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="${1:?usage: mcp-share-test.sh <kit dir>}"; [ -f "$KIT/mcp-share.sh" ] || { echo "not a kit dir: $KIT" >&2; exit 2; }
 V="$(sed -n 's/^PROXY_V="\([^"]*\)".*/\1/p' "$KIT/mcp-share.sh")"
 T="$(mktemp -d)"; mkdir -p "$T/home"
