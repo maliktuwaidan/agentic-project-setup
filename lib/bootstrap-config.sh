@@ -92,8 +92,8 @@ MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # agent-hiccups: only signals the transcript lacks (owner waits, API error type, denial reason). async: no model tokens, no wait.
 HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # agent-cpu-gate: new subagents, workflows and shell commands wait in one machine-wide queue while the server is over
-# 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
-# conversation is never held: over a limit it gets one line of context (decision 51).
+# 60% CPU; on low memory alone an agent or workflow is refused at once (decisions 49, 54;
+# AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
 # PostToolUse on every tool: the same line on a question's answer, a detach line on a session start, else one line per 50k past the limit.
