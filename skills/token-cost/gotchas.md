@@ -31,6 +31,7 @@ Parts 6 and 7 of the `token-cost` skill, in their own file so `SKILL.md` stays w
 - **GOT-6.18** In: a file list from a glob or `ls`. Do: guard it (`[ -n "$files" ] || exit 1`) and give `jq` or `grep` `</dev/null`, else they read stdin and hang. Check: an empty list exits. Why: one `jq` on an empty list hung 13 min until killed.
 - **GOT-6.19** In: a copy check after a deploy (server-rendered text). Do: `curl` the page and `grep` the HTML; the headless browser is for layout, JS and interaction. Check: the new text is in the HTML. Why: 2026-12-17, a multi-URL browser text check ran past its 300 s limit and checked nothing on one page.
 - **GOT-6.46** In: a `trap` that can fire while `IFS= read` waits. Do: set `IFS` inside the trap's own code: it runs with the empty one, so an unquoted list is not split. Check: the trap's loop sees each item.
+- **GOT-6.56** In: a scratch folder, or an `rm`. Do: `S=$(mktemp -d) && cd "$S" || exit 1`, and leave the folder in place; an `rm` stands alone in its call, with literal paths or `"${VAR:?}"`. Check: `pwd` is the scratch folder before the first write. Why: 5 of 7 sessions had an `rm` refused, and one wrote its scratch files into the home folder.
 
 ### Git and forges
 

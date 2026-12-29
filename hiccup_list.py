@@ -1,16 +1,32 @@
 """Which sessions the owner still sees in Claude Code. Shared by agent-hiccups and agent-clean (decision 47).
 
 The archived mark lives in the Desktop app, not on this server, so the agent hands over the app's own session list
-(session tool list_sessions, include_archived) with `agent-hiccups listed FILE`. Terminal and editor sessions have no
+(session tool list_sessions, include_archived) with `agent-hiccups listed`, from its own transcript or a FILE. Terminal and editor sessions have no
 archive: they are in the list while the transcript exists. No safe match: "unknown", never audited and never deleted.
 """
-import collections, datetime, json, os, time
+import collections, datetime, json, math, os, time
 
 LIST = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "desktop-sessions.json")
 FRESH_S, NEAR_S = 3600, 120
+LIST_TOOL = "mcp__ccd_session_mgmt__list_sessions"   # the full name: another server can have a tool of the same last part
 VISIBLE = ("visible", "unmarked")   # unmarked: written by a Claude Code that did not name the app; audited, not deleted
 WHY = {"archived": "archived in the Desktop app", "headless": "not in your session list (claude -p or SDK)",
        "unknown": "Desktop session: no match in a session list from the last hour", "unmarked": "cannot tell which app it is from"}
+
+
+def repo_root(cwd):
+    d = cwd
+    while d and d != os.path.dirname(d):
+        g = os.path.join(d, ".git")
+        if os.path.isfile(g):   # linked worktree: its sessions belong to the main checkout
+            with open(g, encoding="utf-8", errors="replace") as fh:
+                main, sep, _ = fh.read().strip().replace("gitdir: ", "", 1).partition("/.git/worktrees/")
+            main = os.path.normpath(os.path.join(d, main))   # git can write it relative
+            return main if sep and os.path.isdir(main) else d
+        if os.path.exists(g):
+            return d
+        d = os.path.dirname(d)
+    return cwd
 
 
 def facts(path):
@@ -42,24 +58,65 @@ def stamp(v):
         return 0
 
 
-def save(text, archived=False):
-    """Keep the list of the Desktop app; archived: it was asked with include_archived. Returns its entries; raises ValueError when it is not one."""
+def fresh(at):
+    """From the last hour; a minute of clock difference is allowed."""
+    return -60 <= time.time() - at < FRESH_S
+
+
+def save(text, archived=False, at=None):
+    """Keep the list of the Desktop app; archived: it was asked with include_archived; at: when the app gave it (default now). Returns its entries; raises ValueError when it is not one."""
     d = json.loads(text)
     d = d.get("sessions") if isinstance(d, dict) else d
     if not isinstance(d, list) or not all(isinstance(e, dict) and isinstance(e.get("isArchived"), bool) and e.get("cwd") for e in d):
         raise ValueError("every entry needs isArchived (true or false) and cwd")
     os.makedirs(os.path.dirname(LIST), exist_ok=True)
     with open(LIST + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"at": time.time(), "archived": archived, "sessions": d}, fh)
+        json.dump({"at": at or time.time(), "archived": archived, "sessions": d}, fh)
     os.replace(LIST + ".tmp", LIST)
     return d
+
+
+def listed(files, archived):
+    """`listed` without a file: what the app answered to the newest list call in the running session's own transcript.
+    agent-clean deletes what is missing from it: a list that is old or may be partial is refused, an older call is never taken instead."""
+    from hiccup_rules import text   # here, not at the top: agent-clean imports this module too
+    asked, inp, cid, answers = 0, {}, None, {}
+    for f in files:
+        for d in records(f):
+            m, at = d.get("message"), stamp(d.get("timestamp"))
+            if d.get("type") not in ("assistant", "user") or not isinstance(m, dict):   # other records repeat old calls without a time
+                continue
+            for b in m["content"] if isinstance(m.get("content"), list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use" and b.get("name") == LIST_TOOL and (at or math.inf) >= asked:   # no time: it may be the newest
+                    asked, inp, cid = at or math.inf, b.get("input"), str(b.get("id"))
+                elif b.get("type") == "tool_result":
+                    answers[str(b.get("tool_use_id"))] = at, "" if b.get("is_error") else b.get("content")
+    at, answer = answers.get(cid, (0, ""))
+    inp = inp if isinstance(inp, dict) else {"input": inp}
+    try:
+        rows = json.JSONDecoder().raw_decode(text(answer).lstrip())[0]   # plain text can follow the array
+    except ValueError:
+        rows = None
+    limit, whole = inp.get("limit", 20), inp.get("include_archived") is True   # 20: the app's default
+    why = ("no transcript of the running session" if not files else
+           "no session list call in this session" if cid is None else
+           "the newest list is filtered" if any(v is not None for k, v in inp.items() if k not in ("limit", "include_archived")) else
+           "the newest list call has no readable answer" if not isinstance(rows, list) or not rows else
+           "the newest list may be cut at its limit" if type(limit) is not int or len(rows) >= limit else
+           "the newest list is not from the last hour" if not (fresh(asked) and fresh(at)) else
+           "the newest list was asked without archived sessions" if archived and not whole else "")
+    if why:
+        raise ValueError(f"{why}: list all sessions again in this session (archived ones too, no filter, a high limit)" + ("" if files else ", or pass the whole list as FILE"))
+    return save(json.dumps(rows), whole, at), at
 
 
 def load():
     try:
         with open(LIST, encoding="utf-8") as fh:
             d = json.load(fh)
-        return d["sessions"] if time.time() - d["at"] < FRESH_S else []
+        return d["sessions"] if fresh(d["at"]) else []
     except (OSError, ValueError, KeyError, TypeError):
         return []
 
@@ -69,7 +126,7 @@ def has_archived():
     try:
         with open(LIST, encoding="utf-8") as fh:
             d = json.load(fh)
-        return d["archived"] is True and time.time() - d["at"] < FRESH_S
+        return d["archived"] is True and fresh(d["at"])
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
