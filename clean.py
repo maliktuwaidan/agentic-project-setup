@@ -3,7 +3,7 @@
 
   agent-clean sessions [ID...] [--project PATH] [--yes]   plan, or with --yes delete, the named audited sessions (all repos)
   agent-clean sessions --orphans [--days N] [--yes]       Desktop transcripts older than N days (14) that the app no longer lists
-                                                          (needs a list from the last hour made with `agent-hiccups listed --archived`)
+                                                          (first list all sessions in the app, archived ones too, no filter, high limit; then `agent-hiccups listed`)
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
@@ -188,12 +188,13 @@ def orphans(o):
     if o.names or o.project:
         sys.exit("agent-clean: --orphans takes no ids and no --project")
     if not hl.load() or not hl.has_archived():
-        sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions (agent-hiccups listed --archived FILE): nothing changed")
+        sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions: list them all in the app (archived ones too, no filter, high limit), then run agent-hiccups listed: nothing changed")
     known, procs, entries, old = cg.agents(), cg.processes(), hl.load(), time.time() - o.days * 86400
     if not any(0 < hl.stamp(e.get("lastActivityAt")) < old for e in entries):   # else sessions past the list's end look gone
         sys.exit(f"agent-clean: the session list has no session older than {o.days} days, so it may end before the old ones: list again with a higher limit, nothing changed")
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
+    first = min(t for e in entries if (t := hl.stamp(e.get("lastActivityAt"))) > 0)
     print("note: the list only covers sessions of the connection it came from")
     n, total, repos, files = 0, 0, {}, sorted(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")))
     saved = saved_text(o, {os.path.basename(f)[:-6] for f in files}, known)
@@ -211,7 +212,8 @@ def orphans(o):
             continue
         if not row["app"].startswith("claude-desktop") or hl.match(sid, row, entries, loose=True)[0]:
             continue
-        why = "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
+        why = "older than every session in the list, which may end before it" if row["end"] < first else \
+            "no title, a listed session shares its folder" if not row["titles"] and any(hl.related(e["cwd"], row["cwd"]) for e in entries) else ""
         try:
             why, repo, used = (why, None, []) if why else branches_of(sid, row["cwd"], repos)
             todo = [] if why else ct.open_rows(transcripts(sid))

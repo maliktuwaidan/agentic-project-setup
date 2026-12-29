@@ -43,6 +43,7 @@ These steps beat a plugin skill's advice on agent size, briefs, resume and paral
 - **TOK-2.17** In: a parent hands over to another session. Do: hand over only when no agent runs, or name the new session as the reader of those files. Check: the old parent relays nothing after it.
 - **TOK-2.18** In: the first brief of a change that gets a review. Do: say what the reviewer will block on. Check: the brief has that list.
 - **TOK-2.19** In: the reviewer blocks the same mechanism a second time. Do: change the design before the next fix (list what is safe, not what is dangerous). Check: the fix brief names the new design.
+- **TOK-2.20** In: a change that a reviewer agent reads. Do: the main session reads `git diff --stat` and the findings, never the full diff; a finding in doubt: only its lines. Check: no full diff in the main context.
 
 ## 3. Checks, ships and repeated runs
 
