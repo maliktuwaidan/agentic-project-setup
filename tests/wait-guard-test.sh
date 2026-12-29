@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# agent-wait-guard: PreToolUse Bash hook: denies a polling wait loop and a background call that hides its exit code (main session), and
-# a kill or a wait loop that matches a process by text (also in a subagent).
+# agent-wait-guard: PreToolUse Bash hook: denies a polling wait loop (main session), and a background call that hides its exit code
+# and a kill or a wait loop that matches a process by text (also in a subagent).
 # Each case writes one hook event to a file and checks deny or allow.
 # Usage: bash tests/wait-guard-test.sh <kit dir>
 set -uo pipefail
@@ -129,8 +129,8 @@ KEPT=(
 )
 bgx() { jq -nc --arg c "$1" --arg a "$2" '{tool_name:"Bash",agent_id:$a,tool_input:{command:$c,run_in_background:true}}' > "$T/in.json"; out="$(env AGENT_WAIT_GUARD="${3:-1}" python3 "$KIT/wait-guard.py" < "$T/in.json" 2>&1)"; }
 for c in "${MASKED[@]}"; do bgx "$c" ""; grep -q '"deny"' <<<"$out" && grep -q 'set -o pipefail' <<<"$out" && ok "deny masked: $c" || no "deny masked: $c -> $out"; done
-for c in "${KEPT[@]}"; do bgx "$c" ""; [ -z "$out" ] && ok "allow kept: $c" || no "allow kept: $c -> $out"; done
-for c in "${MASKED[@]}"; do bgx "$c" a1; [ -z "$out" ] && ok "allow masked in a subagent: $c" || no "subagent: $c -> $out"; done
+for a in "" a1; do for c in "${KEPT[@]}"; do bgx "$c" "$a"; [ -z "$out" ] && ok "allow kept ${a:-main}: $c" || no "allow kept ${a:-main}: $c -> $out"; done; done
+for c in "${MASKED[@]}"; do bgx "$c" ""; was="$out"; bgx "$c" a1; [ -n "$out" ] && [ "$out" = "$was" ] && ok "same refusal in a subagent: $c" || no "subagent: $c -> $out"; done
 bgx "${MASKED[0]}" "" 0; [ -z "$out" ] && ok "allow: masked, guard off" || no "guard off -> $out"
 for c in "${MASKED[@]}"; do allow "$c"; done   # foreground: the output is read in the same call
 body="$(for _ in $(seq 300); do printf 'while (x) {\n  do { y(); } while (z);\n}\n'; done)"

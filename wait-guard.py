@@ -2,18 +2,19 @@
 """agent-wait-guard: PreToolUse hook on Bash, three checks. AGENT_WAIT_GUARD=0 turns them off.
 By text (main session and subagents, both modes): denies pgrep -f in a loop that sleeps (it finds its own shell), and pkill -f, killall and
 a kill of what pgrep -f found (it may be a process of another session): next to a pgrep -f, a kill passes only with a number, $!, $$, %1,
-$(cat file) or a variable that holds nothing else. pkill and pgrep limited by an id (-P, -g, -s, -F) pass. The other two checks are for
-the main session only. A command that the checks cannot finish in time is refused.
-Wait (foreground calls): denies an until/while loop that sleeps and polls a file or output (grep, rg, [ -e|-f|-s ]),
+$(cat file) or a variable that holds nothing else. pkill and pgrep limited by an id (-P, -g, -s, -F) pass. A command that the checks
+cannot finish in time is refused.
+Wait (foreground calls of the main session): denies an until/while loop that sleeps and polls a file or output (grep, rg, [ -e|-f|-s ]),
 any loop with a sleep of 10 s or more, any sleep of 60 s or more, and a tail that waits (--pid, -f, -F, --follow, --retry) unless it is
 detached or under a timeout below 60 s. Short retries pass. The main session ends its turn instead; the completion notice wakes it.
-Masked exit code (background calls): denies a command that echoes $? and does not restore it, or whose last pipeline has a filter
-(tee, tail, head, cut, sed, ...) and after it only filters and grep, without pipefail: its notice says "exit code 0" whatever failed.
+Masked exit code (background calls, main session and subagents): denies a command that echoes $? and does not restore it, or whose last
+pipeline (a `date` after it does not count) has a filter (tee, tail, head, cut, sed, ...) and after it only filters and grep, without
+pipefail: its notice says "exit code 0" whatever failed.
 A plain read (cat, git log, docker ps, ...) into a filter passes. `echo $? > file` passes: the file keeps the code. Not when it is
 appended to the log of the command right before it and only reads (tail, cat, grep, ...) follow: their code is the notice.
 The refusal carries the same command in a form that keeps the code, when safe() is sure of one.
 A subagent (agent_id set) may wait: it waits on a marker file, not on the notice. A missing agent_id is
-read as the main session; if a client ever sets agent_id there, the guard just allows (fails open)."""
+read as the main session; if a client ever sets agent_id there, the wait check just allows (fails open)."""
 import bisect
 import json
 import os
@@ -41,6 +42,7 @@ SPLIT = re.compile(r";|\n|&&|\|\||(?<![>|])&(?!>)")
 PIPE = re.compile(r"(?<!>)\|&?")
 FILTER = re.compile(r"\s*(?:rtk\s+)?(?:tee|tail|head|cut|sed|sort|tr|uniq|cat|wc)\b")   # grep alone passes: its code is an answer
 GREP = re.compile(r"\s*(?:rtk\s+)?grep\b")
+DATE = re.compile(r"\s*date(?:\s|$)")
 OPTS = r"(?:\s+-[^\s=]+=\S+|\s+-[^\s=]+\s+[^\s-]\S*)*\s+"   # options before a subcommand: --a=b, -n x
 TIMEOUT = r"timeout(?:\s+-(?:[ks]|-signal|-kill-after)\s+\S+|\s+-(?!(?:[ks]|-signal|-kill-after)\s)\S+)*\s+"
 PRE = (r"(?:[({]\s*|(?:\w+=(?:\s''\s|\"[^\"]*\"|[^\s\"'])*|rtk(?:\s+bypass)?|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*"
@@ -74,8 +76,8 @@ READER = re.compile(   # no code worth keeping
 WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, a long sleep, `tail --pid`, `tail -f`). Send the same command "
         "with run_in_background and end the turn with one line: the completion notice wakes you (token-cost section 3). A `tail -f` "
         "never ends by itself: put `timeout N` before it or add `--pid=N`. AGENT_WAIT_GUARD=0 turns this off.")
-MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `<cmd> > file 2>&1` alone, or "
-        "`set -o pipefail; <cmd> 2>&1 | tee file` (not with head), or `<cmd> > file 2>&1; rc=$?; tail file; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
+MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `set -o pipefail; <cmd> 2>&1 | tee <file>` "
+        "(not with head) or `<cmd> > <file> 2>&1`, nothing after it, or `<cmd> > <file> 2>&1; rc=$?; tail <file>; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
 LONG = "This command is too long to check: put it in a script file and run that. AGENT_WAIT_GUARD=0 turns this off."
 
 
@@ -202,8 +204,10 @@ def masked(cmd):
         if after and all(READER.match(s) for s in after) and not ERREXIT.search(cmd[:m.start()]) \
                 and re.search(r">\s*" + re.escape(m[1]) + r"(?![\w./-])", SPLIT.split(cmd[:m.start()])[-1]):
             return True
-    end = SPLIT.split(cmd)[-1]
-    stages = PIPE.split(end)
+    ends = SPLIT.split(cmd)
+    if DATE.match(ends[-1]):   # it only says when the job ended
+        ends = [e for e in ends if e.strip() and not DATE.match(e)] or ends
+    stages = PIPE.split(ends[-1])
     if piped or all(READER.match(s) or FILTER.match(s) for s in stages):
         return False
     while GREP.match(stages[-1]) and len(stages) > 1:
@@ -230,7 +234,7 @@ def refusal(cmd, back, agent):
     wait = not agent and not back and waits(cmd)
     if wait:
         reason += WAIT + " "
-    if (wait or back and not agent) and masked(cmd):   # a wait is sent again in the background: say both in one refusal
+    if (wait or back) and masked(cmd):   # a wait is sent again in the background: say both in one refusal
         reason += MASK
         try:   # past its time, or on an error: no form, but still refused
             signal.setitimer(signal.ITIMER_VIRTUAL, FORM_S)
