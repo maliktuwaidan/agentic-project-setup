@@ -34,6 +34,7 @@ PASSES = {".write": "one file write (the Write tool, for a report file ending in
 TOKEN = re.compile(r""" *(&&|;|(?:[\w./:=@%+,~^-]|'[^']*'|"[^"$`\\]*")+) *""")
 IDENTITY = re.compile(r"GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)=")   # not any variable: GIT_EDITOR or PATH runs a program
 LOG_OPTION = re.compile(r"--(?:oneline|stat|name-only|name-status|no-patch|(?:format|pretty)=.*)|-s", re.S)
+ADD_FLAG = re.compile(r"-[AufvN]|--(?:all|update|force|verbose|intent-to-add)")   # -e, -p and -i run a program
 COMMIT_FLAG = re.compile(r"-[qas]+|--(?:quiet|all|signoff)")
 COMMIT_TEXT = re.compile(r"(-[qas]*[mF])|--(?:message|file)=.+", re.S)   # group 1: the next word is its value
 WARN_AT = 8
@@ -150,12 +151,27 @@ def is_report(path, cwd):
     return True
 
 
+def unquote(word):
+    """The word as the shell hands it to git."""
+    return re.sub(r"""'([^']*)'|"([^"]*)\"""", lambda q: q[1] or q[2] or "", word)
+
+
+def add_options(words):
+    """True when the words after `git add` are only options of the allow-list and paths; after -- all are paths."""
+    for w in map(unquote, words):
+        if w == "--":
+            break
+        if w.startswith("-") and not ADD_FLAG.fullmatch(w):
+            return False
+    return True
+
+
 def commit_options(words):
     """True when the words after `git commit` are only options of the allow-list and give a message (without one git
     starts an editor). So no --amend, no --no-verify, no short form of a long option, no path before --."""
     text, words = False, iter(words)
     for w in words:
-        w = re.sub(r"""'([^']*)'|"([^"]*)\"""", lambda q: q[1] or q[2] or "", w)   # what the shell hands to git
+        w = unquote(w)
         if w == "--":
             break
         got = COMMIT_TEXT.fullmatch(w)
@@ -198,7 +214,7 @@ def is_commit(cmd):
                 bare = re.sub("[\"']", "", w)
                 if bare.startswith("-") and not LOG_OPTION.fullmatch(bare):
                     return False
-        elif words[:2] != ["git", "add"]:
+        elif words[:2] != ["git", "add"] or not add_options(words[2:]):
             return False
     return commits > 0
 

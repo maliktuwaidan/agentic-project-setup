@@ -47,6 +47,13 @@ git add -A && git commit -F m && git log -1 --oneline
 git commit --quiet --all --signoff --file=m -- a --amend
 git commit -a -s "--message=fix: x"
 git commit -m --amend
+git add -A && git commit -F m
+git add -u && git commit -F m
+git add . && git commit -F m
+git add -- a 'b c.py' && git commit -F m
+git add a.py dir/b.md && git commit -F m
+git add --all --update --force --verbose --intent-to-add -f -v -N a && git commit -F m
+git add -- -p && git commit -F m
 EOF
 sh_call_nl=$'git commit -m \'fix: x\n\nbody\''; at nl 41; sh_call nl "$sh_call_nl"; silent && ok "passes: a message of several lines" || no "several lines: $out"
 
@@ -125,6 +132,15 @@ git commit -m
 git commit
 git commit -qa
 git commit -- a
+git add -e a && git commit -F m
+git add -p && git commit -F m
+git add -i && git commit -F m
+git add --edit a && git commit -F m
+git add --pathspec-from-file=f && git commit -F m
+git add a -p && git commit -F m
+git add -Ap && git commit -F m
+git add '-'"e" a && git commit -F m
+git add --inter && git commit -F m
 EOF
 sh_call q $'git commit -F m\nrm x'; denied && ok "refused: a second line" || no "second line: ($rc) $out"
 sh_call q $'git commit -F m\n'; denied && ok "refused: a line end after the commit" || no "line end: ($rc) $out"
