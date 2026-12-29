@@ -153,6 +153,8 @@ at g8 25; CWD="$T/dirty" run g8; files "3 files" dirty && ok "status.showUntrack
 # the folder name is the repo's text: one line, valid JSON, at most 80 characters
 x="$(printf 'x%.0s' {1..100})"; repo $'bad\nname\xff'"$x"; echo y > "$T/"$'bad\nname\xff'"$x/new"
 at g9 25; CWD="$T/bad\\nname\\udcff$x" run g9; files "1 file" "bad?name?${x:0:71}" && ok "folder name: made printable, cut at 80" || no "folder name: ($rc) $out"
+# shellcheck source=call-cap-part2.sh
+. "$KIT/tests/call-cap-part2.sh"
 echo "call-cap-test: $pass passed, $fail failed"
 rm -rf "$T"
 [ "$fail" = 0 ]

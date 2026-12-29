@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """agent-call-cap: PreToolUse hook on every tool. A subagent (agent_id set) may make AGENT_CALL_CAP tool calls
 (default 40, 0 = off); each later call is denied with a reason that tells it to stop and report done and left.
+Two calls still pass after the cap, once each per agent: one Write (the report file) and one Bash call that is only a
+commit (is_commit). The cap had refused exactly those, and a second agent had to do them again.
 Call cap-8 (cap over 8 only) is allowed with a context line that warns it: 8 left, write the report and commit now.
 That call and call cap-15 also count the uncommitted files in the agent's git folder (of its last edit, else the cwd):
 agents stopped by the cap had left finished work uncommitted.
@@ -11,7 +13,8 @@ an agent with maxTurns 60 ran 89 tool calls in 51 turns. The main session is nev
 State: one file per agent_id under $XDG_STATE_HOME/agent-stack/agent-calls/, one byte appended per call (an
 O_APPEND write is atomic, so parallel calls are not lost); the count is the file size. The count covers the
 agent's whole life, resumes included. Files older than 7 days are pruned when a new agent starts.
-Fails open: missing or unusable state, bad input or any error allows the call, silently."""
+Fails open: missing or unusable state, bad input or any error allows the call, silently. Past the cap an error while
+judging or recording one of the two passes refuses the call."""
 import json
 import os
 import re
@@ -23,7 +26,14 @@ HANDBACK = "SubagentHandback"
 REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop the work now: your next step is your "
           "report, what is done, what is left and what is uncommitted, with files and lines, and the last check's "
           "result. Send it with the SubagentHandback call when you have that tool (it is never refused); "
-          "otherwise write it as your reply. A fresh agent continues from that report.")
+          "otherwise write it as your reply. A fresh agent continues from that report. Still open to you: {still}.")
+PASSES = {".write": "one file write (the Write tool, for the report file)",
+          ".commit": "one commit (a Bash call with only [cd <path> &&] git add ... && git commit -F <file> && git log -1; "
+                     "no pipe, redirect, $, backslash or other command)"}
+# one operator or one word: plain characters, '...' and "..." with nothing in it that the shell expands
+TOKEN = re.compile(r""" *(&&|;|(?:[\w./:=@%+,~^-]|'[^']*'|"[^"$`\\]*")+) *""")
+IDENTITY = re.compile(r"GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)=")   # not any variable: GIT_EDITOR or PATH runs a program
+LOG_OPTION = re.compile(r"--(?:oneline|stat|name-only|name-status|no-patch|(?:format|pretty)=.*)|-s", re.S)
 WARN_AT = 8
 WARN = ("Tool call {n} of {cap} (AGENT_CALL_CAP): 8 left, write the report and commit now. Commit only what passes; "
         "your last action is your report: the SubagentHandback call when you have that tool (it is never refused).")
@@ -127,6 +137,55 @@ def uncommitted(note, cwd):
         return ""
 
 
+def is_commit(cmd):
+    """True for `[cd <path> &&] git add ... && git commit ... && git log -1 ...` with at least one git commit. An allow-list:
+    a character or word it does not know (|, >, <, $, `, \\, a line end outside quotes, another program) is a no."""
+    if len(cmd) > 8000:   # a judge that runs into the hook's timeout would let the call through
+        return False
+    segments, at = [[]], 0
+    while at < len(cmd):
+        got = TOKEN.match(cmd, at)
+        if not got:
+            return False
+        at = got.end()
+        if got[1] in ("&&", ";"):
+            segments.append([])
+        else:
+            segments[-1].append(got[1])
+    if len(segments[0]) == 2 and segments[0][0] == "cd":
+        del segments[0]
+    commits = 0
+    for words in segments:
+        while words and IDENTITY.match(words[0]):
+            del words[0]
+        if words[:2] == ["git", "commit"]:
+            commits += 1
+        elif words[:3] == ["git", "log", "-1"]:
+            for w in words[3:]:   # --output writes a file, --ext-diff runs a program
+                bare = re.sub("[\"']", "", w)
+                if bare.startswith("-") and not LOG_OPTION.fullmatch(bare):
+                    return False
+        elif words[:2] != ["git", "add"]:
+            return False
+    return commits > 0
+
+
+def use_pass(base, hook):
+    """True when this call is the agent's first report write or first commit after the cap. A new file <agent>.write or
+    <agent>.commit records it (O_EXCL: of parallel calls one wins). Any error is a no: the call stays refused."""
+    try:
+        if hook.get("tool_name") == "Write":
+            kind = ".write"
+        elif hook.get("tool_name") == "Bash" and is_commit(hook["tool_input"]["command"]):
+            kind = ".commit"
+        else:
+            return False
+        os.close(os.open(base + kind, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        return True
+    except Exception:
+        return False
+
+
 def main():
     limit = cap()
     if limit <= 0:
@@ -149,8 +208,12 @@ def main():
         files = uncommitted(note, hook.get("cwd"))
         text = files and f"Tool call {n} of {limit} (AGENT_CALL_CAP): {files}"
     elif n > limit:
+        base = os.path.join(state_dir(), agent)
+        if use_pass(base, hook):
+            return
+        still = " and ".join(what for kind, what in PASSES.items() if not os.path.exists(base + kind)) or "nothing else"
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                 "permissionDecisionReason": REASON.format(cap=limit)}}))
+                                                 "permissionDecisionReason": REASON.format(cap=limit, still=still)}}))
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
 
