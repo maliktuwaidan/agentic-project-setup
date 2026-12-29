@@ -3,10 +3,11 @@
 
   agent-hiccups scan [--days N|all] [--project PATH]   analyse new or changed sessions, save details
   agent-hiccups pending [--limit N|all] [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
-  agent-hiccups listed FILE|- [--archived]  keep the Desktop app's session list (JSON), so archived sessions are left out
+  agent-hiccups listed [--project PATH]     keep the Desktop app's session list, so archived sessions are left out: the newest one in this project's transcripts
+  agent-hiccups listed FILE|- [--archived]  the same from a file (JSON)
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines; SESSION: an id or a unique start of one
   agent-hiccups show SESSION --around [N]   the same with N transcript records before and after each line (default 3, at most 20)
-  agent-hiccups done SESSION... [--fp A9,C7]   mark audited; --fp: triggers that fired on intended work
+  agent-hiccups done SESSION... [--fp A9,C7]   mark audited (an id or a unique start of one); --fp: triggers that fired on intended work
   agent-hiccups said SESSION|TITLE WORDS [--full]   one session: typed prompts, question answers, permission clicks, with times
   agent-hiccups triggers                    each trigger: threshold, sessions hit, false alarms, NOISY or DEAD
   agent-hiccups record                      hook mode: read one hook event on stdin, append it (no output)
@@ -21,6 +22,7 @@ import argparse, datetime, glob, hashlib, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import hiccup_list as hl  # noqa: E402
 import hiccup_rules as hr  # noqa: E402
+from hiccup_list import inside, peek_cwd, repo_root  # noqa: E402
 
 HOME = os.path.expanduser("~")
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
@@ -36,21 +38,6 @@ def scope(value, env):
     if v in ("", "all", "0"):
         return 0
     return int(v) if v.isdigit() else sys.exit(f"agent-hiccups: '{v}' is not a number or 'all' (option or {env})")
-
-
-def repo_root(cwd):
-    d = cwd
-    while d and d != os.path.dirname(d):
-        g = os.path.join(d, ".git")
-        if os.path.isfile(g):   # linked worktree: its sessions belong to the main checkout
-            with open(g, encoding="utf-8", errors="replace") as fh:
-                main, sep, _ = fh.read().strip().replace("gitdir: ", "", 1).partition("/.git/worktrees/")
-            main = os.path.normpath(os.path.join(d, main))   # git can write it relative
-            return main if sep and os.path.isdir(main) else d
-        if os.path.exists(g):
-            return d
-        d = os.path.dirname(d)
-    return cwd
 
 
 def slug(cwd):
@@ -102,23 +89,6 @@ def live(sid):
     except OSError:
         pass
     return rows
-
-
-def inside(path, root):
-    path, root = os.path.realpath(path), os.path.realpath(root)
-    return path == root or path.startswith(root.rstrip("/") + "/")
-
-
-def peek_cwd(path):
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            try:
-                cwd = json.loads(line).get("cwd")
-            except (ValueError, AttributeError):
-                continue
-            if cwd:
-                return cwd
-    return ""
 
 
 def scan(days, project):
@@ -217,15 +187,21 @@ def find(sid):
     return None, None
 
 
+def starts(cmd, sid):
+    """The one id that is sid or starts with it; sid when none does; "" after listing several."""
+    ids = {k for _, idx in indexes() for k in idx if k.startswith(sid)}
+    if sid in ids or not ids:
+        return sid
+    if len(ids) > 1:
+        print(f"agent-hiccups {cmd}: {len(ids)} sessions match {sid!r}" + "".join("\n  " + k for k in sorted(ids)))
+        return ""
+    return ids.pop()
+
+
 def show(sid, as_json, near=None):
+    if sid and not (sid := starts("show", sid)):
+        return 1
     s, idx = find(sid)
-    if not s and sid:   # an id prefix
-        ids = sorted({k for _, idx in indexes() for k in idx if k.startswith(sid)})
-        if len(ids) > 1:
-            print(f"agent-hiccups show: {len(ids)} sessions match {sid!r}" + "".join("\n  " + k for k in ids))
-            return 1
-        sid = ids[0] if ids else sid
-        s, idx = find(sid)
     a = jload(os.path.join(STATE, s, sid + ".json"), None) if s else None
     if not a:
         print(f"agent-hiccups: no details for {sid} (run scan; audited details older than the newest {KEEP_AUDITED} are pruned)")
@@ -251,6 +227,9 @@ def show(sid, as_json, near=None):
 def done(ids, fp):
     bad = 0
     for sid in ids:
+        if sid and not (sid := starts("done", sid)):
+            bad = 1
+            continue
         # a session from a removed worktree sits under two slugs: mark it in every index
         hits = [(s, idx) for s, idx in indexes() if sid in idx]
         if not hits:
@@ -330,12 +309,16 @@ def main():
                     print(f"left out: {n}, {hl.WHY[st]}")
         return 0
     if o.cmd == "listed":
+        at = time.time()
         try:
-            with (sys.stdin if o.ids == ["-"] else open(o.ids[0], encoding="utf-8")) as fh:
-                got = hl.save(fh.read(), o.archived)
-        except (OSError, ValueError, IndexError) as e:
-            sys.exit(f"agent-hiccups: not a session list: {e}")
-        print(f"session list kept for {hl.FRESH_S // 60} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")
+            if o.ids:
+                with (sys.stdin if o.ids == ["-"] else open(o.ids[0], encoding="utf-8")) as fh:
+                    got = hl.save(fh.read(), o.archived)
+            else:
+                got, at = hl.listed(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")), proj, o.archived)
+        except (OSError, ValueError) as e:
+            sys.exit(f"agent-hiccups: {'not a session list: ' if o.ids else ''}{e}")
+        print(f"session list kept for {round((hl.FRESH_S - time.time() + at) / 60)} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")
         return 0
     if o.cmd == "show":
         return show(o.ids[0], o.json, o.around) if o.ids else ap.error("show needs SESSION")

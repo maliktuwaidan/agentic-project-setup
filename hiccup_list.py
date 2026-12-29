@@ -1,7 +1,7 @@
 """Which sessions the owner still sees in Claude Code. Shared by agent-hiccups and agent-clean (decision 47).
 
 The archived mark lives in the Desktop app, not on this server, so the agent hands over the app's own session list
-(session tool list_sessions, include_archived) with `agent-hiccups listed FILE`. Terminal and editor sessions have no
+(session tool list_sessions, include_archived) with `agent-hiccups listed`, from its transcript or a FILE. Terminal and editor sessions have no
 archive: they are in the list while the transcript exists. No safe match: "unknown", never audited and never deleted.
 """
 import collections, datetime, json, os, time
@@ -11,6 +11,38 @@ FRESH_S, NEAR_S = 3600, 120
 VISIBLE = ("visible", "unmarked")   # unmarked: written by a Claude Code that did not name the app; audited, not deleted
 WHY = {"archived": "archived in the Desktop app", "headless": "not in your session list (claude -p or SDK)",
        "unknown": "Desktop session: no match in a session list from the last hour", "unmarked": "cannot tell which app it is from"}
+
+
+def repo_root(cwd):
+    d = cwd
+    while d and d != os.path.dirname(d):
+        g = os.path.join(d, ".git")
+        if os.path.isfile(g):   # linked worktree: its sessions belong to the main checkout
+            with open(g, encoding="utf-8", errors="replace") as fh:
+                main, sep, _ = fh.read().strip().replace("gitdir: ", "", 1).partition("/.git/worktrees/")
+            main = os.path.normpath(os.path.join(d, main))   # git can write it relative
+            return main if sep and os.path.isdir(main) else d
+        if os.path.exists(g):
+            return d
+        d = os.path.dirname(d)
+    return cwd
+
+
+def inside(path, root):
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def peek_cwd(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                cwd = json.loads(line).get("cwd")
+            except (ValueError, AttributeError):
+                continue
+            if cwd:
+                return cwd
+    return ""
 
 
 def facts(path):
@@ -42,17 +74,53 @@ def stamp(v):
         return 0
 
 
-def save(text, archived=False):
-    """Keep the list of the Desktop app; archived: it was asked with include_archived. Returns its entries; raises ValueError when it is not one."""
+def save(text, archived=False, at=None):
+    """Keep the list of the Desktop app; archived: it was asked with include_archived; at: when the app gave it (default now). Returns its entries; raises ValueError when it is not one."""
     d = json.loads(text)
     d = d.get("sessions") if isinstance(d, dict) else d
     if not isinstance(d, list) or not all(isinstance(e, dict) and isinstance(e.get("isArchived"), bool) and e.get("cwd") for e in d):
         raise ValueError("every entry needs isArchived (true or false) and cwd")
     os.makedirs(os.path.dirname(LIST), exist_ok=True)
     with open(LIST + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"at": time.time(), "archived": archived, "sessions": d}, fh)
+        json.dump({"at": at or time.time(), "archived": archived, "sessions": d}, fh)
     os.replace(LIST + ".tmp", LIST)
     return d
+
+
+def newest(files):
+    """(time, rows) of the newest list the app's list_sessions tool gave in these transcripts, (0, []) when there is none.
+    Only that tool's results: an old list printed by another tool has a new time. A result without a time is skipped: its age is unknown."""
+    from hiccup_rules import text   # here, not at the top: agent-clean imports this module too
+    best, asked = (0, []), set()
+    for f in files:
+        for d in records(f):
+            c = (d.get("message") or {}).get("content")
+            for b in c if isinstance(c, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use" and str(b.get("name")).endswith("list_sessions"):
+                    asked.add(b.get("id"))
+                if b.get("type") != "tool_result" or b.get("tool_use_id") not in asked:
+                    continue
+                try:
+                    rows = json.JSONDecoder().raw_decode(text(b.get("content")).lstrip())[0]   # plain text can follow the array
+                except ValueError:
+                    continue
+                if isinstance(rows, list) and rows and all(isinstance(e, dict) and "sessionId" in e and "isArchived" in e for e in rows):
+                    best = max(best, (stamp(d.get("timestamp")), rows), key=lambda x: x[0])
+    return best
+
+
+def listed(files, project, archived):
+    """`listed` without a file: the newest list in the transcripts of this project, valid for 1 hour from when the app gave it."""
+    here, now = repo_root(os.path.realpath(project or os.getcwd())), time.time()
+    files = [f for f in files if now - os.path.getmtime(f) < FRESH_S]
+    at, rows = newest(f for f in files if (cwd := peek_cwd(f)) and inside(here, repo_root(cwd)))
+    has = any(e["isArchived"] is True for e in rows)
+    if now - at >= FRESH_S or archived and not has:
+        raise ValueError(f"no session list {'with archived sessions ' if archived else ''}from the last hour in this project's transcripts: "
+                         "ask the app for it, archived sessions included, or give FILE")
+    return save(json.dumps(rows), has, at), at
 
 
 def load():

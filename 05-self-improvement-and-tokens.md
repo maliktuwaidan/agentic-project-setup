@@ -203,9 +203,9 @@ agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per 
 |---|---|
 | `agent-hiccups scan [--project P] [--days N]` | analyse new or changed sessions (main + subagents), and every session once after an update that changes the rules; default every session, or `AGENT_RETRO_DAYS` |
 | `agent-hiccups pending [--project P] [--limit N] [--days N] [--count]` | sessions not audited, flagged first; default every session, or `AGENT_RETRO_SESSIONS` and `AGENT_RETRO_DAYS`; `--limit all` and `--days all` for one full run; a session changed in the last 10 minutes waits; `--count` ignores the limit |
-| `agent-hiccups listed <file>` | keep the Desktop app's session list (JSON) for 1 hour, so archived sessions are left out |
+| `agent-hiccups listed [<file> [--archived]]` | keep the Desktop app's session list for 1 hour, so archived sessions are left out; without a file: the newest list in this project's transcripts, 1 hour from when the app gave it |
 | `agent-hiccups show <id> [--around [N]]` | wall and active time, first edit, calls, tokens, findings with `file:line` evidence; a unique start of the id is enough; `--around` adds N cut transcript records before and after each evidence line (default 3, at most 20, about 40 KB in all) |
-| `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms |
+| `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms; a unique start of the id is enough |
 | `agent-hiccups triggers` | threshold, home (G, P, GP), sessions hit, false alarms, NOISY or DEAD |
 
 Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention: newest 8 audited details per repo, live hook files 30 days. Evidence is redacted like `agent-token-usage`.
