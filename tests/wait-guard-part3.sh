@@ -33,6 +33,19 @@ for c in 'git log | tail -5; date' 'make > f 2>&1' 'make | tail -5; date-gate.sh
   for a in "" a1; do bgx "$c" "$a"; [ -z "$out" ] && ok "allow ${a:-main}: $c" || no "allow ${a:-main}: $c -> $out"; done
 done
 bgx 'until [ -e f.done ]; do sleep 10; done; cat f' a1; [ -z "$out" ] && ok "allow: a subagent waits in the background" || no "background wait, subagent -> $out"
+echo "each refusal of a hidden exit code names the accepted form"
+names() { local r; r="$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$out" 2>/dev/null)"; [[ "$r" == *"hides its exit code"*'`set -o pipefail; <cmd> 2>&1 | tee <file>`'* && "$r" == *"$2"* ]] && ok "names the form: $1" || no "names the form: $1 -> $out"; }
+for a in "" a1; do
+  bgx 'make gate 2>&1 | tail -5' "$a"; names "${a:-main}, with a safe form" 'send it as it is:'
+  bgx 'make gate | head -5' "$a"; names "${a:-main}, generic text" ''
+  bgx 'make > o 2>&1; echo "exit $?" >> o; tail o' "$a"; names "${a:-main}, the code in the log of the job" ''
+  bgx 'make | tail -5; date' "$a"; names "${a:-main}, a date after it" ''
+  bgx 'pkill -f x; echo $?' "$a"; names "${a:-main}, with a kill by text" 'by text'
+  bgx "$(rep 400 'make; ')echo \$?" "$a"; names "${a:-main}, longer than safe() reads" ''
+done
+run 'sleep 90; make; echo $?'; names "main, with a wait in the foreground" 'completion notice'
+python3 -c 'import sys; print(open(sys.argv[1]).read().replace("\nmain()\n", "\ndef safe(cmd): raise TypeError\nmain()\n"))' "$KIT/wait-guard.py" > "$T/err.py"
+out="$(python3 "$T/err.py" < "$T/in.json")"; names "an error in safe()" ''
 echo "loop words are found in one pass"
 deny 'for i in 1 2; do until grep -q x f; do sleep 1; done; done'
 deny 'echo for a while; until grep -q x f; do sleep 1; done'

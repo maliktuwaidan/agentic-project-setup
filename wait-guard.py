@@ -76,8 +76,8 @@ READER = re.compile(   # no code worth keeping
 WAIT = ("Main session: do not wait in the foreground (a loop that sleeps, a long sleep, `tail --pid`, `tail -f`). Send the same command "
         "with run_in_background and end the turn with one line: the completion notice wakes you (token-cost section 3). A `tail -f` "
         "never ends by itself: put `timeout N` before it or add `--pid=N`. AGENT_WAIT_GUARD=0 turns this off.")
-MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `<cmd> > file 2>&1` alone, or "
-        "`set -o pipefail; <cmd> 2>&1 | tee file` (not with head), or `<cmd> > file 2>&1; rc=$?; tail file; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
+MASK = ("This background command hides its exit code, so a failure is reported as \"exit code 0\". Use `set -o pipefail; <cmd> 2>&1 | tee <file>` "
+        "(not with head) or `<cmd> > <file> 2>&1`, nothing after it, or `<cmd> > <file> 2>&1; rc=$?; tail <file>; exit $rc`. AGENT_WAIT_GUARD=0 turns this off.")
 LONG = "This command is too long to check: put it in a script file and run that. AGENT_WAIT_GUARD=0 turns this off."
 
 
