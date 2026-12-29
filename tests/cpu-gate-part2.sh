@@ -25,9 +25,27 @@ for c in 'A=r; grep -$A x /' 'B=R; ls -l$B /' 'A=r; grep -"$A" x /' 'A=r; grep "
   'PATH=/x; cat f' 'path=/x; cat f' 'IFS=x; cat f' 'LD_PRELOAD=/x/a.so; cat f' 'BASH_ENV=/x; cat f' 'ENV=/x; cat f' 'GIT_DIR=/x; git status' 'GREP_OPTIONS=x; grep a f' 'LS_COLORS=x; ls' 'PAGER=/x/a; git log -5' 'GIT_PAGER=/x/a; git log -5' 'GH_PAGER=/x/a; gh pr view 3' 'HOME=/x; git status' 'http_proxy=x; gh pr view 3' '_=x'; do
   setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, hidden by a variable, held: $c" || no "not held: $c: $out"
 done
+# more read-only parts, each with its own option allow list (measured on held calls: the forms that waited most)
+for c in "git grep -n -A22 'def first_request' HEAD -- '*.py' | cut -c1-260" 'cd /x && git status --short | head; git log --oneline -3; git ls-files a' 'cd /x && git status -sb | head -3; grep -c x f | tr -d a' 'cd /x && cat scripts/a.sh; cat b | sort | uniq -c' \
+  'git grep -lE "a|b" -- docs tests' 'git grep -n -e a -e b HEAD' 'git --no-pager -C /x grep -nI -m 5 a b' 'git ls-files' "git ls-files -s -- '*.sh' | wc -l" 'git merge-base --is-ancestor a HEAD && echo yes' 'git merge-base a b' 'git check-ignore -v a b' \
+  'git worktree list' 'git worktree list --porcelain | grep -c x' 'git remote -v' 'git remote' "git branch --list 'a/*' -v" 'git branch -r --contains HEAD' 'git branch --no-merged main' \
+  "tr '\\n' ' '" "cat f | tr -s ' ' | tr a-z A-Z" 'sort | uniq -c | sort -rn' 'cat f | uniq' 'command -v jq' 'command -v jq >/dev/null 2>&1 && echo ok' 'which -a jq git' 'df -h /x' "ss -ltnp 'sport = :80'" 'ss -s4; ss' 'diff a b' 'diff -qw -U3 a b | head' \
+  "printf '%s\\n' a -b" "printf '%-20s %5.1f%%\\n' \"\$F\" 3" 'printf =====' 'rtk bypass grep -n x f' 'rtk bypass git status --short; rtk bypass cat f' "$(printf 'cat a &&\n  cat b |\n  head')" 'cat a;'; do
+  setup 90; cmd "$c"; allowed && [ "$(sleeps)" = 0 ] && ok "busy, passes at once: $c" || no "cheap held: $c: $(sleeps) $out"
+done
+for c in 'git grep -O a' 'git grep -Ovim a' 'git grep -nO a' 'git grep --open-files-in-pager=/x/a a' 'git grep --op=/x/a a' 'git grep --no-index a /' 'git grep --textconv a' 'git grep --ext-grep a' 'git grep --untracked a' 'git grep -f a' 'git grep -r a' 'git grep a b c d' 'git grep -e a b c d e' 'git grep a $(git rev-list --all)' \
+  'git grep -e -Oa' 'A=O; git grep -$A x' 'git -c core.pager=/x/a grep a' 'git -c alias.x=!make ls-files' 'git ls-files -o' 'git ls-files -co --exclude-standard' 'git ls-files --eol' 'git merge-base --octopus a b' 'git merge-tree a b' 'git merge a' 'git check-ignore --stdin' 'git check-ignore --no-index a' \
+  'git worktree' 'git worktree add /x' 'git worktree list add' 'git worktree remove /x' 'git worktree prune' 'git remote update' 'git remote -v update' 'git remote show origin' 'git remote add a b' 'git remote prune a' 'git branch a' 'git branch -a b c' 'git branch --list a -D b' 'git branch --show-current a' 'git branch --merged a -m b' 'git branch --edit-description' \
+  'tr a b > c' 'tr --x a' 'tra a' 'uniq a b' 'uniq -c a b' 'uniq *' 'uniq a' 'uniq --group a' 'command make' 'command -p make' 'command -pv make -x' 'command' 'which --read-alias a' 'whichever a' 'df --output=x' 'dfx' 'ss -K dst a' 'ss -lK' 'ss -D a' 'ss -tE' 'ss -F a' 'ss --kill' \
+  'diff -r a /' 'diff -qr a /' 'diff --recursive a /' 'diff -l a b' 'diff --paginate a b' 'diff --to-file=a b' 'diff a b > c' 'diff a /dev/zero' "printf -v PATH a" "printf '%n' PATH" "printf '%99999999d' 1" "printf '%*d' 99999999 1" "printf '%.99999999d' 1" 'F=%99999999d; printf $F 1' 'printf a > b' 'printf' \
+  'rtk bypass make' 'rtk bypass test npm test' 'rtk bypass rtk test npm test' 'rtk bypass bypass cat a' 'rtk bypass --skip-env cat a' 'rtk bypass $F' 'rtk bypass find / -name a' "$(printf 'cat a &&\n  make')" "$(printf 'cat a |\n  sh')" 'cat a;; make' \
+  'awk 1 f' 'xargs cat' 'cat a | tee b' "sed 's/a/b/' f" 'timeout 5 cat a'; do
+  setup 90; AGENT_CPU_WAIT=0 cmd "$c"; denied && ok "busy, dangerous neighbour held: $c" || no "not held: $c: $out"
+done
 # the filter itself stays fast on 4000 characters: the forms that make a regex backtrack (limit 1 s here: a loaded test machine)
 rep() { printf "$1%.0s" $(seq "$2"); }
-for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a" "$(rep 'ps;' 1330)ps" "echo \"$(rep a 3980)(" "$(rep '"$a' 1300)" "grep$(rep ' -a' 1300) (" "ls$(rep ' -a' 1300) -" "cat -$(rep a 3900)" "cat $(rep '$a' 480)" "$(rep a 3900)=("; do
+for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a" "$(rep 'ps;' 1330)ps" "echo \"$(rep a 3980)(" "$(rep '"$a' 1300)" "grep$(rep ' -a' 1300) (" "ls$(rep ' -a' 1300) -" "cat -$(rep a 3900)" "cat $(rep '$a' 480)" "$(rep a 3900)=(" \
+  "git grep$(rep ' -n' 1300) -O" "git grep$(rep ' -e a' 780) -O" "git grep -- $(rep ' a' 1950) -" "git branch$(rep ' --list a' 390) -D" "tr$(rep ' a' 1950) -" "diff$(rep ' -U1' 950) -r" "printf $(rep '%%s' 1950)%n" "$(printf 'git ls-files -s -- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%s; ' $(seq 59))ps"; do
   setup 10; s=$(command date +%s%N); AGENT_CPU_MAX=100 AGENT_MEM_MAX=100 cmd "$c"; ms=$((($(command date +%s%N) - s) / 1000000))
   allowed && [ "$ms" -lt 1000 ] && ok "filter worst case ${c:0:12}: $ms ms" || no "filter slow ${c:0:12}: $ms ms $out"
 done
