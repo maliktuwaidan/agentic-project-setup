@@ -134,3 +134,39 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   What: accepted for now. These pass: `pgrep -f x | xargs --max-args 1 kill` (only short options with a value are known), a long sleep after an inner loop has ended, a kill started by `find -exec`, `flock`, `watch` or `coproc`. Refused by mistake: `ls !(a|killall)`.
   Rule: fix the long `xargs` options and the sleep after an inner loop with the next change of `wait-guard.py`; leave the rest, it is an accident guard.
   Kept 2026-12-29: needs a kit code change, not built yet.
+
+<!-- from server-9c11a1, synced 2026-12-29 -->
+- 2026-12-25 | gotcha | retro clean up, desktop session delete
+  What: The app refused to delete or archive four idle, finished sessions; the four were the ones with Remote Control on, the two without it were deleted at once.
+  Rule: Before the clean up, read `remoteControlActive` in the session list and ask the owner once to let you switch it off for the sessions to delete; still refused: look for a hung background command under that session's process (here a `grep` with an empty file list, 24 h). Renew the session list (`agent-hiccups listed`) right before the app delete, else `agent-clean` keeps the transcripts of the deleted sessions.
+- 2026-12-25 | gotcha | input limits for an untrusted-file parser
+  What: The first set of limits passed all tests, yet a stress run of files the limits accept crashed the VM (stack overflow) and an adversarial review found three more inputs of 11 to 45 s.
+  Rule: Before committing a limit on parser input, build the largest file it still accepts, one per limit, measure time and memory in a separate process, and cap recursion depth apart from total work.
+- 2026-12-25 | gotcha | systemd-run --scope around a sudo wrapper
+  What: A memory cap set with `systemd-run --scope` did not hold the process that a script started through sudo; two probes reached 1 GB over a 700 MB cap.
+  Rule: Put the memory guard inside the probe itself (ulimit or an RSS check), never only around a wrapper that uses sudo.
+- 2026-12-25 | gotcha | a byte cap taken for a time cap
+  What: A total-bytes cap on vector uploads was approved with "about 4 s", measured on dense files; the review then built files where 1 MB took 8 s, because the parser outlined each stroke and its time followed coordinate size, not bytes.
+  Rule: Before proposing a size cap as a time limit, read what the parser computes per element and time the input that is worst for that step, not only the densest one.
+- 2026-12-25 | gotcha | a precheck that copies a parser's rounding can be bypassed
+  What: A check meant to predict which arcs a parser would draw as nothing passed review and two fuzz seeds; a third seed still found a way past it, and the original crash came back. Giving the parser a larger stack and counting commands by kind closed it.
+  Rule: When a guard must predict a library's rounded result, do not mirror the arithmetic: bound the input by something exact (count, length) and give the library room for the worst case. Fuzz any guard with several seeds before calling it closed.
+- 2026-12-25 | gotcha | a size bound proven from the attributes the guard reads
+  What: A bound on nested viewport sizes passed two security reviews and a property test, but the parser also stores x + width as a 32-bit float; a far-off x made each level read back twice as wide, so 104 KB passed the limits and would have made 245 million curves.
+  Rule: Fuzz a parser guard with every attribute the parser reads on an element, not only those the guard reads, and compare the size the parser ends up with, not only the final count.
+- 2026-12-26 | gotcha | a finished fix left uncommitted in a worktree
+  What: A session wrote and tested a one-line bug fix, said "I'll open the PR", then ended on other work. The change sat uncommitted for 7 weeks; its branch looked merged (0 commits ahead), so a branch-only clean up would have dropped it with the worktree.
+  Rule: When clearing old worktrees, read each dirty diff and search the default branch for it before removal; never judge by commits ahead alone. A session that promises a PR later writes the open row down first.
+- 2026-12-29 | hiccup | E5, C9 parent woken by child sessions
+  What: Two parent sessions were woken 40 times by a chain of child sessions (child, its parent, the grandparent), about 4 of them with something the owner had to do; `detach_session` was never called. All ran before the linked-session rule of 2026-12-27.
+  Cost: about 2100 s, 10.7M tokens, 2 sessions (agent-hiccups)
+  Rule: Never build a second relay level: a child that starts its own child detaches it, and the grandparent is told nothing. Measure again after 2027-01-02.
+- 2026-12-29 | detector-gap | agent-hiccups
+  What: No trigger caught: (a) a context reminder followed by new agent starts in the same session; (b) a resume after a long pause that wrote over 150k tokens to cache again (4 times, 957k tokens); (c) a stopped or relaunched run of the same gate script.
+  Rule: new trigger: cache creation over 150k on a call that is not the first, threshold 1, home G. (a) and (c) after a second sighting.
+- 2026-12-29 | gotcha | `find ! -user X` names files that vanish
+  What: With `-ignore_readdir_race`, a file that vanished during the scan was still printed as another owner's: the failed stat makes `-user` false, so `! -user` is true (6 of 300 runs under heavy churn).
+  Rule: Put a positive stat test such as `-links +0` before a negated one in a `find` that runs beside other writers.
+- 2026-12-29 | detector-gap | tests/clean-test.sh, a check that never runs
+  What: `tests/clean-test.sh` calls `hasnt`, which that file does not define: "command not found" is printed, the check is not counted, the suite stays green.
+  Rule: Define `hasnt` there; a shell suite fails on "command not found" or on a wrong number of checks.
