@@ -3,6 +3,7 @@
 rules() runs after hiccup_rules' own rules on the same threads; its TRIGGERS rows join hiccup_rules.TRIGGERS.
 """
 import datetime, glob, hashlib, json, os, re
+import hiccup_gaps as hg
 
 
 def ts(v):
@@ -22,6 +23,7 @@ TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
     "E5": (5, "G", "relay-only turns (3 over 200k)"), "B5": (1, "G", "release sent over 200k context"),
+    **hg.TRIGGERS,
 }
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
@@ -241,6 +243,7 @@ def overlaps(threads, edit):
 
 
 def rules(threads, hit, out):
+    hg.rules(threads, hit, out)
     m = threads[0]
     for i, th in enumerate(threads):
         label = "main" if i == 0 else os.path.basename(th["path"])

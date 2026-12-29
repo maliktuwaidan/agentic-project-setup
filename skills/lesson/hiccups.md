@@ -29,7 +29,7 @@ Goal: fewer tokens and less time on the next request. `agent-hiccups` reads tran
 
 ## 3. Review-only types
 
-Script triggers, thresholds and hit counts: `agent-hiccups triggers`. These need judgment:
+Script triggers, thresholds and hit counts: `agent-hiccups triggers` (also a call the load gate refused, A15, and calls with no verdict, A16; "first edit" in `show` counts a file written by a shell command too). These need judgment:
 
 | ID | Hiccup | Look for |
 |---|---|---|
