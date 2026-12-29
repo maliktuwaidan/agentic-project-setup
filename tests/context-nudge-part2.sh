@@ -7,6 +7,8 @@ runst() { # runst <transcript> <tool_response JSON> [env...]
 detach() { jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | contains("detach_session") and (contains("Context is") | not))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ]; }
 S='Started session "Stand-in title" (session_id: local_00000000-1111-2222-3333-444444444444, name: stand-in). It runs on its own; you get a note here when its turn ends.'
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach && ok "started, string: one detach line" || no "started, string: ($rc) $out"
+grep -qF 'own worktree' <<<"$out" && grep -qF 'use_worktree' <<<"$out" && ok "detach line: a child to detach starts in its own worktree" || no "detach line, own worktree: $out"
+grep -qF 'refused: do not send it again' <<<"$out" && ok "detach line: a refused detach is not sent again" || no "detach line, refused: $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "${S/, name: stand-in/}" '[{type:"text",text:$s}]')"; detach && ok "started, block list, no name: detach line" || no "started, blocks: ($rc) $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '{content:[{type:"text",text:$s}]}')"; detach && ok "started, object: detach line" || no "started, object: ($rc) $out"
 runst "$T/under.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach && ok "started under 200k: detach line" || no "started under 200k: ($rc) $out"
