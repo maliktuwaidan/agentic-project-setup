@@ -1,29 +1,28 @@
 #!/bin/sh
 # agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU (decision 49). Memory low (over 70% in
 # use and under 1536 MB available, decision 54): a heavy run waits, a new agent or workflow is refused at once.
-#   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the
-#                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
-#                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
-#                            A command that only looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...)
-#                            or only reads cheaply (cat, head, tail, sed -n 5,9p, grep and ls without recursion, wc, stat,
-#                            sort without a file, jq without a glob, git status, git log, diff, show and gh <noun> view, list, checks with
-#                            plain options, a common script NAME=word alone) in every part passes at once, a plain $NAME as an
-#                            argument too, never in an option (but head -$N, tail -n$N);
-#                            a redirect to a file, $(...), a comment, /dev/, a loop, any other command or a doubt queues.
-#                            Before a real wait the kit's own guards beside this script see the call: one refuses it = no wait.
-#                            A wait is logged (cpu-holds.log). UserPromptSubmit: the first message of a conversation is
-#                            never held; over a limit it goes in with one line of context that says the server is busy
+#   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the queue,
+#       then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the model is told to send the
+#       call again, never to drop the task (decision 51). At once passes a command that in every part only
+#       looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...) or only reads cheaply: cat, head, tail, sed -n 5,9p,
+#       wc, stat, ss, df, which, diff, printf, grep and ls without recursion, sort, uniq and tr in a pipe, jq without a glob,
+#       git status, log, diff, show, grep, ls-files, the lists of branch, remote and worktree, gh <noun> view, list, checks,
+#       all with plain options, also after rtk bypass; a common script NAME=word alone; a plain $NAME as an argument, never
+#       in an option (but head -$N, tail -n$N). A redirect to a file, $(...), a comment, /dev/, a loop, any other command or
+#       a doubt queues. Before a wait the kit's guards beside this script see the call: one refuses it = no wait.
+#       A wait is logged (cpu-holds.log). UserPromptSubmit: the first message of a conversation is never held; over a
+#       limit one line of context says the server is busy
 #   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit)
 #   agent-cpu-gate run -- <cmd> [args...]
-#                            heavy runs (full tests, preflight, release), one at a time on the machine: flock on
-#                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), then the queue; waits up to
-#                            AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the command's own exit code
+#       heavy runs (full tests, preflight, release), one at a time on the machine: flock on AGENT_HEAVY_LOCK
+#       (/tmp/agent-heavy-run.lock), then the queue; waits up to AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the
+#       command's own exit code
 # The queue: one machine-wide flock (AGENT_GATE_LOCK, /tmp/agent-gate.lock) for every user and session. Only its holder
-# measures, and leaves when the server is free, so starts go one by one, about in order of arrival. A heavy run waits for
+# measures, and leaves when the server is free, so starts go one by one, about in order. A heavy run waits for
 # memory outside this lock. The kernel frees the lock of a process that dies. What already runs is never touched.
 # CPU = busy share of all cores (/proc/stat, not the load average). Memory = MemTotal - MemAvailable (/proc/meminfo).
 # Memory holds only what adds much of it (an agent, a workflow, a heavy run), never a plain shell command: the sessions
-# that wait are the ones that hold the memory, so their commands must go on for work to finish and free it.
+# that wait hold the memory, so their commands must go on to finish and free it.
 # Env (settings.json "env", kept on updates): AGENT_CPU_MAX=60 and AGENT_MEM_MAX=70 (percent; 100 turns one off),
 # AGENT_MEM_FREE_MIN=1536 (MB available; memory counts as low only under it; 999999 = the percent alone decides),
 # AGENT_CPU_WAIT=600 (seconds in the queue; at most 3500, the hook timeout is 3600).
@@ -133,9 +132,9 @@ waiting() { # processes in the queue, its head included
 case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
-    # 4th line "1": a Bash command made only of look, stop and cheap read commands (try: a jq with no regex says no).
-    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character inside them is !), a new line
-    # as ";", a plain $NAME or ${NAME} as ^ (no command word has one, so it passes only as an argument). What is left of a comment,
+    # 4th line "1": only look, stop and cheap read commands (try: a jq with no regex says no).
+    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character in them is !), a new line
+    # as ";", a plain $NAME or ${NAME} as ^ (in no command word, so it passes only as an argument). What is left of a comment,
     # an open quote, a quoted new line, $, a redirect or {a,b} queues. \u0027 is a single quote. (?<!x)x*: no quadratic rescan.
     # An assigned value is one plain word: no option, blank or glob (F=-r; grep $F). 5th line: the program name for the hold log, or "-"
     # A word that is or may become an option through a variable is unknown (grep -$A, ${D}r, an empty $X before -r): queues.
@@ -151,23 +150,32 @@ case "${1:-}" in
             (.v // "") + (.e // "") + (.s // "" | split("$") | join("!")) + (.d // "")
             | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%-]"; if (.v // "") != "" then "^" else "!" end))
         | gsub("(?<![;\\s])[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
-      def cheap: sub("^rtk (?!test )"; "") | (test("&|/dev(/|\\s|$)") | not)
+      # allow list, options too: git grep -O runs a program, uniq a b and ss -D write, printf %n sets a name, %99999999d has no
+      # end; git grep: 3 words before -- (each may be a revision, one more scan)
+      def args: "( [^ -][^ ]*)*$";
+      def cheap: sub("^rtk (bypass )?(?!test )"; "") | (test("&|/dev(/|\\s|$)") | not)
         and ((test(" (-[^ ]*\\^|\\^+-)") | not) or test("^(echo |(head|tail) -[nc]?\\^( [^ -][^ ]*)*$)")) and (
         test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq(?!.*[*?]))( |$)")   # jq reads about 90 MB per CPU second: no file glob
         or test("^" + name + "=(?!-)[\\w/.,:=+@%~-]*$")
         or test("^gh (pr|issue|run|release|repo|workflow|label|cache|variable|secret|gist|project|ruleset) (view|list|checks)(?!.* (-[a-zA-Z0-9]*w|--w(eb|atch)))( |$)")
-        or test("^sed -n [0-9]+(,([0-9]+|!))?p( [^ -][^ ]*)*$")
+        or test("^sed -n [0-9]+(,([0-9]+|!))?p" + args)
         or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")
         or test("^sort( -[bdfghkMnrsuVzt0-9,.:_!]+| [0-9,.]+)*$")
+        or test("^(tr( -[cCdst]+)*|uniq( -[cdiu]+)*$|which( -a)?|command -v|df( -[hiPT]+)*|ss( -[46aHlnpstux]+)*"
+          + "|diff( -([bBiNqsuwy]+|U ?[0-9]+))*)" + args)
+        or test("^printf (?!-)([^ %^]|%[0-9.-]{0,4}[bcdfqsuxX%])+( |$)")
         or test("^git( -C [^ ]+| --no-pager)* ((status|rev-parse)( |$)"
           + "|(diff|show|log(?!.* (--(stat|short|num|name|cached|staged|check)|-U)))"
           + "( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+"
           + "|-n|-n?[0-9]+|--(oneline|no-merges|decorate|no-color)?|--(format|pretty|date)=[^ ]*|[^ -][^ ]*))*$"
-          + "|branch( (-a|-r|-vv?|--all|--list|--remotes|--show-current|--merged|--no-merged))*$)"));
+          + "|branch( -a| -r| -vv?| --(all|remotes|show-current)| --(list|merged|no-merged|contains)( [^ -][^ ]*)*)*$"
+          + "|remote( -v)?$|worktree list( --porcelain| -v)*$"
+          + "|(grep( -[chHiIlLnoqvwEFP]+| -[ABCm] ?[0-9]+| -e [^ -][^ ]*)*( [^ -][^ ]*){0,3}( --|$)|ls-files( -[cdmstz]+)*( --)?"
+          + "|merge-base( --(is-ancestor|all))*|check-ignore( -[qv]+)*)" + args + ")"));
       (.tool_input.command // "" | if type == "string" then gsub("^\\s+|(?<!\\s)\\s+$"; "") else "" end) as $c
       | (try (($c | length) > 0 and ($c | length) <= 4000
-              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and ([splits(" *(\\|\\||&&|;|\\|) *")] | unique
-                | length <= 60 and all(cheap)))) catch false) as $p   # 60 different parts: each costs up to ten regexes
+              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and ([splits(" *(\\|\\||&&|;|\\|) *")] | unique - [""]
+                | length <= 60 and all(cheap)))) catch false) as $p   # 60 different parts: each costs up to 12 regexes
       | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end),
          (first($c | capture("^(rtk\\s+)?([\\w./~-]*/)?(?<w>[a-z][a-z0-9_.-]{0,30})(\\s|$)").w) // "-")] | join("\n")' 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
@@ -178,7 +186,7 @@ case "${1:-}" in
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available. First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again; on low memory a new agent is refused at once: do a small task yourself. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX" "$F"
       exit 0
     fi
-    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look, stop and cheap read commands: never held
+    [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look, stop, read: never held
     # agents sent together: a fresh sample each, so one start counts for the next; a shell command: CPU only (decision 54)
     quick=quick; case "$tool" in Agent|Workflow) quick= ;; *) NOMEM=1 ;; esac
     word="$(printf '%s\n' "$f" | sed -n 5p)"
@@ -220,5 +228,5 @@ case "${1:-}" in
     done
     { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,24s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,23s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
