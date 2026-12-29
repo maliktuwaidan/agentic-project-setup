@@ -1,5 +1,5 @@
-"""Synthetic transcripts for tests/hiccups-part2.sh: background-run notices and calls with no auto-mode verdict."""
-import json, os
+"""Synthetic transcripts for tests/hiccups-part2.sh: background-run notices and calls with no auto-mode verdict; the cases of part 3."""
+import json, os, sys, time
 from hiccup_fixtures import S
 
 
@@ -48,3 +48,67 @@ def runs(P, A, B0, live):
         w.say("done"); w.save(f"{P}/-a/{sid}.jsonl")
         with open(f"{live}/{sid}.jsonl", "w") as fh:
             fh.write(json.dumps(event) + "\n")
+
+
+# tests/hiccups-part3.sh runs this file: each case below is one session, analysed at once; it prints "same" or "want ..., got ...", a tab, the case
+def found(calls, joined=False, t0=None):
+    """Findings by trigger. A call: (command, result, failed[, text said before it[, more input; "tool" and "wait" are not input]])."""
+    from hiccup_rules import analyse
+    w = S("one", "/srv/x", t0 or time.time() - 7200); w.prompt("go")
+    for cmd, res, err, *rest in calls:
+        inp = dict(rest[1] if rest[1:] else {}, **({"command": cmd} if cmd else {}))
+        if rest and rest[0]:
+            w.say(rest[0])
+        w.call(inp.pop("tool", "Bash"), inp, res, err, inp.pop("wait", 10))
+        if joined:   # text and call in one message
+            w.lines[-2]["message"]["id"] = w.lines[-3]["message"]["id"]
+    w.say("ok"); w.save(sys.argv[1])
+    return {x["id"]: x for x in analyse(sys.argv[1])["findings"]}
+
+
+def same(good, got, what):
+    print("same" if good else f"got {got}", " ".join(what.split()), sep="\t")
+
+
+def want(tid, r, what, calls, **kw):
+    got = "y" if tid in found(calls, **kw) else "n"
+    same(got == r, got, f"{tid} {r}: {what}")
+
+
+def false_hits():
+    bad = "Exit code 1\nFAIL a"
+    for r, said in (("n", "Red run: the new cases come first."), ("n", "These must fail on the old code"), ("n", "I expect it to fail."), ("n", "Now the mutant"), ("n", "All should now go red"),
+                    ("y", "The test failed, I look again."), ("y", "This should not fail now."), ("y", "It must no longer fail"), ("y", "No case should fail"), ("y", "I don't expect it to fail"),
+                    ("y", "The script must fail when the log is missing."), ("y", "The red run is done, now all must pass"), ("y", "It passes on the old code")):
+        want("C2", r, said, [("npm test", bad, True, said)] * 2)
+    want("C2", "n", "text in the message of the call", [("npm test", bad, True, "The red step")] * 2, joined=True)
+    want("C2", "n", "announced in the description", [("npm test", bad, True, "", {"description": "New test, expected to fail"})] * 2)
+    want("C2", "y", "another call after the announcement", [("ls", "a", False, "The red step"), ("npm test", bad, True), ("npm test", bad, True)])
+    for r, cmd in (("n", "cd /srv/x && git log --oneline | grep 'a; npm test'"), ("n", "D=tests; cat $D/a.sh 2>&1; git -C /srv/x status"), ("n", "ls tests; echo \"n: $(grep -c 'a|b' f)\""),
+                   ("n", "cat <<'EOF'\nnpm test\nEOF\nls tests"), ("n", "gh pr view 7 --json checks | jq .test"), ("y", "cat a; npm test"), ("y", "ls tests & npm test"), ("y", "echo \"$(npm test)\""),
+                   ("y", "cat <(npm test)"), ("y", "git diff --check"), ("y", "rtk test npm test"), ("y", "sed -n -i 1p tests/a"), ("y", "echo 'x' |\nnpm test")):
+        want("C2", r, cmd, [(cmd, bad, True)] * 2)
+    for r, cmd, said in (("y", "npm test | tail -3", ""), ("n", "npm test | tail -3", "Expected to fail:"), ("n", "git log | head -3", ""), ("y", "git log; npm test | head -3", "")):
+        want("A13", r, f"{cmd} {said}", [(cmd, "error: x", False, said)])
+    for r, f in (("y", "/srv/x/a.py"), ("y", "/home/u/scratch-tools-x/a.py"), ("y", "/home/u/from-scratch/a.py"), ("n", "/home/u/scratchpad/a.py"), ("n", "/tmp/w/a.py")):
+        want("C6", r, f, [("", "ok", False, "", {"tool": "Write", "file_path": f})])
+    pr, url = "gh pr create --fill", "https://git.example.com/%s/pull/%d"
+    for r, what, a, b in (("y", "one repository", (pr, url % ("o/a", 1)), (pr, url % ("o/a", 2))), ("n", "two repositories", (pr, url % ("o/a", 1)), (pr, url % ("o/b", 1))),
+                          ("n", "two by --repo and -R", (pr + " --repo o/a", "ok"), (pr + " -R o/b", "ok")), ("y", "one by address and by -R", (pr, url % ("o/a", 1)), (pr + " -R o/a", "ok")),
+                          ("y", "both unknown", (pr, "ok"), (pr, "ok"))):
+        want("C12", r, what, [(*a, False), (*b, False)])
+
+
+def cost():
+    """The new patterns on 20,000 characters of the shapes that make a pattern quadratic."""
+    import hiccup_gaps as hg
+    t = time.time()
+    for s in ("\\\"", "<<a ", "$(", "$((", "a=b ", "echo ", "://a/", "-R ", "sh: ", "a/", "must ", "\"$(", "; ", "rtk ", "echo rc=$?;", "a: "):
+        s = s * (20_000 // len(s)); c = {"input": {"command": s, "description": s}, "res": s[:2000], "cmd": s, "line": 1}
+        hg.real(c, [{"line": 1, "tail": s[-500:], "tool": True}]); hg.repo(c)
+    same(time.time() - t < 2, f"{time.time() - t:.1f} s", "20,000 characters: no pattern is slow")
+
+
+if __name__ == "__main__":
+    for cases in (false_hits, cost):
+        cases()

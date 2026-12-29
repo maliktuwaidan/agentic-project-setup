@@ -248,7 +248,7 @@ def rules(threads, hit, out):
     for i, th in enumerate(threads):
         label = "main" if i == 0 else os.path.basename(th["path"])
         hit(out, "A13", [(c["ts"], c["line"], label, f"{c['cmd'][:60]} -> {c['res']}") for c in th["calls"] if c["name"] == "Bash"
-                         and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"])])
+                         and not c["err"] and MASKED.search(c["cmd"]) and not SEARCH.search(c["cmd"]) and ERRTXT.search(c["res"]) and hg.real(c, th["msgs"])])
         hit(out, "A14", [(c["ts"], c["line"], label, c["cmd"][:90]) for c in th["calls"] if c["name"] == "Bash"
                          and merge_after_wait(str(c["input"].get("command", "")))])   # raw: "cmd" has its newlines folded
         hit(out, "C11", [(x["ts"], x.get("tline", x["line"]), label, x["text"]) for x in th["msgs"] if RETRACT.search(x.get("text", ""))])
@@ -270,9 +270,9 @@ def rules(threads, hit, out):
         hit(out, "E5", [e for ctx, e in relay if ctx > RELAY_CTX], "over 200k", RELAY_BIG)
     asks = [p["line"] for p in m["prompts"] if not SYSMSG.search(p["text"]) and "[Request interrupted" not in p["text"]]
     per = {}
-    for c in m["calls"]:   # PRs opened between two owner requests
+    for c in m["calls"]:   # PRs opened between two owner requests, per repository
         if PR_OPEN.search(c["cmd"]):
-            per.setdefault(sum(1 for a in asks if a < c["line"]), []).append((c["ts"], c["line"], "main", c["cmd"]))
+            per.setdefault((sum(1 for a in asks if a < c["line"]), hg.repo(c)), []).append((c["ts"], c["line"], "main", c["cmd"]))
     for v in per.values():
         hit(out, "C12", v)
     rounds = {}

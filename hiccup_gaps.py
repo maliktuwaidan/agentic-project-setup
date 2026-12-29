@@ -14,15 +14,26 @@ MODE = r"""(?:mode\s*=\s*)?\\?["'][rbt]*[wax+][bt+]*\\?["']"""
 WRITES = re.compile(r"(?<!stdout)(?<!stderr)\.write\(|\bwrite_text\(|\.open\(\s*" + MODE + r"|\bopen\((?:[^()\n]|\([^()\n]*\))*?,\s*" + MODE)
 TARGET = re.compile(r"(?:(?<![\d<>=-])|(?<!\d)1)>>?(?!&)\s*(\S+)|^" + RUN + r"tee(?:\s+-\S+)*\s+([^\s<>-]\S*)")   # not 2>, -> or =>
 # no edit: a temp or scratch folder, a path in a variable (unknown place), the saved output of a run
-NO_EDIT = re.compile(r"^(?:/private)?/(?:var/)?(?:tmp|dev)(?:/|$)|(?:^|/)[\w.-]*scratch[\w-]*(?:/|$)|^\$|\.(?:log|out|done)$")
+NO_EDIT = re.compile(r"^(?:/private)?/(?:var/)?(?:tmp|dev)(?:/|$)|(?:^|/)[._]?scratch(?:pad)?(?:/|$)|^\$|\.(?:log|out|done)$")   # not a project named scratch-x
 
 
-def shell_write(c):
-    """True when a shell call that ran writes a file. shortcut: a > b inside [[ ]] or (( )) counts too, tighten when it false-alarms."""
-    from hiccup_more import HEREDOC, QUOTED, REFUSED   # here, not at the top: hiccup_more imports this module
-    if c["name"] != "Bash" or c["err"] and (REFUSED.match(c["res"]) or GATE.match(c["res"])):
-        return False
-    held = []   # quoted text and heredocs, put aside: a > or a sed -i in them is only text
+def scratch(path, cwd):
+    """C6: a file in a temp or scratch folder, unless the session works in that folder: then it is the project."""
+    return bool(NO_EDIT.search(path)) and not path.startswith(cwd.rstrip("/") + "/")
+
+
+def text(c):
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return " ".join(text(x.get("text") or x.get("content") or "") for x in c if isinstance(x, dict))
+    return ""
+
+
+def aside(cmd):
+    """(command without comments, texts put aside, function that puts them back): quoted text and heredocs, a > or a ; in them is only text."""
+    from hiccup_more import HEREDOC, QUOTED   # here, not at the top: hiccup_more imports this module
+    held = []
 
     def hold(s):
         held.append(s)
@@ -30,8 +41,64 @@ def shell_write(c):
 
     def full(s):
         return re.sub("\0(\\d+)\0", lambda m: full(held[int(m[1])]), s)
-    cmd = HEREDOC.sub(lambda m: f"{hold(m[0])}{m[3]}\n", str(c["input"].get("command", "")).replace("\\\n", " ").replace("\0", ""))
-    cmd, away = re.sub(r"(?<!\S)#[^\n]*", "", QUOTED.sub(lambda m: hold(m[0]), cmd)), False   # away: after a cd to such a folder
+    cmd = HEREDOC.sub(lambda m: f"{hold(m[0])}{m[3]}\n", cmd.replace("\\\n", " ").replace("\0", ""))
+    return re.sub(r"(?<!\S)#[^\n]*", "", QUOTED.sub(lambda m: hold(m[0]), cmd)), held, full
+
+
+# C2, A13, A17: commands that only look; not one whose exit code is a check (git diff --check), not a test run through rtk
+LOOK = re.compile(r"(?!.*\brtk\s+test\s)(?!.*\s--(?:check|exit-code|exit-status)\b)" + RUN + r"(?:(?:cat|head|tail|[ef]?grep|rg|ls|wc|cut|sort|uniq|tr|jq|stat|date|echo|printf|cd|test|\[\[?|true|ps|free"
+                  r"|sed\s+-n(?!.*\s-(?:\w*i|-in-place))|git(?:\s+-C\s+\S+|\s+--no-pager)*\s+(?:status|log|diff|show|grep|rev-parse|branch|ls-files)"
+                  r"|gh\s+\w+\s+(?:view|list|checks)|agent-cpu-gate\s+status)(?=\s|$)|\w+=\S*\s*$)")
+SUB = re.compile(r"\$\(\([^()]*\)\)|\$\(([^()`]*)\)")   # $((sum)) or $(commands)
+LOOK_CAP = 4000   # a longer command is not judged: the patterns above can cost quadratic time
+
+
+def looks(cmd):
+    """True when every command in this command line only reads or prints: its exit code is the last grep or git, not a failed check."""
+    if len(cmd) > LOOK_CAP:
+        return False
+    cmd, held, _ = aside(cmd)
+    live = [cmd] + [s for s in held if not re.match(r"'|<<-?\s*['\"]", s)]   # the shell runs a $( ) in "..." and in an open heredoc too
+    if any(re.search(r"\$\(|`", SUB.sub("", s)) for s in live):
+        return False
+    parts = [p for p in re.split(r"[;\n()|&]+", re.sub(r"\d*>&\d?|&>", ">", SUB.sub("x", cmd))) if p.strip()]
+    return bool(parts) and all(LOOK.match(p) for p in parts) and all(looks(r) for s in live for r in SUB.findall(s) if r.strip())
+
+
+# the agent says that the next run is meant to fail: a short list of clear words, no negation before them, no end of the red step after them
+MEANT = re.compile(r"\b(?:(?:expect(?:ed|ing|s)?(?: (?:it|this|them|these|both|all))?(?: to)?|should|must) (?:(?:now|still|all|both|to) )*(?:fail|(?:go |be )?red)\b"
+                   r"(?! (?:if|when|unless|on (?!the old)|for|with an? |closed|loud|open|fast|safe))"   # "must fail when X": what the code does, not this run
+                   r"|red (?:run|step|first)\b|fails? first\b|mutants?\b|mutation run\b|on the old code\b)", re.I)
+UNMEANT = re.compile(r"n't\b|\b(?:not?|none|nothing|never|neither|nor|without|if|pass(?:es|ed)?|green)\b", re.I)
+OVER = re.compile(r"\b(?:green|pass(?:es|ed)?|done|confirmed|killed|fixed|failed)\b", re.I)
+
+
+def meant(c, msgs):
+    """True when the text just before this call (no other call between), or its description, says it is meant to fail."""
+    i = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i]["line"] <= c["line"]), -1)
+    if i > 0 and not msgs[i].get("tail") and not msgs[i - 1]["tool"]:
+        i -= 1
+    said = (msgs[i].get("tail", "") if i >= 0 else "", str(c["input"].get("description", ""))[:500])
+    return any(not UNMEANT.search(re.split(r"[.,;:!?\n(]", s[:m.start()])[-1]) and not OVER.search(s, m.end()) for s in said for m in MEANT.finditer(s))
+
+
+def real(c, msgs):
+    """C2, A13: a failure that counts: not one of a command that only looks, not one the agent announced."""
+    return not looks(str(c["input"].get("command", ""))) and not meant(c, msgs)
+
+
+def repo(c):
+    """C12: owner/repo of the pull request a call opened: from the address in its result, else from --repo or -R, else ''."""
+    m = re.findall(r"://[^\s/]+/(\S+?)/(?:-/)?(?:pulls?|merge_requests)/\d", c["res"]) or re.findall(r"\s(?:--repo|-R)[\s=]+[\"']?([\w./:-]+)", c["cmd"])
+    return "/".join(m[-1].split("/")[-2:]).lower() if m else ""
+
+
+def shell_write(c):
+    """True when a shell call that ran writes a file. shortcut: a > b inside [[ ]] or (( )) counts too, tighten when it false-alarms."""
+    from hiccup_more import REFUSED
+    if c["name"] != "Bash" or c["err"] and (REFUSED.match(c["res"]) or GATE.match(c["res"])):
+        return False
+    (cmd, _, full), away = aside(str(c["input"].get("command", ""))), False   # away: after a cd to such a folder
     for part in re.split(r"[;\n()|]|&&", cmd):
         if TOOL.match(part) or SCRIPT.match(part) and WRITES.search(full(part)):
             return True

@@ -151,3 +151,7 @@ got = [x["id"] for x in one("editrule", writes[0])["findings"]]; say(got == [], 
 PY
 )
 GAP scan >/dev/null; has "$(GAP show edit0)" "first edit after 30 s" "show prints it"
+
+echo "false hits, the queue wait of a slow call, a failure hidden in a good call (cases: hiccup_runs.py)"
+while IFS=$'\t' read -r r what; do [ "$r" = same ] && ok "$what" || no "$what ($r)"; done < <(
+  XDG_STATE_HOME="$T/one/state" PYTHONPATH="$KIT:$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 "$KIT/tests/hiccup_runs.py" "$T/one/s.jsonl" 2>&1)
