@@ -150,3 +150,32 @@ echo "rowz-1111-aa: rotate key" > "$T/open.md"; before="$(all_)"
 out="$(C sessions rowz exac-1 --yes --open-saved "$T/open.md"; echo "exit $?")"
 has "$out" '^DELETED +rowz-1111-aa  ' "--open-saved: judged by the full id"; has "$out" '^DELETED +exac-1  ' "an exact id wins over a longer one"; has "$out" '^exit 0$' "both deleted: exit 0"
 if [ "$(all_)" = "$(grep -v -e /rowz-1111-aa -e '/exac-1\.' <<<"$before")" ]; then ok "the longer id stays"; else no "not only the two named are gone"; fi
+
+echo "== a start counts only when every source of ids was read"
+D="$HOME/.claude/projects"; X="$XDG_STATE_HOME/agent-stack/hiccups"
+python3 - "$D" "$R" "$X/repo-x/index.json" <<'PY'
+import datetime, json, os, sys, time
+D, R, idx = sys.argv[1:]; now = time.time() - 7200; rows = json.load(open(idx)); os.mkdir(D + "/shut")
+for f in ("p/lock-1111.jsonl", "shut/lock-2222.jsonl", "p/live-1111.jsonl", "p/curr-1111.jsonl", "p/orph-1111.jsonl", "p/orph-1111.orphaned-1.jsonl", "p/supr-1111.jsonl", "p2/supr-2222.jsonl.superseded-1"):
+    open(f"{D}/{f}", "w").write(json.dumps({"type": "assistant", "cwd": R, "gitBranch": "main", "message": {"content": [{"type": "text", "text": "ok"}]}}) + "\n"); os.utime(f"{D}/{f}", (now, now))
+    if f.startswith("p/"):   # agent-hiccups indexes a file under its name without .jsonl
+        rows[f[2:-6]] = {"mtime": now, "app": "cli", "cwd": R, "end": now, "titles": [f], "audited": True, "audited_on": str(datetime.date.today()), "repo": R}
+json.dump(rows, open(idx, "w"))
+PY
+start_ "start shared with a session that has only a superseded copy" '^KEEP +supr  ambiguous.*: supr-1111, supr-2222$' supr
+has "$(C sessions orph)" '^DELETE +orph-1111  ' "an indexed orphaned copy is the same session, not a second one"
+echo '[{"sessionId": "live-2222", "cwd": "/", "status": "idle"}, {"cwd": "/"}]' > "$HOME/agents.json"
+start_ "start shared with an open session that has no transcript yet" '^KEEP +live  ambiguous.*: live-1111, live-2222$' live
+cp "$T/agents.bak" "$HOME/agents.json"
+CLAUDE_CODE_SESSION_ID=curr-2222 start_ "start shared with the running session that has no transcript yet" '^KEEP +curr  ambiguous.*: curr-1111, curr-2222$' curr
+mv "$D/shut" "$T/shut"; ln -s "$T/nowhere" "$D/shut"
+start_ "a project folder that is a broken link" '^KEEP +lock  cannot read .*/projects/shut\b' lock
+rm "$D/shut"; mkdir "$X/repo-bad"; echo '{' > "$X/repo-bad/index.json"
+start_ "an index that cannot be read" '^KEEP +lock  cannot read .*/repo-bad/index.json\b' lock
+rm -r "$X/repo-bad"; mv "$T/shut" "$D/shut"
+if [ "$(id -u)" = 0 ]; then echo "  SKIP a project folder of mode 000: root can read it"; else
+  chmod 000 "$D/shut"
+  start_ "a project folder that cannot be read" '^KEEP +lock  cannot read .*/projects/shut\b' lock
+  has "$(C sessions lock-1111 --yes)" '^DELETED +lock-1111  ' "the exact id still works beside it"
+  chmod 700 "$D/shut"; yes_ "the session in that folder stays" test -f "$D/shut/lock-2222.jsonl"
+fi

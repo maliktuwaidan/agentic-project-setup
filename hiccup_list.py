@@ -4,13 +4,13 @@ The archived mark lives in the Desktop app, not on this server, so the agent han
 (session tool list_sessions, include_archived) with `agent-hiccups listed`, from its own transcript or a FILE. Terminal and editor sessions have no
 archive: they are in the list while the transcript exists. No safe match: "unknown", never audited and never deleted.
 """
-import collections, datetime, glob, json, math, os, re, time
+import collections, datetime, json, math, os, time
 
 LIST = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "desktop-sessions.json")
 FRESH_S, NEAR_S = 3600, 120
 LIST_TOOL = "mcp__ccd_session_mgmt__list_sessions"   # the full name: another server can have a tool of the same last part
 SESSION_ID = r"[0-9A-Za-z_-]{2,64}"   # agent-clean puts an id into file patterns: no glob character, no path
-VISIBLE = ("visible", "unmarked")  # unmarked: written by a Claude Code that did not name the app; audited, not deleted
+VISIBLE = ("visible", "unmarked")   # unmarked: written by a Claude Code that did not name the app; audited, not deleted
 WHY = {"archived": "archived in the Desktop app", "headless": "not in your session list (claude -p or SDK)",
        "unknown": "Desktop session: no match in a session list from the last hour", "unmarked": "cannot tell which app it is from"}
 
@@ -28,26 +28,6 @@ def repo_root(cwd):
             return d
         d = os.path.dirname(d)
     return cwd
-
-
-def full_ids(names, indexed, projects):
-    """(full ids of the named sessions, each once; 1 when a name was refused, its KEEP line is printed).
-    An exact id wins, else a start of 4 characters or more that one session has, audited or not."""
-    # up to the first dot: X.orphaned-1.jsonl and X.jsonl.superseded-1 belong to session X
-    known = {*indexed, *(os.path.basename(f).split(".")[0] for f in glob.glob(os.path.join(projects, "*", "*.jsonl*")))}
-    ids, bad = {}, 0
-    for n in names:
-        hits = [n] if n in known else sorted(k for k in known if k.startswith(n))
-        why = ("too short: give at least 4 characters of the id" if len(n) < 4 and n not in known else
-               "unknown id" if not hits else
-               f"ambiguous, {len(hits)} sessions match: {', '.join(hits)}" if len(hits) > 1 else
-               "" if re.fullmatch(SESSION_ID, hits[0]) else f"only {hits[0]!r} matches, not a session id")
-        if why:
-            bad = 1
-            print(f"KEEP     {n}  {why}")
-        else:
-            ids[hits[0]] = True
-    return list(ids), bad
 
 
 def jload_text(p):

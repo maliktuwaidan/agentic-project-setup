@@ -243,7 +243,7 @@ def sessions(o):
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
     only, repos, entries = Repo(o.project) if o.project else None, {}, hl.load()
-    ids, rc = hl.full_ids(o.names, rows, os.path.join(CLAUDE, "projects"))
+    ids, rc = cg.full_ids(o.names, [CURRENT, *(a.get("sessionId") for a in known)], os.path.join(CLAUDE, "projects"))
     ids = ids if o.names else sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and (not only or belongs(r.get("repo"), only)))
     saved = saved_text(o, set(ids), known)
     for sid in ids:
