@@ -65,6 +65,7 @@ Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8
 - **MAIN-7.3** In: a request is done and context is over 200k, or a release or `/retro` comes next. Do: offer a fresh session that reads only the state or plan file. Check: before the next request.
 - **MAIN-7.4** In: a plan task is finished. Do: `graphify update .`, only then. Check: exit 0.
 - **MAIN-7.5** In: writing project rules. Do: pointers, not content; never import large docs. Check: `agent-token-audit`.
+- **MAIN-7.6** In: a background command whose result you will read. Do: `set -o pipefail; <cmd> 2>&1 | tee <file>`, never a trailing `echo $?` or `| tail`. Check: the exit code is the command's. Why: 2026-12-29, one refused and resent command in each of 15 sessions, about 3M tokens.
 
 ## 8. Lessons
 
