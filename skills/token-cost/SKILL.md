@@ -44,7 +44,7 @@ These steps beat a plugin skill's advice on agent size, briefs, resume and paral
 - **TOK-2.18** In: the first brief of a change that gets a review. Do: say what the reviewer will block on. Check: the brief has that list.
 - **TOK-2.19** In: the reviewer blocks the same mechanism a second time. Do: change the design before the next fix (list what is safe, not what is dangerous). Check: the fix brief names the new design.
 - **TOK-2.20** In: a change that a reviewer agent reads. Do: the main session reads `git diff --stat` and the findings, never the full diff; a finding in doubt: only its lines. Check: no full diff in the main context.
-- **TOK-2.21** In: before proposing or starting a session, or a review after a hand-over. Do: look for the same item in the running sessions (session list, `TOOLS.md` part 1), the worktree list, the fetched default branch and the open pull requests with their review comments. A running session has it: message that one, start nothing. It landed, or this head has its review: drop the item. Check: the proposal or brief names what was looked at.
+- **TOK-2.21** In: before proposing or starting a session, or a review after a hand-over. Do: look for the same item in the running sessions (session list, `TOOLS.md` part 1), the worktree list, the fetched default branch and the open pull requests with their review comments. Another running session has it: message that one, start nothing. It landed, or this head has its review: drop the item. Check: the proposal or brief names what was looked at.
 
 ## 3. Checks, ships and repeated runs
 
