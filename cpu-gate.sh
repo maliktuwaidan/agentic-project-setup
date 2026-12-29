@@ -69,8 +69,9 @@ cpu_pct() { # cpu_pct [quick]   quick: no 2 s sample when this user's last one i
 keep() { { mkdir -p "${LAST%/*}" && echo "$(now) $1 $2" >"$LAST.$$" && mv -f "$LAST.$$" "$LAST"; } 2>/dev/null; echo "$2"; }
 
 over() { # over [quick]   true while a limit is passed; sets C, M and F ("?" = cannot be read)
-  mem_look; C='?'
+  C='?'
   [ "$MAX" -ge 100 ] || C="$(cpu_pct "${1:-}")" || C='?'
+  mem_look   # after the 2 s CPU sample: a value read before it is old when it decides
   cpu_over || mem_low
 }
 cpu_over() { [ "$C" != '?' ] && [ "$C" -gt "$MAX" ]; }
@@ -104,7 +105,7 @@ hold() { # hold <tool> <program> started|held   logs the wait since the queue wa
     && tail -n +"$(($(wc -l <"$HOLDS") / 2 + 1))" "$HOLDS" >"$HOLDS.$$" && mv -f "$HOLDS.$$" "$HOLDS" ) 2>/dev/null || :
 }
 
-admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit after the wait; 2 = memory alone, at once; sets C, M, F
+admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit after the wait; 2 = memory alone is low; sets C, M, F
   end=$(($(now) + $1)); C='?'; M='?'
   [ "$MAX" -lt 100 ] || [ "$MMAX" -lt 100 ] || return 0
   lockfile "$LOCK"
@@ -113,7 +114,7 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
   how="${2:-}"; r=0
   if ! flock -n 9; then
     waits; from=$(now)
-    flock -w "$1" 9 || { over quick || :; exec 9<&-; return 1; }
+    flock -w "$1" 9 || { r=1; ! over quick || cpu_over || r=2; exec 9<&-; return "$r"; }
     [ $(($(now) - from)) -le 5 ] || how=   # a real wait: a fresh sample, so a full queue does not start all at once
   fi
   while over "$how"; do

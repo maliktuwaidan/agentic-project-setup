@@ -80,6 +80,18 @@ setup 90; mem 90; hook Agent; denied && [ "$(sleeps)" = 30 ] && grep -q 'waited 
 setup 10; "$T/bin/mem" 90; s=$SECONDS; out="$(echo '{"hook_event_name":"PreToolUse","tool_name":"Agent"}' | timeout 9 sh "$KIT/cpu-gate.sh" hook)"; rc=$?
 denied && [ $((SECONDS - s)) -lt 5 ] && ok "refused at once in real time: $((SECONDS - s)) s with the default AGENT_CPU_WAIT" || no "real time: rc $rc, $((SECONDS - s)) s $out"
 
+# memory changes during the 2 s CPU sample: the value after the sample decides, never the one before it
+turn() { setup 10; "$T/bin/mem" "$1"; echo "$2" > "$T/mplan"; }   # turn <percent before the sample> <percent after it>
+turn 20 90; hook Agent; denied && [ "$(sleeps)" = 1 ] && grep -q 'memory 90% (limit 70%)' <<<"$out" && ok "memory falls during the sample: agent refused" || no "stale memory, agent: $(sleeps) $out"
+turn 20 90; rm -f "$T/ran"; out="$(AGENT_HEAVY_WAIT=0 AGENT_HEAVY_LOCK="$T/heavy4.lock" gate run -- touch "$T/ran" 2>&1)"; rc=$?
+[ "$rc" = 75 ] && [ ! -e "$T/ran" ] && grep -q 'memory 90%' <<<"$out" && ok "memory falls during the sample: the heavy run does not start" || no "stale memory, run: rc $rc $out"
+turn 90 20; hook Agent; allowed && [ "$(sleeps)" = 1 ] && ok "memory is freed during the sample: agent not refused" || no "stale memory, refusal: $(sleeps) $out"
+# the wait for the queue lock runs out: the text names the limit that is passed
+flock "$T/gate.lock" /bin/sleep 20 & holder=$!
+command sleep 0.3; setup 10; mem 90; AGENT_CPU_WAIT=1 hook Agent; denied && grep -q "$WAY" <<<"$out" && ! grep -q 'waited' <<<"$out" && ok "queue lock never free, memory alone low: the memory text" || no "lock wait, memory: $out"
+setup 90; mem 90; AGENT_CPU_WAIT=1 hook Agent; denied && grep -q 'waited 1 s in the queue' <<<"$out" && ok "queue lock never free, CPU over too: the queue text" || no "lock wait, CPU: $out"
+pkill -P "$holder" 2>/dev/null; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+
 # a heavy run that waits for memory: real processes and time; it keeps the heavy-run lock, never the start queue
 setup 10; "$T/bin/mem" 90; export AGENT_CPU_MAX=100 AGENT_HEAVY_LOCK="$T/heavy3.lock"; rm -f "$T/ran"
 sh "$KIT/cpu-gate.sh" run -- touch "$T/ran" 2>/dev/null & runner=$!
