@@ -112,7 +112,7 @@ def read(path):
                         c = by_id.get(b.get("tool_use_id")) if isinstance(b, dict) else None
                         if c:
                             body = text(b.get("content"))
-                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
+                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000], hid=hg.hidden(c, body),
                                      rhash=hm.res_hash(b.get("content"), body), prev=c.get("prev", last))   # a result stored twice keeps its first
                             last = t or last
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}

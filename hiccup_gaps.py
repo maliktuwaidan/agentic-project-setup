@@ -1,7 +1,8 @@
 """hiccup_gaps: detections added from the 2026-12-29 retro. Imported by hiccup_more; its TRIGGERS rows join hiccup_rules.TRIGGERS."""
 import functools, os, re
 
-TRIGGERS = {"A15": (1, "G", "refused by the CPU gate"), "A16": (2, "G", "calls with no verdict, to send again")}
+TRIGGERS = {"A15": (1, "G", "refused by the CPU gate"), "A16": (2, "G", "calls with no verdict, to send again"),
+            "A17": (1, "GP", "failure hidden in a good call")}
 # A15: from the start of the result, after the hook prefix at most: another hook that quotes the text, or a file that holds it, does not count
 GATE = re.compile(r"\s*(<\w+>\s*)?(PreToolUse:\S+ hook error: )?CPU gate: (waited \d+ s in the queue|not started, memory is low)")
 
@@ -111,6 +112,37 @@ def real(c, msgs):
     return not looks(str(c["input"].get("command", ""))) and not meant(c, msgs)
 
 
+# A17: a shell's own message at the start of a line; a printed exit code (label and value) and the commands whose exit 1 is no failure
+NOT_FOUND = re.compile(r"^(?:\S+: (?:eval: )?line \d+|(?:\S*/)?(?:ba|z)?sh(?::\d+)?|\(eval\):\d+): (?:command not found: \S+|\S+: command not found)\.*[ \r]*$", re.M)
+PRINTS = re.compile(RUN + r"(?:echo|printf)\s")
+CODE = re.compile(r"\b((?:rc|ret|status|exit(?:[ _-]?(?:code|status))?)(?: ?[=:] ?| ))(?:\$\?|\$\{?(?:PIPESTATUS|rc|ret|code|status|st|ec|e|r|s|x)\b|%[ds])", re.I)
+QUIET = re.compile(RUN + r"(?:(?:if|!|\{)\s+)*(?:git(?:\s+-C\s+\S+)?\s+(?:diff|grep)|[efz]?grep|rg|diff|cmp)\s")
+
+
+def hidden(c, body):
+    """A17: what shows a failure in the whole result of a call that did not fail: a "command not found", or an exit code the command printed; else ""."""
+    if c["name"] != "Bash" or body.startswith("Exit code "):
+        return ""
+    if m := NOT_FOUND.search(body):
+        return m[0].strip()
+    cmd = str(c["input"].get("command", ""))
+    if "$?" not in cmd and "PIPESTATUS" not in cmd or len(cmd) > LOOK_CAP:
+        return ""
+    (cmd, _, full), prints, before = aside(cmd), {}, ""   # prints: label -> for each print, whether a grep or diff ran just before it
+    for part in re.split(r"[;\n()|&]+", re.sub(r"\d*>&\d?|&>", ">", cmd)):
+        if PRINTS.match(part):
+            for m in CODE.finditer(full(part)):
+                prints.setdefault(m[1], []).append(bool(QUIET.match(before)))
+        elif part.strip() and not re.match(r"\s*\w+=\S*\s*$", part):
+            before = part
+    for label, quiet in prints.items():
+        shown = list(re.finditer(r"(?<![\w$-])" + re.escape(label) + r"(\d{1,3})\b", body))
+        for i, m in enumerate(shown):
+            if int(m[1]) and not (int(m[1]) == 1 and (quiet[i] if len(shown) == len(quiet) else any(quiet))):   # a loop prints more: any
+                return m[0]
+    return ""
+
+
 def repo(c):
     """C12: owner/repo of the pull request a call opened: from the address in its result, else from --repo or -R, else ''."""
     m = re.findall(r"://[^\s/]+/(\S+?)/(?:-/)?(?:pulls?|merge_requests)/\d", c["res"]) or re.findall(r"\s(?:--repo|-R)[\s=]+[\"']?([\w./:-]+)", c["cmd"])
@@ -139,3 +171,6 @@ def rules(threads, hit, out):
     each = [(c, "main" if i == 0 else th["path"].rsplit("/", 1)[-1], kind) for i, th in enumerate(threads) for kind in ("calls", "unjudged") for c in th[kind]]
     hit(out, "A15", [(c["ts"], c.get("rline") or c["line"], label, c["res"]) for c, label, _ in each if c["err"] and GATE.match(c["res"])])
     hit(out, "A16", [(c["ts"], c["line"], label, c["cmd"] or c["file"] or c["name"]) for c, label, kind in each if kind == "unjudged"])   # whole session
+    for i, th in enumerate(threads):
+        hit(out, "A17", [(c["ts"], c.get("rline") or c["line"], "main" if i == 0 else th["path"].rsplit("/", 1)[-1], f"{c['hid']} <- {c['cmd'][:80]}")
+                         for c in th["calls"] if c.get("hid") and not c["err"] and real(c, th["msgs"])])

@@ -115,16 +115,29 @@ def queue_wait():
         same(got == text + cmd, got, f"A8 evidence: {what}")
 
 
+def hidden():
+    bash, both = "bash: line 3: bc: command not found", "npm test; echo rc=$?; diff a b; echo rc=$?"
+    for r, cmd, res in (("y", "echo 1 | bc; npm run x", bash + "\nok"), ("y", "make x", "/bin/bash: bc: command not found"), ("y", "make x", "a\nzsh: command not found: bc"), ("y", "make x", "(eval):1: command not found: bc"),
+                        ("y", "make x", "./run.sh: line 12: bc: command not found"), ("y", "make far", "x\n" * 3000 + bash), ("n", "make x", "a.log:3: " + bash), ("n", "make x", "the error command not found"),
+                        ("n", "cat run.log", bash), ("n", "git show HEAD:run.log | head -5; echo rc=$?", "rc=1"),
+                        ("y", "npm test; echo rc=$?", "FAIL\nrc=2"), ("y", "npm test; rc=$?; echo \"exit code: $rc\"", "exit code: 1"), ("y", "npm test | tail -1; printf 'rc=%s\\n' \"${PIPESTATUS[0]}\"", "rc=1"),
+                        ("n", "npm test; echo rc=$?", "rc=0"), ("n", "npm test", "rc=1"), ("n", "npm ci; diff a b; echo rc=$?", "rc=1"), ("y", "npm ci; diff a b; echo rc=$?", "rc=2"),
+                        ("n", "npm ci; grep -E 'a|b' f 2>&1; r=$?; echo \"rc=$r\"", "rc=1"), ("y", both, "rc=1\nrc=1"), ("n", both, "rc=0\nrc=1"), ("y", "grep a f; npm test; echo rc=$?", "rc=1")):
+        want("A17", r, f"{cmd} -> {res[-40:]}", [(cmd, res, False)])
+    want("A17", "n", "a call that failed", [("make x", bash, True)])
+    want("A17", "n", "announced", [("npm test; echo rc=$?", "rc=1", False, "Expected to fail:")])
+
+
 def cost():
     """The new patterns on 20,000 characters of the shapes that make a pattern quadratic."""
     import hiccup_gaps as hg
     t = time.time()
     for s in ("\\\"", "<<a ", "$(", "$((", "a=b ", "echo ", "://a/", "-R ", "sh: ", "a/", "must ", "\"$(", "; ", "rtk ", "echo rc=$?;", "a: "):
-        s = s * (20_000 // len(s)); c = {"input": {"command": s, "description": s}, "res": s[:2000], "cmd": s, "line": 1}
-        hg.real(c, [{"line": 1, "tail": s[-500:], "tool": True}]); hg.repo(c)
+        s = s * (20_000 // len(s)); c = {"input": {"command": s, "description": s}, "res": s[:2000], "cmd": s, "line": 1, "name": "Bash"}
+        hg.real(c, [{"line": 1, "tail": s[-500:], "tool": True}]); hg.repo(c); hg.hidden(c, s); hg.hidden({**c, "input": {"command": "echo rc=$?; " + s[:3900]}}, s)
     same(time.time() - t < 2, f"{time.time() - t:.1f} s", "20,000 characters: no pattern is slow")
 
 
 if __name__ == "__main__":
-    for cases in (false_hits, queue_wait, cost):
+    for cases in (false_hits, queue_wait, hidden, cost):
         cases()
