@@ -38,11 +38,15 @@ REMOTE = re.compile(r"(\bssh\b[^'\"\n;|&]*|\bsh\s+-\w*c\s+)(['\"])(.*?)\2", re.S
 QUOTED = re.compile(r"'([^']*)'|\"((?:\\.|[^\"\\])*)\"", re.S)
 
 
+def bare(cmd):
+    """A command line without heredocs and quoted sentences; a quoted word, and the text that ssh or sh -c runs, stay."""
+    cmd = HEREDOC.sub(r" \3\n", cmd.replace("\\\n", " "))
+    return QUOTED.sub(lambda q: "x" if re.search(r"[\s;&|()]", q[1] or q[2] or "") else q[1] or q[2] or "", REMOTE.sub(r"\1\n\3\n", cmd))
+
+
 def releases(cmd):
     """B5: true when one command in this command line runs a merge, deploy, release or ship step."""
-    cmd = HEREDOC.sub(r" \3\n", cmd.replace("\\\n", " "))
-    cmd = QUOTED.sub(lambda q: "x" if re.search(r"[\s;&|()]", q[1] or q[2] or "") else q[1] or q[2] or "", REMOTE.sub(r"\1\n\3\n", cmd))
-    return any(RELEASE.match(s.strip()) and not DRY.search(s) for s in re.split(r"[;&|\n(]|\{\s|(?<!\S)#[^\n]*", cmd))
+    return any(RELEASE.match(s.strip()) and not DRY.search(s) for s in re.split(r"[;&|\n(]|\{\s|(?<!\S)#[^\n]*", bare(cmd)))
 
 
 def res_hash(content, body):

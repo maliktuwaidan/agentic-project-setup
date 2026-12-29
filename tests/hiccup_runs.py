@@ -86,9 +86,10 @@ def false_hits():
     want("C2", "y", "another call after the announcement", [("ls", "a", False, "The red step"), ("npm test", bad, True), ("npm test", bad, True)])
     for r, cmd in (("n", "cd /srv/x && git log --oneline | grep 'a; npm test'"), ("n", "D=tests; cat $D/a.sh 2>&1; git -C /srv/x status"), ("n", "ls tests; echo \"n: $(grep -c 'a|b' f)\""),
                    ("n", "cat <<'EOF'\nnpm test\nEOF\nls tests"), ("n", "gh pr view 7 --json checks | jq .test"), ("y", "cat a; npm test"), ("y", "ls tests & npm test"), ("y", "echo \"$(npm test)\""),
-                   ("y", "cat <(npm test)"), ("y", "git diff --check"), ("y", "rtk test npm test"), ("y", "sed -n -i 1p tests/a"), ("y", "echo 'x' |\nnpm test")):
+                   ("y", "cat <(npm test)"), ("y", "git diff --check"), ("y", "rtk test npm test"), ("y", "sed -n -i 1p tests/a"), ("y", "echo 'x' |\nnpm test"),
+                   ("y", "cd /srv/test; gh pr checks 7"), ("y", "cd /srv/test; gh run view 7 --exit-status")):   # red CI
         want("C2", r, cmd, [(cmd, bad, True)] * 2)
-    for r, cmd, said in (("y", "npm test | tail -3", ""), ("n", "npm test | tail -3", "Expected to fail:"), ("n", "git log | head -3", ""), ("y", "git log; npm test | head -3", "")):
+    for r, cmd, said in (("y", "npm test | tail -3", ""), ("n", "npm test | tail -3", "Expected to fail:"), ("n", "git log | head -3", ""), ("y", "gh pr checks 7 | head -3", ""), ("y", "git log; npm test | head -3", "")):
         want("A13", r, f"{cmd} {said}", [(cmd, "error: x", False, said)])
     for r, f in (("y", "/srv/x/a.py"), ("y", "/home/u/scratch-tools-x/a.py"), ("y", "/home/u/from-scratch/a.py"), ("n", "/home/u/scratchpad/a.py"), ("n", "/tmp/w/a.py")):
         want("C6", r, f, [("", "ok", False, "", {"tool": "Write", "file_path": f})])
@@ -116,16 +117,32 @@ def queue_wait():
 
 
 def hidden():
+    commit = ("git add tests/a && git commit -qF /tmp/m", "ok", False)
     bash, both = "bash: line 3: bc: command not found", "npm test; echo rc=$?; diff a b; echo rc=$?"
     for r, cmd, res in (("y", "echo 1 | bc; npm run x", bash + "\nok"), ("y", "make x", "/bin/bash: bc: command not found"), ("y", "make x", "a\nzsh: command not found: bc"), ("y", "make x", "(eval):1: command not found: bc"),
                         ("y", "make x", "./run.sh: line 12: bc: command not found"), ("y", "make far", "x\n" * 3000 + bash), ("n", "make x", "a.log:3: " + bash), ("n", "make x", "the error command not found"),
                         ("n", "cat run.log", bash), ("n", "git show HEAD:run.log | head -5; echo rc=$?", "rc=1"),
                         ("y", "npm test; echo rc=$?", "FAIL\nrc=2"), ("y", "npm test; rc=$?; echo \"exit code: $rc\"", "exit code: 1"), ("y", "npm test | tail -1; printf 'rc=%s\\n' \"${PIPESTATUS[0]}\"", "rc=1"),
-                        ("n", "npm test; echo rc=$?", "rc=0"), ("n", "npm test", "rc=1"), ("n", "npm ci; diff a b; echo rc=$?", "rc=1"), ("y", "npm ci; diff a b; echo rc=$?", "rc=2"),
+                        ("n", "npm test; echo rc=$?", "rc=0"), ("n", "npm test", "rc=1"), ("n", "npm ci; diff a b; echo rc=$?", "rc=1"), ("y", "npm ci; git diff --check; echo rc=$?", "rc=2"),
                         ("n", "npm ci; grep -E 'a|b' f 2>&1; r=$?; echo \"rc=$r\"", "rc=1"), ("y", both, "rc=1\nrc=1"), ("n", both, "rc=0\nrc=1"), ("y", "grep a f; npm test; echo rc=$?", "rc=1")):
-        want("A17", r, f"{cmd} -> {res[-40:]}", [(cmd, res, False)])
+        want("A17", r, f"{cmd} -> {res[-40:]}", [(cmd, res, False)] + ([] if "found" in res else [commit]))
     want("A17", "n", "a call that failed", [("make x", bash, True)])
-    want("A17", "n", "announced", [("npm test; echo rc=$?", "rc=1", False, "Expected to fail:")])
+    want("A17", "n", "announced", [("npm test; echo rc=$?", "rc=1", False, "Expected to fail:"), commit])
+    # a printed code of a check counts when it was passed over: a commit, push or pull request before the next check or edit
+    lint = 'shellcheck a.sh >/dev/null; echo "shellcheck rc=$?"'
+    red, green, edit = (lint, "shellcheck rc=1", False), (lint, "shellcheck rc=0", False), ("", "ok", False, "", {"tool": "Edit", "file_path": "/srv/x/a.sh"})
+    note, no = ("", "ok", False, "", {"tool": "Write", "file_path": "/tmp/m"}), "PreToolUse:Bash hook error: use a message file"
+    for r, what, *calls in (("y", "then a commit", red, commit), ("n", "an edit, a green check, a commit", red, edit, green, commit), ("n", "the last call", red), ("n", "an edit, then a commit", red, edit, commit),
+                            ("n", "a check again, then a commit", red, green, commit), ("n", "a file written by a shell command", red, ("sed -i s/a/b/ a.sh && git commit -qF /tmp/m", "ok", False)),
+                            ("n", "check and commit in one call", red, ("npm test && git commit -qF /tmp/m", "ok", False)), ("y", "a look and a message file, then a commit", red, ("git status", "M a", False), note, commit),
+                            ("n", "a refused commit", red, ("git commit -m x", no, True)), ("n", "a push as dry run", red, ("git push --dry-run", "ok", False)), ("n", "commit is only text", red, ("echo 'a; git commit'", "ok", False)),
+                            ("y", "a push", red, ("git -C /srv/x push origin b", "ok", False)), ("y", "a pull request", red, ("agent-forge pr create --title x", "ok", False)), ("y", "a merge", red, ("gh pr merge 7", "ok", False)),
+                            ("y", "a push in the same chain", (lint + "; git push origin b", "shellcheck rc=1", False)), ("y", "other checks and a push in the same chain", (lint + "; npm test; git push origin b", "shellcheck rc=1", False)),
+                            ("n", "a push in the chain only when it is 0", ("npm test; rc=$?; echo rc=$rc; [ $rc = 0 ] && git push", "rc=1", False)), ("n", "a push before the check", ("git push; npm test; echo rc=$?", "rc=1", False)),
+                            ("y", "a code kept over another command", ("npm test > /tmp/o; rc=$?; tail -3 /tmp/o; echo rc=$rc", "rc=1", False), commit), ("y", "npm audit", ("npm audit; echo rc=$?", "rc=1", False), commit),
+                            ("y", "127 without a commit", ("bc x; echo rc=$?", "rc=127", False)), ("y", "126 without a commit", ("bc x; echo rc=$?", "rc=126", False)),
+                            ("n", "a probe that is no check", ("curl -s x; echo rc=$?", "rc=7", False), commit), ("n", "a copy of a test", ("cp tests/a b; echo rc=$?", "rc=1", False), commit)):
+        want("A17", r, "printed code, " + what, calls)
 
 
 def cost():
@@ -133,8 +150,8 @@ def cost():
     import hiccup_gaps as hg
     t = time.time()
     for s in ("\\\"", "<<a ", "$(", "$((", "a=b ", "echo ", "://a/", "-R ", "sh: ", "a/", "must ", "\"$(", "; ", "rtk ", "echo rc=$?;", "a: "):
-        s = s * (20_000 // len(s)); c = {"input": {"command": s, "description": s}, "res": s[:2000], "cmd": s, "line": 1, "name": "Bash"}
-        hg.real(c, [{"line": 1, "tail": s[-500:], "tool": True}]); hg.repo(c); hg.hidden(c, s); hg.hidden({**c, "input": {"command": "echo rc=$?; " + s[:3900]}}, s)
+        s = s * (20_000 // len(s)); c = {"input": {"command": s, "description": s}, "res": s[:2000], "cmd": s, "line": 1, "name": "Bash", "err": False}
+        hg.real(c, [{"line": 1, "tail": s[-500:], "tool": True}]); hg.repo(c); hg.hidden(c, s); hg.hidden({**c, "input": {"command": "echo rc=$?; " + s[:3900]}}, s); hg.passed(c, "/srv/x"); hg.passed({**c, "input": {"command": s[:3900]}}, "/srv/x")
     same(time.time() - t < 2, f"{time.time() - t:.1f} s", "20,000 characters: no pattern is slow")
 
 

@@ -70,10 +70,10 @@ def aside(cmd):
     return re.sub(r"(?<!\S)#[^\n]*", "", QUOTED.sub(lambda m: hold(m[0]), cmd)), held, full
 
 
-# C2, A13, A17: commands that only look; not one whose exit code is a check (git diff --check), not a test run through rtk
+# C2, A13, A17: commands that only look; not one whose exit code is a check (git diff --check, gh pr checks), not a test run through rtk
 LOOK = re.compile(r"(?!.*\brtk\s+test\s)(?!.*\s--(?:check|exit-code|exit-status)\b)" + RUN + r"(?:(?:cat|head|tail|[ef]?grep|rg|ls|wc|cut|sort|uniq|tr|jq|stat|date|echo|printf|cd|test|\[\[?|true|ps|free"
                   r"|sed\s+-n(?!.*\s-(?:\w*i|-in-place))|git(?:\s+-C\s+\S+|\s+--no-pager)*\s+(?:status|log|diff|show|grep|rev-parse|branch|ls-files)"
-                  r"|gh\s+\w+\s+(?:view|list|checks)|agent-cpu-gate\s+status)(?=\s|$)|\w+=\S*\s*$)")
+                  r"|gh\s+\w+\s+(?:view|list)|agent-cpu-gate\s+status)(?=\s|$)|\w+=\S*\s*$)")
 SUB = re.compile(r"\$\(\([^()]*\)\)|\$\(([^()`]*)\)")   # $((sum)) or $(commands)
 LOOK_CAP = 4000   # a longer command is not judged: the patterns above can cost quadratic time
 
@@ -119,28 +119,92 @@ CODE = re.compile(r"\b((?:rc|ret|status|exit(?:[ _-]?(?:code|status))?)(?: ?[=:]
 QUIET = re.compile(RUN + r"(?:(?:if|!|\{)\s+)*(?:git(?:\s+-C\s+\S+)?\s+(?:diff|grep)|[efz]?grep|rg|diff|cmp)\s")
 
 
+# A17: a commit or push (a new pull request: PR_OPEN, a merge: releases); names of tests or checks in these are only paths; a step that may depend on the code
+SHIP = re.compile(RUN + r"git(?:\s+-[cC]\s+\S+|\s+--\S+)*\s+(?:commit|push)\b")
+NO_CHECK = re.compile(RUN + r"(?:git\s(?!.*\s--check\b)|(?:cp|mv|rm|ln|mkdir|touch|chmod)\s)")
+DEPENDS = re.compile(RUN + r"(?:(?:if|elif|case|test|exit|return)\b|\[)")
+KEEPS = re.compile(r"\s*(\w+)=\S*\s*$")
+
+
+def steps(cmd):
+    """The commands of a command line with its quoted text put aside, each after the first with the separator before it: [a, ";", b, ...]."""
+    return re.split(r"([;\n()|&]+)", re.sub(r"\d*>&\d?|&>", ">", cmd))
+
+
+def checks(cmd):
+    """True when this one command is a check: a name in a sentence, or in a command that only looks or copies, is none."""
+    from hiccup_more import bare
+    from hiccup_rules import CHECK
+    cmd = bare(cmd)
+    return bool(CHECK.search(cmd) or re.search(r"\baudit\b", cmd)) and not LOOK.match(cmd) and not NO_CHECK.match(cmd)
+
+
+def ships(step, full):
+    from hiccup_more import DRY, PR_OPEN, releases
+    return not DRY.search(step) and bool(SHIP.match(step) or PR_OPEN.search(step) or releases(full(step)))
+
+
+def passed(c, cwd):
+    """A17: True when this call commits, pushes, opens or merges a pull request; False when it edits or checks first; None when it does neither."""
+    from hiccup_more import REFUSED
+    from hiccup_rules import EDIT
+    if c["name"] in EDIT:
+        return None if c["err"] or scratch(c["file"], cwd) else False
+    if c["name"] != "Bash" or c["err"] and (REFUSED.match(c["res"]) or GATE.match(c["res"])):
+        return None
+    cmd = str(c["input"].get("command", ""))
+    if len(cmd) > LOOK_CAP:   # not judged: no finding rests on it
+        return False
+    cmd, _, full = aside(cmd)
+    parts = steps(cmd)
+    n = next((i for i in range(0, len(parts), 2) if ships(parts[i], full)), len(parts))
+    if any(checks(full(p)) for p in parts[:n:2]) or shell_write({**c, "input": {"command": full("".join(parts[:n]))}}):
+        return False
+    return True if n < len(parts) else None
+
+
 def hidden(c, body):
-    """A17: what shows a failure in the whole result of a call that did not fail: a "command not found", or an exit code the command printed; else ""."""
+    """A17: (what shows a failure in the whole result of a call that did not fail, whether that alone is a finding), else "".
+
+    A finding alone: "command not found", a printed 126 or 127, a printed code of a check with a commit, push or pull request after it in this
+    command. Another printed code of a check counts when a later call passes it over (rules).
+    """
     if c["name"] != "Bash" or body.startswith("Exit code "):
         return ""
     if m := NOT_FOUND.search(body):
-        return m[0].strip()
+        return m[0].strip(), True
     cmd = str(c["input"].get("command", ""))
     if "$?" not in cmd and "PIPESTATUS" not in cmd or len(cmd) > LOOK_CAP:
         return ""
-    (cmd, _, full), prints, before = aside(cmd), {}, ""   # prints: label -> for each print, whether a grep or diff ran just before it
-    for part in re.split(r"[;\n()|&]+", re.sub(r"\d*>&\d?|&>", ">", cmd)):
+    (cmd, _, full), prints, kept, run = aside(cmd), {}, {}, []   # kept: rc=$? -> its pipeline; run: the commands of the last pipeline
+    parts = steps(cmd)
+    for i in range(0, len(parts), 2):
+        part = parts[i]
         if PRINTS.match(part):
-            for m in CODE.finditer(full(part)):
-                prints.setdefault(m[1], []).append(bool(QUIET.match(before)))
-        elif part.strip() and not re.match(r"\s*\w+=\S*\s*$", part):
-            before = part
-    for label, quiet in prints.items():
+            for m in CODE.finditer(s := full(part)):   # prints: label -> for each print: is exit 1 no failure, is it a check, its place
+                own = next((kept[v] for v in re.findall(r"\$\{?(\w+)", s[m.start():]) if v in kept), run)
+                prints.setdefault(m[1], []).append((bool(own and QUIET.match(own[-1])), any(checks(full(p)) for p in own), i))
+        elif m := KEEPS.match(part):
+            if re.search(r"\$\?|PIPESTATUS", full(part)):
+                kept[m[1]] = run
+        elif part.strip():
+            run = run + [part] if i and parts[i - 1] in ("|", "|&") else [part]
+    later = ""
+    for label, ps in prints.items():
         shown = list(re.finditer(r"(?<![\w$-])" + re.escape(label) + r"(\d{1,3})\b", body))
         for i, m in enumerate(shown):
-            if int(m[1]) and not (int(m[1]) == 1 and (quiet[i] if len(shown) == len(quiet) else any(quiet))):   # a loop prints more: any
-                return m[0]
-    return ""
+            quiet, check, at = zip(*([ps[i]] if len(shown) == len(ps) else ps))   # a loop prints more: any of them
+            if int(m[1]) in (126, 127):
+                return m[0], True
+            if not int(m[1]) or int(m[1]) == 1 and any(quiet) or not all(check):
+                continue
+            rest = parts[max(at) + 2::2]
+            rest = rest[:next((j for j, p in enumerate(rest) if DEPENDS.match(p)), len(rest))]
+            if any(ships(p, full) for p in rest):
+                return m[0], True
+            if not shell_write({**c, "input": {"command": full("\n".join(rest))}}):
+                later = later or (m[0], False)
+    return later
 
 
 def repo(c):
@@ -172,5 +236,7 @@ def rules(threads, hit, out):
     hit(out, "A15", [(c["ts"], c.get("rline") or c["line"], label, c["res"]) for c, label, _ in each if c["err"] and GATE.match(c["res"])])
     hit(out, "A16", [(c["ts"], c["line"], label, c["cmd"] or c["file"] or c["name"]) for c, label, kind in each if kind == "unjudged"])   # whole session
     for i, th in enumerate(threads):
-        hit(out, "A17", [(c["ts"], c.get("rline") or c["line"], "main" if i == 0 else th["path"].rsplit("/", 1)[-1], f"{c['hid']} <- {c['cmd'][:80]}")
-                         for c in th["calls"] if c.get("hid") and not c["err"] and real(c, th["msgs"])])
+        cs, label = th["calls"], "main" if i == 0 else th["path"].rsplit("/", 1)[-1]
+        over = lambda n: next((p for d in cs[n + 1:] if (p := passed(d, th["cwd"])) is not None), False)
+        hit(out, "A17", [(c["ts"], c.get("rline") or c["line"], label, f"{c['hid'][0]} <- {c['cmd'][:80]}")
+                         for n, c in enumerate(cs) if c.get("hid") and not c["err"] and real(c, th["msgs"]) and (c["hid"][1] or over(n))])
