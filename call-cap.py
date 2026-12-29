@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """agent-call-cap: PreToolUse hook on every tool. A subagent (agent_id set) may make AGENT_CALL_CAP tool calls
 (default 40, 0 = off); each later call is denied with a reason that tells it to stop and report done and left.
-Two calls still pass after the cap, once each per agent: one Write (the report file) and one Bash call that is only a
-commit (is_commit). The cap had refused exactly those, and a second agent had to do them again.
+Two calls still pass after the cap, once each per agent: one Write of a report file (is_report) and one Bash call that
+is only a commit (is_commit). The cap had refused exactly those, and a second agent had to do them again.
 Call cap-8 (cap over 8 only) is allowed with a context line that warns it: 8 left, write the report and commit now.
 That call and call cap-15 also count the uncommitted files in the agent's git folder (of its last edit, else the cwd):
 agents stopped by the cap had left finished work uncommitted.
@@ -27,13 +27,15 @@ REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop 
           "report, what is done, what is left and what is uncommitted, with files and lines, and the last check's "
           "result. Send it with the SubagentHandback call when you have that tool (it is never refused); "
           "otherwise write it as your reply. A fresh agent continues from that report. Still open to you: {still}.")
-PASSES = {".write": "one file write (the Write tool, for the report file)",
+PASSES = {".write": "one file write (the Write tool, for a report file ending in .md or .txt, not in a .git folder)",
           ".commit": "one commit (a Bash call with only [cd <path> &&] git add ... && git commit -F <file> && git log -1; "
-                     "no pipe, redirect, $, backslash or other command)"}
+                     "commit options: only -F, -m, -q, -a, -s and paths after --; no pipe, redirect, $, backslash or other command)"}
 # one operator or one word: plain characters, '...' and "..." with nothing in it that the shell expands
 TOKEN = re.compile(r""" *(&&|;|(?:[\w./:=@%+,~^-]|'[^']*'|"[^"$`\\]*")+) *""")
 IDENTITY = re.compile(r"GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)=")   # not any variable: GIT_EDITOR or PATH runs a program
 LOG_OPTION = re.compile(r"--(?:oneline|stat|name-only|name-status|no-patch|(?:format|pretty)=.*)|-s", re.S)
+COMMIT_FLAG = re.compile(r"-[qas]+|--(?:quiet|all|signoff)")
+COMMIT_TEXT = re.compile(r"(-[qas]*[mF])|--(?:message|file)=.+", re.S)   # group 1: the next word is its value
 WARN_AT = 8
 WARN = ("Tool call {n} of {cap} (AGENT_CALL_CAP): 8 left, write the report and commit now. Commit only what passes; "
         "your last action is your report: the SubagentHandback call when you have that tool (it is never refused).")
@@ -137,6 +139,35 @@ def uncommitted(note, cwd):
         return ""
 
 
+def is_report(path, cwd):
+    """True for a .md or .txt file with no .git folder in its path. Judged as given and by its real path, with a ".."
+    resolved both ways (after the link before it, and as text), so no link leads out of the rule."""
+    path = os.path.join(cwd or "", path)
+    for p in (path, os.path.realpath(path), os.path.realpath(os.path.normpath(path))):
+        parts = p.lower().split("/")
+        if ".git" in parts or not parts[-1].endswith((".md", ".txt")):
+            return False
+    return True
+
+
+def commit_options(words):
+    """True when the words after `git commit` are only options of the allow-list and give a message (without one git
+    starts an editor). So no --amend, no --no-verify, no short form of a long option, no path before --."""
+    text, words = False, iter(words)
+    for w in words:
+        w = re.sub(r"""'([^']*)'|"([^"]*)\"""", lambda q: q[1] or q[2] or "", w)   # what the shell hands to git
+        if w == "--":
+            break
+        got = COMMIT_TEXT.fullmatch(w)
+        if got:
+            if got[1] and next(words, None) is None:
+                return False
+            text = True
+        elif not COMMIT_FLAG.fullmatch(w):
+            return False
+    return text
+
+
 def is_commit(cmd):
     """True for `[cd <path> &&] git add ... && git commit ... && git log -1 ...` with at least one git commit. An allow-list:
     a character or word it does not know (|, >, <, $, `, \\, a line end outside quotes, another program) is a no."""
@@ -159,6 +190,8 @@ def is_commit(cmd):
         while words and IDENTITY.match(words[0]):
             del words[0]
         if words[:2] == ["git", "commit"]:
+            if not commit_options(words[2:]):
+                return False
             commits += 1
         elif words[:3] == ["git", "log", "-1"]:
             for w in words[3:]:   # --output writes a file, --ext-diff runs a program
@@ -174,7 +207,7 @@ def use_pass(base, hook):
     """True when this call is the agent's first report write or first commit after the cap. A new file <agent>.write or
     <agent>.commit records it (O_EXCL: of parallel calls one wins). Any error is a no: the call stays refused."""
     try:
-        if hook.get("tool_name") == "Write":
+        if hook.get("tool_name") == "Write" and is_report(hook["tool_input"]["file_path"], hook.get("cwd")):
             kind = ".write"
         elif hook.get("tool_name") == "Bash" and is_commit(hook["tool_input"]["command"]):
             kind = ".commit"

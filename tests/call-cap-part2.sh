@@ -8,12 +8,28 @@ open() { denied && jq -e --argjson w "$1" --argjson c "$2" '.hookSpecificOutput.
   | (contains("one file write") == $w) and (contains("one commit") == $c)' <<<"$out" >/dev/null; } # open <write?> <commit?>: refused, names what is open
 
 at r1 41; run r1; open true true && ok "past the cap: refused, both passes named" || no "both open: ($rc) $out"
-TOOL=Write EDIT="$T/plain/report" run r1; silent && ok "report write past the cap: passes" || no "report write: ($rc) $out"
-TOOL=Write EDIT="$T/plain/report" run r1; open false true && ok "second write: refused, only the commit is open" || no "second write: ($rc) $out"
+TOOL=Write EDIT="$T/plain/report.md" run r1; silent && ok "report write past the cap: passes" || no "report write: ($rc) $out"
+TOOL=Write EDIT="$T/plain/report.md" run r1; open false true && ok "second write: refused, only the commit is open" || no "second write: ($rc) $out"
 sh_call r1 'git commit -F m'; silent && ok "commit past the cap: passes" || no "commit: ($rc) $out"
 sh_call r1 'git commit -F m'; open false false && ok "second commit: refused, nothing is open" || no "second commit: ($rc) $out"
 at r2 41; sh_call r2 'git commit -F m'; silent && run r2 && open true false && ok "commit first: only the write is open" || no "commit first: ($rc) $out"
-TOOL=Edit EDIT="$T/plain/report" run r2; denied && ok "edit tool past the cap: refused" || no "edit: ($rc) $out"
+TOOL=Edit EDIT="$T/plain/report.md" run r2; denied && ok "edit tool past the cap: refused" || no "edit: ($rc) $out"
+
+# the write pass is for a report file only: .md or .txt, as given and as resolved, never in a .git folder
+W="$T/w"; mkdir -p "$W/x/.git/hooks" "$W/src" "$W/a/b"
+ln -s "$W/x/.git/config" "$W/link.md"; ln -s "$W/x/.git/new.md" "$W/new.md"; ln -s "$W/x/.git" "$W/gitdir"
+ln -s "$W/src/app.py" "$W/code.md"; ln -s "$W/a/b" "$W/deep"
+at w 41
+for f in x/.git/config .git/hooks/pre-commit src/app.py notes.MD.sh link.md new.md gitdir/a.md code.md x/.git/a.md x/.GIT/a.md \
+  src/../x/.git/a.txt deep/../link.md report report.md/ .md/run ''; do
+  TOOL=Write EDIT="$W/$f" run w; open true true && ok "write refused: $f" || no "write passed or no reason: $f: ($rc) $out"
+done
+TOOL=Write EDIT=link.md CWD="$W" run w; open true true && ok "write refused: a relative link into .git" || no "relative link: ($rc) $out"
+TOOL=Write run w; open true true && ok "write refused: no path" || no "write without a path: ($rc) $out"
+jq -e '.hookSpecificOutput.permissionDecisionReason | contains(".md or .txt")' <<<"$out" >/dev/null && ok "the refusal names .md or .txt" || no "refusal text: $out"
+TOOL=Write EDIT="$W/report.md" run w; silent && ok "none of the refused writes used the pass" || no "write pass was used up: ($rc) $out"
+TOOL=Write EDIT="$W/report.md" run w; open false true && ok "report.md again: refused" || no "second report.md: ($rc) $out"
+at w2 41; TOOL=Write EDIT=Report.TXT CWD="$W" run w2; silent && ok "write passes: Report.TXT, relative" || no "Report.TXT: ($rc) $out"
 sh_call r3 'git commit -F m'; at r3 41; sh_call r3 'git commit -F m'; silent && ok "a commit under the cap does not use the pass" || no "early commit used it: ($rc) $out"
 at r4 41; for i in $(seq 8); do (sh_call r4 'git commit -F m'; silent && echo x) & done > "$T/won"; wait
 [ "$(wc -l < "$T/won")" = 1 ] && ok "8 parallel commits: one passes" || no "parallel commits passed: $(wc -l < "$T/won")"
@@ -26,6 +42,11 @@ cd /a/b && git add a.py 'b c.py' && git commit -F /tmp/m && git log -1 --format=
 cd "/a b"; git add -A; git commit -m 'fix: x; y && z | $(n)'
 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL="a@b.c" GIT_COMMITTER_NAME='a b' GIT_COMMITTER_EMAIL=a@b.c git commit -m "fix(x): y" -- a
 git commit -qam x&&git log -1 --oneline --stat
+git commit -q -F m
+git add -A && git commit -F m && git log -1 --oneline
+git commit --quiet --all --signoff --file=m -- a --amend
+git commit -a -s "--message=fix: x"
+git commit -m --amend
 EOF
 sh_call_nl=$'git commit -m \'fix: x\n\nbody\''; at nl 41; sh_call nl "$sh_call_nl"; silent && ok "passes: a message of several lines" || no "several lines: $out"
 
@@ -81,6 +102,29 @@ git commit -F m;; rm x
 git commit -F m # x
 bash -c 'git commit -F m'
 rm x; git commit -F m
+git commit --amend -F m
+git commit --no-verify -F m
+git commit -n -F m
+git commit -qnF m
+git commit -e -F m
+git commit --edit -F m
+git commit -F m --amend
+git commit -F m "--am"'end'
+git commit -m"'" --amend
+git commit -c HEAD
+git commit -C HEAD
+git commit --fixup HEAD
+git commit --fixup=HEAD -m x
+git commit --interactive -m x
+git commit -p -m x
+git commit -S -m x
+git commit --trailer=a:b -m x
+git commit --messag=x
+git commit -m x a.py
+git commit -m
+git commit
+git commit -qa
+git commit -- a
 EOF
 sh_call q $'git commit -F m\nrm x'; denied && ok "refused: a second line" || no "second line: ($rc) $out"
 sh_call q $'git commit -F m\n'; denied && ok "refused: a line end after the commit" || no "line end: ($rc) $out"
