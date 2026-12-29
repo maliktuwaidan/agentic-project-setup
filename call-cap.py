@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """agent-call-cap: PreToolUse hook on every tool. A subagent (agent_id set) may make AGENT_CALL_CAP tool calls
 (default 40, 0 = off); each later call is denied with a reason that tells it to stop and report done and left.
-Call cap-10 (cap over 10 only) is allowed with a context line that warns it: 10 left, finish, commit, report.
+Call cap-8 (cap over 8 only) is allowed with a context line that warns it: 8 left, write the report and commit now.
 That call and call cap-15 also count the uncommitted files in the agent's git folder (of its last edit, else the cwd):
 agents stopped by the cap had left finished work uncommitted.
 The harness's report call (SubagentHandback) is never counted or denied: where a harness has that tool, only that
@@ -24,9 +24,9 @@ REASON = ("Tool-call cap: you have made {cap} tool calls (AGENT_CALL_CAP). Stop 
           "report, what is done, what is left and what is uncommitted, with files and lines, and the last check's "
           "result. Send it with the SubagentHandback call when you have that tool (it is never refused); "
           "otherwise write it as your reply. A fresh agent continues from that report.")
-WARN_AT = 10
-WARN = ("Tool call {n} of {cap} (AGENT_CALL_CAP): 10 left. Finish the item in hand, commit what passes, then make "
-        "your report your last action: the SubagentHandback call when you have that tool (it is never refused).")
+WARN_AT = 8
+WARN = ("Tool call {n} of {cap} (AGENT_CALL_CAP): 8 left, write the report and commit now. Commit only what passes; "
+        "your last action is your report: the SubagentHandback call when you have that tool (it is never refused).")
 FILES_AT = 15
 EDITS = ("Edit", "Write", "NotebookEdit")
 
@@ -123,7 +123,7 @@ def uncommitted(note, cwd):
         name = "".join(c if c.isprintable() else "?" for c in os.path.basename(top))[:80]   # the repo's text, shown to an agent
         return n and (f"{n} file{'s' * (n > 1)} uncommitted in {name}; "
                       "if they are yours, commit what passes now.") or ""
-    except Exception:  # no git, a timeout, an unreadable folder: the call and the 10-left line go on without it
+    except Exception:  # no git, a timeout, an unreadable folder: the call and the 8-left line go on without it
         return ""
 
 

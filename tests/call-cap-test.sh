@@ -41,18 +41,18 @@ run a2; silent && ok "other agent: own count" || no "other agent: ($rc) $out"
 run a3 AGENT_CALL_CAP=5; grep -qF '5 tool calls' <<<"$out" && ok "reason names the set cap" || no "set cap reason: $out"
 [ "$(calls 3 a4 AGENT_CALL_CAP=0)" = 0 ] && [ ! -e "$D/a4" ] && ok "AGENT_CALL_CAP=0: off, nothing counted" || no "cap 0"
 [ "$(calls 41 a5 AGENT_CALL_CAP=abc)" = 1 ] && ok "bad cap value: default 40 kept" || no "bad cap value"
-# warning 10 calls before the cap: allowed, one context line, no decision
+# warning 8 calls before the cap: allowed, one context line, no decision
 warned() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and (has("permissionDecision") | not)
-  and (.additionalContext | contains("10 left") and contains("SubagentHandback"))' <<<"$out" >/dev/null; }
-run w1 AGENT_CALL_CAP=12; silent && ok "cap 12: call 1 silent" || no "cap 12 call 1: ($rc) $out"
-TOOL=SubagentHandback run w1 AGENT_CALL_CAP=12; silent && ok "hand-back at the warning count: silent, not counted" || no "hand-back at warn: ($rc) $out"
-run w1 AGENT_CALL_CAP=12; warned && ok "cap 12: call 2 warns, no decision" || no "cap 12 call 2: ($rc) $out"
-grep -qF '2 of 12' <<<"$out" && ok "warning names the count and the cap" || no "warning text: $out"
-run w1 AGENT_CALL_CAP=12; silent && ok "cap 12: call 3 silent" || no "cap 12 call 3: ($rc) $out"
-[ "$(calls 9 w1 AGENT_CALL_CAP=12)" = 0 ] && ok "cap 12: calls 4-12 pass" || no "cap 12: a call under the cap was denied"
-run w1 AGENT_CALL_CAP=12; denied && ok "cap 12: call 13 denied" || no "cap 12 call 13: ($rc) $out"
-w=0; for ((i = 0; i < 11; i++)); do run w2 AGENT_CALL_CAP=10; [ -n "$out" ] && ! denied && w=$((w + 1)); done
-[ "$w" = 0 ] && denied && ok "cap 10: no warning, call 11 denied" || no "cap 10: $w warnings, last ($rc) $out"
+  and (.additionalContext | contains("8 left") and contains("write the report and commit now") and contains("SubagentHandback"))' <<<"$out" >/dev/null; }
+run w1 AGENT_CALL_CAP=10; silent && ok "cap 10: call 1 silent" || no "cap 10 call 1: ($rc) $out"
+TOOL=SubagentHandback run w1 AGENT_CALL_CAP=10; silent && ok "hand-back at the warning count: silent, not counted" || no "hand-back at warn: ($rc) $out"
+run w1 AGENT_CALL_CAP=10; warned && ok "cap 10: call 2 warns, no decision" || no "cap 10 call 2: ($rc) $out"
+grep -qF '2 of 10' <<<"$out" && ok "warning names the count and the cap" || no "warning text: $out"
+run w1 AGENT_CALL_CAP=10; silent && ok "cap 10: call 3 silent" || no "cap 10 call 3: ($rc) $out"
+[ "$(calls 7 w1 AGENT_CALL_CAP=10)" = 0 ] && ok "cap 10: calls 4-10 pass" || no "cap 10: a call under the cap was denied"
+run w1 AGENT_CALL_CAP=10; denied && ok "cap 10: call 11 denied" || no "cap 10 call 11: ($rc) $out"
+w=0; for ((i = 0; i < 9; i++)); do run w2 AGENT_CALL_CAP=8; [ -n "$out" ] && ! denied && w=$((w + 1)); done
+[ "$w" = 0 ] && denied && ok "cap 8: no warning, call 9 denied" || no "cap 8: $w warnings, last ($rc) $out"
 # fails open
 rm -f "$D/a1"; run a1; silent && ok "state file gone: allowed, count starts again" || no "state gone: ($rc) $out"
 : > "$T/file"; run b1 XDG_STATE_HOME="$T/file"; silent && ok "state dir unusable: allowed" || no "unusable dir: ($rc) $out"
@@ -68,7 +68,7 @@ for i in $(seq 45); do run p1 & done >/dev/null; wait
 [ -e "$D/old" ] && no "old counter kept" || ok "counter older than 7 days pruned"
 [ -e "$D/old.dir" ] && no "old folder note kept" || ok "folder note older than 7 days pruned"
 
-# uncommitted files: named at cap-15 (own line) and cap-10 (joined to the 10-left line)
+# uncommitted files: named at cap-15 (own line) and cap-8 (joined to the 8-left line)
 at() { head -c "$(($2 - 1))" /dev/zero | tr '\0' . > "$D/$1"; } # at <agent_id> <n>: the agent's next call is its n-th
 files() { [ "$rc" = 0 ] && jq -es --arg s "$1 uncommitted in $2;" 'length == 1 and (.[0].hookSpecificOutput | (has("permissionDecision") | not)
   and (.additionalContext | contains($s) and contains("if they are yours, commit what passes now")))' <<<"$out" >/dev/null; }
@@ -79,13 +79,14 @@ repo clean; repo dirty; mkdir "$T/plain"
 echo changed > "$T/dirty/f1"; echo x > "$T/dirty/secretname"; echo y > "$T/dirty/f3"; git -C "$T/dirty" add f3
 git -C "$T/dirty" config status.branch true   # adds a "## branch" line to --short: not a file
 at u1 24; CWD="$T/dirty" run u1; silent && ok "call 24: silent" || no "call 24: ($rc) $out"
-CWD="$T/dirty" run u1; files "3 files" dirty && ! grep -qF '10 left' <<<"$out" && ok "call 25: 3 files uncommitted" || no "call 25: ($rc) $out"
+CWD="$T/dirty" run u1; files "3 files" dirty && ! grep -qF '8 left' <<<"$out" && ok "call 25: 3 files uncommitted" || no "call 25: ($rc) $out"
 grep -qF -e secretname -e "$T" <<<"$out" && no "call 25: file name or full path shown" || ok "call 25: folder name only"
 CWD="$T/dirty" run u1; silent && ok "call 26: silent" || no "call 26: ($rc) $out"
-at u1 30; CWD="$T/dirty" run u1; files "3 files" dirty && warned && ok "call 30: both lines in one JSON" || no "call 30: ($rc) $out"
-quiet() { # quiet <what> <agent_id> <cwd> [env...]: nothing at call 25, the plain 10-left line at call 30
+at u1 30; CWD="$T/dirty" run u1; silent && ok "call 30: silent" || no "call 30: ($rc) $out"
+at u1 32; CWD="$T/dirty" run u1; files "3 files" dirty && warned && ok "call 32: both lines in one JSON" || no "call 32: ($rc) $out"
+quiet() { # quiet <what> <agent_id> <cwd> [env...]: nothing at call 25, the plain 8-left line at call 32
   at "$2" 25; CWD="$3" run "$2" "${@:4}"; silent && ok "$1: call 25 silent" || no "$1 call 25: ($rc) $out"
-  at "$2" 30; CWD="$3" run "$2" "${@:4}"; warned && ! grep -qF 'uncommitted in' <<<"$out" && ok "$1: call 30 line unchanged" || no "$1 call 30: ($rc) $out"
+  at "$2" 32; CWD="$3" run "$2" "${@:4}"; warned && ! grep -qF 'uncommitted in' <<<"$out" && ok "$1: call 32 line has no count" || no "$1 call 32: ($rc) $out"
 }
 quiet "clean repo" u2 "$T/clean"
 quiet "not a repo" u3 "$T/plain"
@@ -96,8 +97,8 @@ printf '#!/bin/sh\nexec sleep 20\n' > "$T/hang/git"; chmod +x "$T/hang/git"
 t0="$(date +%s%N)"; quiet "git hangs" u6 "$T/dirty" PATH="$T/hang:$PATH"; ms=$((($(date +%s%N) - t0) / 2000000))
 [ "$ms" -lt 3500 ] && ok "git hangs: hook back in $ms ms a call" || no "git hangs: $ms ms a call"
 at u7 25; CWD="$T/dirty" run u7 AGENT_CALL_CAP=0; silent && ok "cap 0: silent" || no "cap 0: ($rc) $out"
-at u8 1; CWD="$T/dirty" run u8 AGENT_CALL_CAP=12; silent && ok "cap 12: call 1 silent, cap-15 is below 0" || no "cap 12 call 1: ($rc) $out"
-CWD="$T/dirty" run u8 AGENT_CALL_CAP=12; files "3 files" dirty && warned && ok "cap 12: call 2 has both lines" || no "cap 12 call 2: ($rc) $out"
+at u8 1; CWD="$T/dirty" run u8 AGENT_CALL_CAP=10; silent && ok "cap 10: call 1 silent, cap-15 is below 0" || no "cap 10 call 1: ($rc) $out"
+CWD="$T/dirty" run u8 AGENT_CALL_CAP=10; files "3 files" dirty && warned && ok "cap 10: call 2 has both lines" || no "cap 10 call 2: ($rc) $out"
 at u8 5; CWD="$T/dirty" run u8 AGENT_CALL_CAP=20; files "3 files" dirty && ok "cap 20: call 5 names the files" || no "cap 20 call 5: ($rc) $out"
 n="$(ls "$D" | wc -l)"; TOOL=Edit EDIT="$T/dirty/f1" CWD="$T/dirty" run -
 silent && [ "$(ls "$D" | wc -l)" = "$n" ] && ok "main session edit: silent, no state" || no "main session edit: ($rc) $out"
