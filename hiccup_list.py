@@ -9,6 +9,7 @@ import collections, datetime, json, math, os, time
 LIST = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "desktop-sessions.json")
 FRESH_S, NEAR_S = 3600, 120
 LIST_TOOL = "mcp__ccd_session_mgmt__list_sessions"   # the full name: another server can have a tool of the same last part
+SESSION_ID = r"[0-9A-Za-z_-]{2,64}"   # agent-clean puts an id into file patterns: no glob character, no path
 VISIBLE = ("visible", "unmarked")   # unmarked: written by a Claude Code that did not name the app; audited, not deleted
 WHY = {"archived": "archived in the Desktop app", "headless": "not in your session list (claude -p or SDK)",
        "unknown": "Desktop session: no match in a session list from the last hour", "unmarked": "cannot tell which app it is from"}
@@ -27,6 +28,14 @@ def repo_root(cwd):
             return d
         d = os.path.dirname(d)
     return cwd
+
+
+def jload_text(p):
+    try:
+        with open(p, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
 
 
 def facts(path):

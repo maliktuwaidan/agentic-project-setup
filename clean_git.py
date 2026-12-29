@@ -1,6 +1,8 @@
 """git and process checks for agent-clean: what is merged, what is in use, how a branch is removed."""
 import glob, json, os, re, subprocess
 
+from hiccup_list import LIST, SESSION_ID
+
 HOME, CURRENT = os.path.expanduser("~"), os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 PROTECTED = re.compile(r"^(main|master|develop|dev|staging|production|prod|gh-pages|HEAD)$|^(release|hotfix|renovate|release-please)[-/]")
 ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_AUTHOR_NAME="agent-clean", GIT_AUTHOR_EMAIL="agent-clean@localhost",
@@ -99,6 +101,41 @@ def agents():
         return d if isinstance(d, list) else None
     except ValueError:
         return None
+
+
+def full_ids(names, live, projects):
+    """(full ids of the named sessions, each once; 1 when a name was refused, its KEEP line is printed). live: open sessions.
+    An exact id wins, else a start of 4 characters or more that one session has, if every source of ids was read."""
+    shut, ids, bad = [], {}, 0
+
+    def read(*p):
+        p = os.path.join(*p)
+        try:
+            if not p.endswith(".json"):
+                return os.listdir(p)
+            with open(p, encoding="utf-8") as fh:
+                return list(json.load(fh))
+        except (OSError, ValueError) as e:
+            if os.path.islink(p) or not isinstance(e, (FileNotFoundError, NotADirectoryError)):
+                shut.append(p)
+            return []
+    index = os.path.join(os.path.dirname(LIST), "hiccups")
+    found = [f for d in read(projects) for f in read(projects, d) if ".jsonl" in f] + [k for d in read(index) for k in read(index, d, "index.json")]
+    # up to the first dot: X.orphaned-1.jsonl and X.jsonl.superseded-1 belong to session X
+    known = {k.split(".")[0] for k in [*live, *found] if k}
+    for n in names:
+        hits = [n] if n in known else sorted(k for k in known if k.startswith(n))
+        why = ("too short: give at least 4 characters of the id" if len(n) < 4 and n not in known else
+               f"ambiguous, {len(hits)} sessions match: {', '.join(hits)}" if len(hits) > 1 else
+               f"cannot read {shut[0]}, so only a full id counts" if shut and n not in known else
+               "unknown id" if not hits else
+               "" if re.fullmatch(SESSION_ID, hits[0]) else f"only {hits[0]!r} matches, not a session id")
+        if why:
+            bad = 1
+            print(f"KEEP     {n}  {why}")
+        else:
+            ids[hits[0]] = True
+    return list(ids), bad
 
 
 def alive(a):
