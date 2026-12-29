@@ -256,7 +256,7 @@ def metrics(threads):
     wall = t[-1] - t[0] if len(t) > 1 else 0
     idle = sum(b - a for a, b in zip(t, t[1:]) if b - a > IDLE_S)
     allmsgs = [x for th in threads for x in th["msgs"]]
-    edit = next((c["ts"] for c in m["calls"] if c["name"] in EDIT and c["ts"]), None)
+    edit = next((c["ts"] for c in m["calls"] if c["ts"] and (c["name"] in EDIT or hm.hg.shell_write(c))), None)
     return {"wall_s": int(wall), "active_s": int(wall - idle), "calls": len(m["msgs"]), "agent_calls": len(allmsgs) - len(m["msgs"]),
             "tokens": sum(x["ctx"] for x in allmsgs), "first_edit_s": int(edit - t[0]) if edit and t else None,
             "start": t[0] if t else None, "end": t[-1] if t else None}

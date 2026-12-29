@@ -121,3 +121,33 @@ gap "verd1 y A16 two-in-a-session" "verd2 n A16 one-is-under-the-threshold" "ver
     "verd5 n A16 failed-read-of-the-text" "verd1 n A1 no-failed-run" "verd1 n A2 no-failed-run" "verd1 n A15 no-gate-refusal"
 has "$(GAP show verd1)" "cat notes1" "A16: the evidence names the call"
 has "$(GAP triggers)" "calls with no verdict" "triggers: A16 is listed"
+
+echo "first edit: a file written by a shell call"
+while IFS=$'\t' read -r r what; do [ "$r" = same ] && ok "first edit: $what" || no "first edit: $what ($r)"; done < <(
+PYTHONPATH="$KIT:$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T/gap/.claude/projects/-a" 2>&1 <<'PY'
+import sys, time
+from hiccup_fixtures import S
+from hiccup_rules import analyse
+writes = ["sed -i 's/a/b/' app.py", "cd /srv/x && sed -E -i.bak 's/a/b/' app.py", "grep -l old src | xargs sed -i 's/old/new/'", "perl -0pi -e 's/a/b/' app.py",
+          "git apply fix.diff", "git -C /srv/x apply fix.diff", "patch -p1 < fix.diff", "python3 - <<'EOF'\np = 'app.py'\nopen(p, 'w').write('x')\nEOF",
+          "python3 -c \"import pathlib; pathlib.Path('a.py').write_text('x')\"", "python3 -c 'fh = open(str(p), mode=\"a\")'", "node -e 'out.write(\"x\")'",
+          "cat > app.py <<'EOF'\nprint(1)\nEOF", "cat <<'EOF' > \"src/my app.py\"\nprint(1)\nEOF", "printf 'x\\n' >> notes.md", "printf x | tee -a notes.md"]
+reads = ["sed -n '1,5p' app.py", "grep -n 'sed -i' run.sh", "grep -rn '> app.py' . 2>/dev/null", "npm test 2>&1 | tail -5", "npm test > /tmp/out.txt 2>&1", "npm test 2>&1 | tee /tmp/out.txt",
+         "npm test 2>&1 | tee build.log", "make check &> /dev/null", "ls > \"$OUT\"", "ls > /home/u/scratchpad/ls.txt", "cd /tmp/w && ls > ls.txt", "git apply --check fix.diff", "patch --dry-run -p1 < fix.diff",
+         "python3 -c \"print(open('a.py').read().replace('b', 'a'))\"", "python3 -c 'import sys; sys.stdout.write(\"x\")'", "python3 -m pytest -q; grep -n 'fh.write(' app.py",
+         "cat <<'EOF'\na > b.py\nEOF", "awk '$1 > 5' data.txt", "git log --format='%an -> %s'", "ls  # a > b.py", "echo a 1>&2"]
+def one(sid, cmd, res="ok", err=False):
+    w = S(sid, "/srv/x", time.time() - 7200); w.prompt("go"); w.call("Read", {"file_path": "/srv/x/app.py"}); w.call("Bash", {"command": cmd}, res, err)
+    w.say("ok"); p = f"{sys.argv[1]}/{sid}.jsonl"; w.save(p)
+    return analyse(p)
+def say(good, got, what):
+    print("same" if good else f"got {got}", " ".join(what.split()), sep="\t")
+for i, cmd in enumerate(writes + reads):
+    a = one(f"edit{i}", cmd); got = a["metrics"]["first_edit_s"]
+    say(got == (30 if i < len(writes) else None), got, ("counts: " if i < len(writes) else "does not count: ") + cmd)
+got = one("editno", writes[0], "PreToolUse:Bash hook error: use the edit tool", True)["metrics"]["first_edit_s"]; say(got is None, got, "a refused call wrote nothing")
+got = one("editfail", writes[0] + "; npm test", "Exit code 1\nFAIL", True)["metrics"]["first_edit_s"]; say(got == 30, got, "a write before a failed test counts")
+got = [x["id"] for x in one("editrule", writes[0])["findings"]]; say(got == [], got, "no trigger counts it as an edit")
+PY
+)
+GAP scan >/dev/null; has "$(GAP show edit0)" "first edit after 30 s" "show prints it"
