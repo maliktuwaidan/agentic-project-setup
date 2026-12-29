@@ -103,7 +103,7 @@ NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
 # agent-wait-guard: PreToolUse, Bash: denies kills by text and hidden exit codes; main only: polling waits (AGENT_WAIT_GUARD=0 off).
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
-# agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
+# agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off), except one report write and one pure commit; the main session is not counted.
 CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
 # agent-rtk-hook: rtk's rewrite, not for compound commands in auto mode. Called by a link named rtk: rtk knows its hook only by
 # that file name; else it asks for `rtk init -g`, which adds the plain hook again.
