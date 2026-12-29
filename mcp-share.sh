@@ -11,7 +11,7 @@
 # Not for servers that keep state per client (a browser) or per repo (a code graph): those stay per session.
 # Adding or removing a server restarts the bridge; Claude Code reconnects by itself.
 set -euo pipefail
-PROXY_V="0.15.2"            # sparfenyuk/mcp-proxy on PyPI, MIT, 2026-12-01; bump: UPGRADE.md part 2
+PROXY_V="0.15.4"            # sparfenyuk/mcp-proxy on PyPI, MIT, 2026-12-24; bump: UPGRADE.md part 2
 PYREQ=">=3.11.5,<3.15"      # same range as graphify
 DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/mcp-share"
 REG="$DIR/servers.json"; TOK="$DIR/token"; PORTF="$DIR/port"; ENVF="$DIR/path"; PIDF="$DIR/pid"; LOG="$DIR/bridge.log"
