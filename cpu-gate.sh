@@ -13,7 +13,7 @@
 #                            Before a real wait the kit's own guards beside this script see the call: one refuses it = no wait.
 #                            A wait is logged (cpu-holds.log). UserPromptSubmit: the first message of a conversation is
 #                            never held; over a limit it goes in with one line of context that says the server is busy
-#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 under both limits, 1 over one
+#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit)
 #   agent-cpu-gate run -- <cmd> [args...]
 #                            heavy runs (full tests, preflight, release), one at a time on the machine: flock on
 #                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), then the queue; waits up to
@@ -187,7 +187,7 @@ case "${1:-}" in
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
     [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: new agents and heavy runs wait, shell commands do not
     echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s$(mem_top)"
-    [ "$r" = 1 ] ;;
+    [ "$r" = 1 ] || [ "${2:-}" != --exit-code ] ;;   # it answered: 0, so a chain that ends here is no failed call
   run)
     shift; [ "${1:-}" != -- ] || shift
     [ $# -gt 0 ] || { echo "usage: agent-cpu-gate run -- <cmd> [args...]" >&2; exit 2; }

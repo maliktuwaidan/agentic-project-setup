@@ -26,7 +26,7 @@ mem() { printf '%s\n' "$@" > "$T/mplan"; "$T/bin/mem" "$1"; }
 gate() { PATH="$T/bin:$PATH" sh "$KIT/cpu-gate.sh" "$@"; }
 hook() { out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"%s"}' "${1:-Agent}" | gate hook)"; rc=$?; }
 prompt() { out="$(printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s"}' "$1" | gate hook)"; rc=$?; }
-stat_() { out="$(gate status)"; rc=$?; }
+stat_() { out="$(gate status "$@")"; rc=$?; }
 allowed() { [ "$rc" = 0 ] && [ -z "$out" ]; }
 denied() { [ "$rc" = 0 ] && jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"' <<<"$out" >/dev/null; }
 noted() { [ "$rc" = 0 ] && jq -e '(has("decision") | not) and (.hookSpecificOutput | .hookEventName == "UserPromptSubmit" and (.additionalContext | test("server is over a limit.*Do not drop the task")))' <<<"$out" >/dev/null; }
@@ -105,7 +105,9 @@ setup 90; prompt "$T/old.jsonl"; allowed && [ "$(sleeps)" = 0 ] && ok "running c
 setup 90; prompt ""; allowed && ok "no transcript path: passes" || no "no path: $out"
 
 setup 30; stat_; [ "$rc" = 0 ] && grep -q '^cpu: 30%.*memory: 10%.*queue: 0: free' <<<"$out" && ok "status: free, exit 0" || no "status free: $rc $out"
-setup 75; stat_; [ "$rc" = 1 ] && grep -q '75%.*busy' <<<"$out" && ok "status: busy, exit 1" || no "status busy: $rc $out"
+setup 75; stat_; [ "$rc" = 0 ] && grep -q '75%.*busy' <<<"$out" && ok "status: busy, it answered, exit 0" || no "status busy: $rc $out"
+setup 75; stat_ --exit-code; [ "$rc" = 1 ] && grep -q '75%.*busy' <<<"$out" && ok "status --exit-code: busy, exit 1" || no "status flag busy: $rc $out"
+setup 30; stat_ --exit-code; [ "$rc" = 0 ] && grep -q '30%.*free' <<<"$out" && ok "status --exit-code: free, exit 0" || no "status flag free: $rc $out"
 setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000 0 0 900000008900 100 0 0 0 0 0" > "$T/stat"; AGENT_CPU_WAIT=0 hook
 denied && grep -q "CPU 70% " <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
 # shellcheck source=cpu-gate-part2.sh
