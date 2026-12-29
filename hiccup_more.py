@@ -28,20 +28,22 @@ TRIGGERS = {
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
 QUEUED = re.compile(r"waited \d+ s in the queue")                    # A8: the CPU gate held the call before it ran
 DENIED = re.compile(r"classifier|auto mode|\bdenied\b", re.I)          # A8: refused by a permission verdict, never ran
-# B5: matched at the start of each command, after its runner (sudo, bash, timeout, ...): a script that is only named does not count
+# B5: matched at the start of each command, after its runner (sudo, bash, timeout, ...): a script that is only named, or a test script, does not count
 RELEASE = re.compile(r"(?:(?:then|do|else|!|nohup|time|exec|env|rtk|sudo(?:\s+-u\s+\S+|\s+-(?!u\b)\w+)*|(?:ba)?sh(?:\s+-(?!\w*n)\w+)*|timeout\s+\S+|[\w./~-]+ run\b(?:(?! --\s)[^\n])* --|\w+=\S*)\s+)*"
-                     r"(?:(\S*/)?(agent-forge pr (land|merge)\b|gh pr merge\b|[\w.-]+\.sh (merge|release|deploy)\b|[\w.-]*(deploy|release)[\w-]*\.sh\b"
+                     r"(?:(?!(?:\S*/)?(?:(?:self)?tests?[._-][\w.-]*|[\w.-]*[._-](?:self)?tests?|tests/[\w.-]*)\.sh\b)(\S*/)?(agent-forge pr (land|merge)\b|gh pr merge\b|[\w.-]+\.sh (merge|release|deploy)\b(?!\S*/\S*\.[a-z]|[\w.-]*\btest\.[a-z])|[\w.-]*(deploy|release)[\w-]*\.sh\b"
                      r"|[\w.-]*-ship\.sh\b|[\w.-]*ship\.sh\s+\d)|git\b[^\n]*?\spush\b[^\n]*[\s:+](main|master)(?![\w/.-])|make\b[^\n]*\b(deploy|release)\b)")
 DRY = re.compile(r"--help\b|--dry-run\b")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w-]+)\1([^\n]*)\n(?:.*?\n)?\s*\2\b", re.S)   # shortcut: a script sent to ssh or bash on stdin is not read, add when it hides a release
 REMOTE = re.compile(r"(\bssh\b[^'\"\n;|&]*|\bsh\s+-\w*c\s+)(['\"])(.*?)\2", re.S)      # ssh host '...', sh -c '...': the quoted text runs
 QUOTED = re.compile(r"'([^']*)'|\"((?:\\.|[^\"\\])*)\"", re.S)
 
+WORDS = re.compile(r"\\.|(?<![^\s;|&()])#[^\n]*|" + QUOTED.pattern, re.S)   # one pass: a quote in a comment opens nothing, nor does \' or a # in quotes
+
 
 def bare(cmd):
-    """A command line without heredocs and quoted sentences; a quoted word, and the text that ssh or sh -c runs, stay."""
+    """A command line without heredocs, comments and quoted sentences; a quoted word, and the text that ssh or sh -c runs, stay."""
     cmd = HEREDOC.sub(r" \3\n", cmd.replace("\\\n", " "))
-    return QUOTED.sub(lambda q: "x" if re.search(r"[\s;&|()]", q[1] or q[2] or "") else q[1] or q[2] or "", REMOTE.sub(r"\1\n\3\n", cmd))
+    return WORDS.sub(lambda q: "" if q[0][0] == "#" else q[0] if q[0][0] == "\\" else "x" if re.search(r"[\s;&|()]", q[1] or q[2] or "") else q[1] or q[2] or "", REMOTE.sub(r"\1\n\3\n", cmd))
 
 
 def releases(cmd):
@@ -273,11 +275,7 @@ def rules(threads, hit, out):
     if len(out) == n:   # under the threshold: 3 such turns over 200k cost as much
         hit(out, "E5", [e for ctx, e in relay if ctx > RELAY_CTX], "over 200k", RELAY_BIG)
     asks = [p["line"] for p in m["prompts"] if not SYSMSG.search(p["text"]) and "[Request interrupted" not in p["text"]]
-    per = {}
-    for c in m["calls"]:   # PRs opened between two owner requests, per repository
-        if PR_OPEN.search(c["cmd"]):
-            per.setdefault((sum(1 for a in asks if a < c["line"]), hg.repo(c)), []).append((c["ts"], c["line"], "main", c["cmd"]))
-    for v in per.values():
+    for v in hg.per_repo(m["calls"], asks):
         hit(out, "C12", v)
     rounds = {}
     for c in m["calls"]:   # review agents or skills that name a PR number

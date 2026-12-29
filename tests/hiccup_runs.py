@@ -79,25 +79,43 @@ def false_hits():
     bad = "Exit code 1\nFAIL a"
     for r, said in (("n", "Red run: the new cases come first."), ("n", "These must fail on the old code"), ("n", "I expect it to fail."), ("n", "Now the mutant"), ("n", "All should now go red"),
                     ("y", "The test failed, I look again."), ("y", "This should not fail now."), ("y", "It must no longer fail"), ("y", "No case should fail"), ("y", "I don't expect it to fail"),
-                    ("y", "The script must fail when the log is missing."), ("y", "The red run is done, now all must pass"), ("y", "It passes on the old code")):
+                    ("y", "The script must fail when the log is missing."), ("y", "The red run is done, now all must pass"), ("y", "It passes on the old code"),
+                    # only the last sentence counts, and only when all of it announces this run
+                    ("y", "The mutant is reverted. Now the full suite:"), ("y", "The mutant survives, so I added a case. Run the suite:"), ("y", "Two mutants, both caught. Now the real suite:"),
+                    ("y", "Let me see which tests fail first."), ("y", "CI had a red run, I reproduce it here."), ("y", "Bad input must fail. Now the suite:"), ("y", "Fix written after the red step. Full suite:"),
+                    ("y", "The mutant is back out, so the whole suite:"), ("y", "The full suite first, then the mutant."), ("y", "When the log is gone, this must fail"), ("y", "Later I add a mutant that must fail."),
+                    ("y", "I expected it to fail, let me look"), ("y", "This is not the red step"), ("y", "The parser gets three bad lines. All must fail."), ("y", "The red run?"),
+                    ("n", "The parser is fixed. Now the **red run**:"), ("n", "Now the new tests on the old code:"), ("n", "Three new cases, they should fail before the fix:"), ("n", "Run mutant 3:")):
         want("C2", r, said, [("npm test", bad, True, said)] * 2)
     want("C2", "n", "text in the message of the call", [("npm test", bad, True, "The red step")] * 2, joined=True)
     want("C2", "n", "announced in the description", [("npm test", bad, True, "", {"description": "New test, expected to fail"})] * 2)
+    for r, d in (("n", "Run the parser suite (expected to fail)"), ("n", "Run both suites on the old code, must fail first"), ("n", "Run the parser suite expecting red"), ("y", "Check that bad input must fail"),
+                 ("y", "Run the suite, not expected to fail"), ("y", "Run the suite that was expected to fail"), ("y", "Expected to fail when the log is gone"), ("y", "Restore the mutant, run the suite"), ("y", "Run the suite after the red step")):
+        want("C2", r, "description: " + d, [("npm test", bad, True, "", {"description": d})] * 2)
     want("C2", "y", "another call after the announcement", [("ls", "a", False, "The red step"), ("npm test", bad, True), ("npm test", bad, True)])
     for r, cmd in (("n", "cd /srv/x && git log --oneline | grep 'a; npm test'"), ("n", "D=tests; cat $D/a.sh 2>&1; git -C /srv/x status"), ("n", "ls tests; echo \"n: $(grep -c 'a|b' f)\""),
                    ("n", "cat <<'EOF'\nnpm test\nEOF\nls tests"), ("n", "gh pr view 7 --json checks | jq .test"), ("y", "cat a; npm test"), ("y", "ls tests & npm test"), ("y", "echo \"$(npm test)\""),
                    ("y", "cat <(npm test)"), ("y", "git diff --check"), ("y", "rtk test npm test"), ("y", "sed -n -i 1p tests/a"), ("y", "echo 'x' |\nnpm test"),
-                   ("y", "cd /srv/test; gh pr checks 7"), ("y", "cd /srv/test; gh run view 7 --exit-status")):   # red CI
+                   ("y", "cd /srv/test; gh pr checks 7"), ("y", "cd /srv/test; gh run view 7 --exit-status"),   # red CI
+                   # a comment ends at its line, whatever quote is in it; a # in a word or in quotes starts none; a quote that never closes: not judged
+                   ("y", "cd /srv/x\n# what's here\nnpm test\ngit log --format='%h'"), ("y", "cd /srv/x;# it's\nnpm test\necho 'a'"), ("y", "echo it\\'s; npm test; echo 'a'"), ("y", "cat a#b; npm test"),
+                   ("y", "echo 'a # b'; npm test"), ("y", "echo \"a # b\"; npm test"), ("n", "ls tests # npm test isn't run"), ("n", "grep 'it # is' tests/a"), ("y", "cat tests/a; echo \"it's"), ("y", "ls tests 'a"),
+                   # its exit code is a check, or it writes
+                   ("y", "gh pr view 7 --json checks | jq -e .test"), ("y", "[ \"$(cat tests/rc)\" = 0 ]"), ("y", "test -s tests/a"), ("y", "git diff --quiet tests"), ("y", "sort -o tests/a b"), ("y", "cat a > tests/b"),
+                   ("n", "grep a tests/b 2>/dev/null >&2 | jq -r .e")):
         want("C2", r, cmd, [(cmd, bad, True)] * 2)
     for r, cmd, said in (("y", "npm test | tail -3", ""), ("n", "npm test | tail -3", "Expected to fail:"), ("n", "git log | head -3", ""), ("y", "gh pr checks 7 | head -3", ""), ("y", "git log; npm test | head -3", "")):
         want("A13", r, f"{cmd} {said}", [(cmd, "error: x", False, said)])
-    for r, f in (("y", "/srv/x/a.py"), ("y", "/home/u/scratch-tools-x/a.py"), ("y", "/home/u/from-scratch/a.py"), ("n", "/home/u/scratchpad/a.py"), ("n", "/tmp/w/a.py")):
+    for r, f in (("y", "/srv/x/a.py"), ("y", "/home/u/scratch-tools-x/a.py"), ("y", "/home/u/from-scratch/a.py"), ("n", "/home/u/scratchpad/a.py"), ("n", "/tmp/w/a.py"),
+                 ("y", "/home/u/scratch/app/src/a.py"), ("n", "/tmp/w/scratch/a.py")):
         want("C6", r, f, [("", "ok", False, "", {"tool": "Write", "file_path": f})])
     pr, url = "gh pr create --fill", "https://git.example.com/%s/pull/%d"
     for r, what, a, b in (("y", "one repository", (pr, url % ("o/a", 1)), (pr, url % ("o/a", 2))), ("n", "two repositories", (pr, url % ("o/a", 1)), (pr, url % ("o/b", 1))),
                           ("n", "two by --repo and -R", (pr + " --repo o/a", "ok"), (pr + " -R o/b", "ok")), ("y", "one by address and by -R", (pr, url % ("o/a", 1)), (pr + " -R o/a", "ok")),
-                          ("y", "both unknown", (pr, "ok"), (pr, "ok"))):
+                          ("y", "both unknown", (pr, "ok"), (pr, "ok")), ("y", "an address, then none", (pr, url % ("o/a", 1)), (pr, "ok")), ("y", "none, then an address", (pr, "ok"), (pr, url % ("o/a", 1))),
+                          ("y", "an address, then -R with a variable", (pr, url % ("o/a", 1)), (pr + ' -R "$R"', "ok"))):
         want("C12", r, what, [(*a, False), (*b, False)])
+    want("C12", "n", "an address, and a try that failed", [(pr, "Exit code 1\nno commits", True), (pr, url % ("o/a", 1), False)])
 
 
 def queue_wait():
@@ -105,7 +123,9 @@ def queue_wait():
     cmd, lines = "cd /srv/x && make", ["", "no log line", "12 x Bash cd started", "\x00\xff 1 Bash cd started", "9" * 30 + " 1 Bash cd started"]
     plain, told = "218 s ", "218 s, 215 s of it in the start queue: "
     cases = (("a wait that fits", cmd, "Bash cd", 1, 215, told), ("a wait of a command with no program word", "F=1 make", "Bash -", 1, 215, told), ("another tool", cmd, "Agent cd", 1, 215, plain),
-             ("another program", cmd, "Bash make", 1, 215, plain), ("a wait that began a minute later", cmd, "Bash cd", 60, 100, plain), ("a wait that ended after the result", cmd, "Bash cd", 1, 300, plain))
+             ("another program", cmd, "Bash make", 1, 215, plain), ("a wait that began a minute later", cmd, "Bash cd", 60, 100, plain), ("a wait that ended after the result", cmd, "Bash cd", 1, 300, plain),
+             ("two waits that fit", cmd, "Bash cd", 1, 215, plain))
+    lines.append(f"{base + 6000 + 20 + 3 + 100} 100 Bash cd started")   # another call's, in the last case
     for i, (_, _, who, began, secs, _) in enumerate(cases):   # the call starts 20 s after t0
         lines.append(f"{base + 1000 * i + 20 + began + secs} {secs} {who} started")
     os.makedirs(os.path.dirname(log), exist_ok=True)

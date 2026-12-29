@@ -23,11 +23,11 @@ def holds():
 
 
 def queued(c):
-    """A8: how much of a slow call was a wait in the start queue, as text; "" when no logged wait fits it."""
+    """A8: how much of a slow call was a wait in the start queue, as text; "" unless exactly one logged wait fits: the log names no call."""
     m, start = PROGRAM.match(str(c["input"].get("command", "")).strip()), c.get("sts") or max(c["ts"], c.get("prev") or 0)
-    s = max((min(end, c["rts"]) - max(end - n, start) for end, n, tool, word in holds() if tool == c["name"] and word == (m[1] if m else "-")
-             and end <= c["rts"] + 1 and min(abs(end - n - c["ts"]), abs(end - n - start)) <= 5), default=0)   # + 1: the log has whole seconds
-    return f", {int(s)} s of it in the start queue:" if s >= 1 else ""
+    fits = [min(end, c["rts"]) - max(end - n, start) for end, n, tool, word in holds() if tool == c["name"] and word == (m[1] if m else "-")
+             and end <= c["rts"] + 1 and min(abs(end - n - c["ts"]), abs(end - n - start)) <= 5]   # + 1: the log has whole seconds
+    return f", {int(fits[0])} s of it in the start queue:" if len(fits) == 1 and fits[0] >= 1 else ""
 
 
 # first edit: a shell command that writes a file, by a short list of clear shapes, each at the start of a command (after its runner)
@@ -39,7 +39,7 @@ MODE = r"""(?:mode\s*=\s*)?\\?["'][rbt]*[wax+][bt+]*\\?["']"""
 WRITES = re.compile(r"(?<!stdout)(?<!stderr)\.write\(|\bwrite_text\(|\.open\(\s*" + MODE + r"|\bopen\((?:[^()\n]|\([^()\n]*\))*?,\s*" + MODE)
 TARGET = re.compile(r"(?:(?<![\d<>=-])|(?<!\d)1)>>?(?!&)\s*(\S+)|^" + RUN + r"tee(?:\s+-\S+)*\s+([^\s<>-]\S*)")   # not 2>, -> or =>
 # no edit: a temp or scratch folder, a path in a variable (unknown place), the saved output of a run
-NO_EDIT = re.compile(r"^(?:/private)?/(?:var/)?(?:tmp|dev)(?:/|$)|(?:^|/)[._]?scratch(?:pad)?(?:/|$)|^\$|\.(?:log|out|done)$")   # not a project named scratch-x
+NO_EDIT = re.compile(r"^(?:/private)?/(?:var/)?(?:tmp|dev)(?:/|$)|(?:^|/)[._]?scratchpad(?:/|$)|^\$|\.(?:log|out|done)$")   # not a project in a folder named scratch
 
 
 def scratch(path, cwd):
@@ -57,7 +57,7 @@ def text(c):
 
 def aside(cmd):
     """(command without comments, texts put aside, function that puts them back): quoted text and heredocs, a > or a ; in them is only text."""
-    from hiccup_more import HEREDOC, QUOTED   # here, not at the top: hiccup_more imports this module
+    from hiccup_more import HEREDOC, WORDS   # here, not at the top: hiccup_more imports this module
     held = []
 
     def hold(s):
@@ -67,13 +67,15 @@ def aside(cmd):
     def full(s):
         return re.sub("\0(\\d+)\0", lambda m: full(held[int(m[1])]), s)
     cmd = HEREDOC.sub(lambda m: f"{hold(m[0])}{m[3]}\n", cmd.replace("\\\n", " ").replace("\0", ""))
-    return re.sub(r"(?<!\S)#[^\n]*", "", QUOTED.sub(lambda m: hold(m[0]), cmd)), held, full
+    return WORDS.sub(lambda m: "" if m[0][0] == "#" else m[0] if m[0][0] == "\\" else hold(m[0]), cmd), held, full
 
 
 # C2, A13, A17: commands that only look; not one whose exit code is a check (git diff --check, gh pr checks), not a test run through rtk
 LOOK = re.compile(r"(?!.*\brtk\s+test\s)(?!.*\s--(?:check|exit-code|exit-status)\b)" + RUN + r"(?:(?:cat|head|tail|[ef]?grep|rg|ls|wc|cut|sort|uniq|tr|jq|stat|date|echo|printf|cd|test|\[\[?|true|ps|free"
                   r"|sed\s+-n(?!.*\s-(?:\w*i|-in-place))|git(?:\s+-C\s+\S+|\s+--no-pager)*\s+(?:status|log|diff|show|grep|rev-parse|branch|ls-files)"
                   r"|gh\s+\w+\s+(?:view|list)|agent-cpu-gate\s+status)(?=\s|$)|\w+=\S*\s*$)")
+# of these, the ones whose exit code is a check, and the ones that write
+ACTS = re.compile(RUN + r"(?:(?:test|\[\[?)\s|jq\s(?:.*\s)?-[a-zA-Z]*e[a-zA-Z]*(?=\s|$)|git\s(?:.*\s)?diff\s(?:.*\s)?--quiet\b|sort\s(?:.*\s)?(?:-[a-zA-Z]*o|--output))|[^>]*>")
 SUB = re.compile(r"\$\(\([^()]*\)\)|\$\(([^()`]*)\)")   # $((sum)) or $(commands)
 LOOK_CAP = 4000   # a longer command is not judged: the patterns above can cost quadratic time
 
@@ -83,19 +85,34 @@ def looks(cmd):
     if len(cmd) > LOOK_CAP:
         return False
     cmd, held, _ = aside(cmd)
+    if re.search(r"['\"]", re.sub(r"\\.", "", cmd)):   # a quote that never closes: what runs is not known
+        return False
     live = [cmd] + [s for s in held if not re.match(r"'|<<-?\s*['\"]", s)]   # the shell runs a $( ) in "..." and in an open heredoc too
     if any(re.search(r"\$\(|`", SUB.sub("", s)) for s in live):
         return False
-    parts = [p for p in re.split(r"[;\n()|&]+", re.sub(r"\d*>&\d?|&>", ">", SUB.sub("x", cmd))) if p.strip()]
-    return bool(parts) and all(LOOK.match(p) for p in parts) and all(looks(r) for s in live for r in SUB.findall(s) if r.strip())
+    parts = [p for p in re.split(r"[;\n()|&]+", re.sub(r"\d*>&[\d-]|(?:&|\d*)>>?\s*/dev/null(?![\w./-])", " ", SUB.sub("x", cmd))) if p.strip()]
+    return bool(parts) and all(LOOK.match(p) and not ACTS.match(p) for p in parts) and all(looks(r) for s in live for r in SUB.findall(s) if r.strip())
 
 
-# the agent says that the next run is meant to fail: a short list of clear words, no negation before them, no end of the red step after them
-MEANT = re.compile(r"\b(?:(?:expect(?:ed|ing|s)?(?: (?:it|this|them|these|both|all))?(?: to)?|should|must) (?:(?:now|still|all|both|to) )*(?:fail|(?:go |be )?red)\b"
-                   r"(?! (?:if|when|unless|on (?!the old)|for|with an? |closed|loud|open|fast|safe))"   # "must fail when X": what the code does, not this run
-                   r"|red (?:run|step|first)\b|fails? first\b|mutants?\b|mutation run\b|on the old code\b)", re.I)
-UNMEANT = re.compile(r"n't\b|\b(?:not?|none|nothing|never|neither|nor|without|if|pass(?:es|ed)?|green)\b", re.I)
-OVER = re.compile(r"\b(?:green|pass(?:es|ed)?|done|confirmed|killed|fixed|failed)\b", re.I)
+# the agent says that this run is meant to fail: a short list of whole clauses. Every clause of its last sentence must be on it, so a word of
+# the red step in any other sentence (over, denied, planned, what the code does) leaves nothing out: in doubt the run counts
+NEW, OLD = r"(?:(?:the|my|these|both|all|two|three|\d+) )*new (?:tests?|cases?)", r"(?: (?:on the old code|before the (?:fix|change)|without the fix))"
+GO, RED = r"(?:(?:now|first|ok|so) )*(?:(?:let me|let's|i) )?(?:(?:run|do|start|try) )?(?:(?:with|on|against) )?", r"(?:(?:now|all|both|first) )*(?:fail|(?:(?:go|be|turn) )?red)"
+MEANT = re.compile(GO + r"(?:(?:the|a|this|each|one) )?(?:red (?:run|step)|red first|mutation run|mutants?(?: (?:\d+|[a-z]))?)(?: now| first|" + OLD + ")*"
+                   r"|(?:(?:(?:i|we) )?(?:now )?expect(?: (?:it|this|them|these|both|all|" + NEW + "))?|expected|expecting)(?: to)? " + RED + "(?: now| first|" + OLD + ")*"
+                   "|(?:" + NEW + "|(?:the )?mutants?) (?:should|must|will) " + RED + "(?: now| first|" + OLD + ")*"
+                   r"|(?:this|these|they|it|both|all) (?:should|must|will) (?:" + RED + OLD + r"+|(?:(?:now|all|both) )*(?:go|turn) red)|" + GO + NEW + OLD + "+", re.I)
+BESIDE = re.compile(r"now|first|ok|so|" + GO + NEW + r"(?: (?:come|go))?(?: first)?", re.I)   # may stand beside one of these
+
+# a description is about its own call, so there an expectation at the end is enough: "Run the suite (expected to fail)"
+EXPECTS = re.compile(r"(?!.*(?:n't|\b(?:not?|none|never|nothing|if|when|until|was|were|pass(?:es|ed)?|green)\b))(?:.*[\s(])?(?:expect(?:ed|ing)?(?: (?:it|this|them|these|both|all))?(?: to)?|(?<=[,(])\s?(?:should|must)|(?<=, )(?:should|must)) "
+                     + RED + "(?: now| first|" + OLD + r")*[\s.)]*", re.I)
+
+
+def announces(s):
+    last = re.split(r"(?<=[.!?])\s+|\n+", re.sub(r"[*`]", "", s).strip())[-1]
+    parts = [p for p in (p.strip(" \t.!#>-") for p in re.split(r"[,;:()]|\s[-\u2013\u2014]+\s", last)) if p]
+    return any(map(MEANT.fullmatch, parts)) and all(MEANT.fullmatch(p) or BESIDE.fullmatch(p) for p in parts)
 
 
 def meant(c, msgs):
@@ -103,8 +120,7 @@ def meant(c, msgs):
     i = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i]["line"] <= c["line"]), -1)
     if i > 0 and not msgs[i].get("tail") and not msgs[i - 1]["tool"]:
         i -= 1
-    said = (msgs[i].get("tail", "") if i >= 0 else "", str(c["input"].get("description", ""))[:500])
-    return any(not UNMEANT.search(re.split(r"[.,;:!?\n(]", s[:m.start()])[-1]) and not OVER.search(s, m.end()) for s in said for m in MEANT.finditer(s))
+    return announces(msgs[i].get("tail") or "" if i >= 0 else "") or announces(d := str(c["input"].get("description", ""))[:500]) or bool(EXPECTS.fullmatch(d))
 
 
 def real(c, msgs):
@@ -211,6 +227,21 @@ def repo(c):
     """C12: owner/repo of the pull request a call opened: from the address in its result, else from --repo or -R, else ''."""
     m = re.findall(r"://[^\s/]+/(\S+?)/(?:-/)?(?:pulls?|merge_requests)/\d", c["res"]) or re.findall(r"\s(?:--repo|-R)[\s=]+[\"']?([\w./:-]+)", c["cmd"])
     return "/".join(m[-1].split("/")[-2:]).lower() if m else ""
+
+
+def per_repo(calls, asks):
+    """C12: the pull requests opened between two owner requests, per repository; one that opened but names none goes with the one before it."""
+    from hiccup_more import PR_OPEN
+    turns, groups = {}, {}
+    for c in calls:
+        if PR_OPEN.search(c["cmd"]):
+            turns.setdefault(sum(1 for a in asks if a < c["line"]), []).append((repo(c), c))
+    for turn, cs in turns.items():
+        last = next((r for r, _ in cs if r), "")   # none before it: with the next
+        for r, c in cs:
+            last = r or last
+            groups.setdefault((turn, r or ("" if c["err"] else last)), []).append((c["ts"], c["line"], "main", c["cmd"]))
+    return groups.values()
 
 
 def shell_write(c):
