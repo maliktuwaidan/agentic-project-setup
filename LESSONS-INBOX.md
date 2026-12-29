@@ -19,6 +19,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: start fresh or hand the step to one agent (token-cost 1); rule already followed: tighten it.
   Kept 2026-12-16: tightened in PR #61 and the context-nudge hook (PR #72); another server's last 2 days: median 179k, 2264 of 3485 over 150k (65%). Not gone.
   Kept 2026-12-22: report of 2026-12-21: median 187k, 7183 of 10286 over 150k (70%). Not gone.
+  Kept 2026-12-29: median 203k, 2753 of 3695 main calls over 150k on 2026-12-28, then median 191k, 1508 of 2078 on 2026-12-29, where 20 of 38 audited sessions worked on past 200k after the notice and 5 met the 250k edit refusal before their last edit. Not gone.
 - 2026-12-14 | cost | token-usage one-tool-calls
   What: 72% of agent calls carried one tool call (agent-token-usage).
   Cost: each extra call re-reads the context
@@ -31,6 +32,7 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
   Rule: split and brief agents as token-cost 2 says; rule already followed: tighten it.
   Kept 2026-12-16: another server's last 2 days: 31 whole-file reads over 5 KB, 2 repeat reads. Drop when the source server's next weekly report shows a like drop.
   Kept 2026-12-22: report of 2026-12-21: 133 whole-file reads over 5 KB, 12 repeat reads. Not gone.
+  Kept 2026-12-29: 599 whole-file reads over 5 KB, 2 repeat reads. Not gone.
 - 2026-12-14 | cost | token-usage schema-loads
   What: 31 ToolSearch loads in one session (agent-token-usage).
   Cost: loaded schemas are re-read on every call
@@ -170,3 +172,25 @@ An entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hi
 - 2026-12-29 | detector-gap | tests/clean-test.sh, a check that never runs
   What: `tests/clean-test.sh` calls `hasnt`, which that file does not define: "command not found" is printed, the check is not counted, the suite stays green.
   Rule: Define `hasnt` there; a shell suite fails on "command not found" or on a wrong number of checks.
+
+<!-- from server-28c40e, synced 2026-12-29 -->
+- 2026-12-29 | gotcha | apply session, coverage check on merged work only
+  What: an apply session checked each lesson against the merged pull requests only; an open pull request of another session already held two of its items, found only when the first own pull request was listed, after an agent had built both again.
+  Cost: one agent run of about 10 minutes thrown away, one stop, a renumbering of new step IDs (1 session)
+  Rule: a coverage check lists the open pull requests and their branches first (`agent-forge pr list`), then the merged ones; a brief that says "check the merged ones" names the open ones too.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
+- 2026-12-29 | cost | apply session, the coordinator reads and briefs itself
+  What: an apply session for 18 entries started at about 85k, did the coverage check and wrote eight brief files itself, and passed 200k when its first pull request opened; the hand-over to a fresh session then needed an owner click, because a turn that a notice started may only propose a session.
+  Cost: about 45 main calls between 90k and 202k (the session's own count)
+  Rule: an apply session over more than 5 entries hands the coverage check to one read-only agent that returns a table, writes one shared brief plus three lines per agent, and names the hand-over point (after the first wave is started) in its first plan.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
+- 2026-12-29 | gotcha | agent brief, a new module needs a workflow edit the brief forbids
+  What: a brief asked for a new sibling module and forbade any workflow edit, but a workflow lists the siblings by name in two path lists; the agent read the code for 15 calls, stopped and built nothing.
+  Cost: one agent run (about 79k tokens, 15 calls) and a second start with a corrected brief, 1 session
+  Rule: before a brief asks for a new installed file, grep a sibling's name in the workflow files; the parent makes that edit first and the brief says it is done.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
+- 2026-12-29 | cost | agent briefs, code and its doc lines in one 40-call brief
+  What: three builders of hook changes each reached the 40-call cap with the code committed and the doc or rule lines left (6 to 8 lines each); each needed a second small agent, and two reviews then blocked on the code, so the doc text was written before the design was final.
+  Cost: 3 extra agent starts of about 41k to 45k tokens and one more parent wake-up each (agent usage lines), 1 session
+  Rule: a hook or guard change is split at the brief: one agent for code and tests, the review, then one small agent for every rule and doc line that states the behaviour.
+  Kept 2026-12-29: added after the retro, not in the owner's approval.
