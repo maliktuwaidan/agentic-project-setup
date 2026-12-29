@@ -92,8 +92,8 @@ MAIN_HOOK_CMD='cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-stack/MAIN.md"'
 # agent-hiccups: only signals the transcript lacks (owner waits, API error type, denial reason). async: no model tokens, no wait.
 HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # agent-cpu-gate: new subagents, workflows and shell commands wait in one machine-wide queue while the server is over
-# 60% CPU or 70% memory (decision 49; AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a
-# conversation is never held: over a limit it gets one line of context (decision 51).
+# 60% CPU; on low memory alone an agent or workflow is refused at once (decisions 49, 54;
+# AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 # agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
 # PostToolUse on every tool: the same line on a question's answer, a detach line on a session start, else one line per 50k past the limit.
@@ -101,9 +101,9 @@ CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
-# agent-wait-guard: PreToolUse, Bash: denies kills by text; main only: polling waits, hidden exit codes (AGENT_WAIT_GUARD=0 off).
+# agent-wait-guard: PreToolUse, Bash: denies kills by text and hidden exit codes; main only: polling waits (AGENT_WAIT_GUARD=0 off).
 WAIT_HOOK_CMD='"$HOME/.local/bin/agent-wait-guard"'
-# agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off); the main session is not counted.
+# agent-call-cap: PreToolUse on every tool, denies a subagent's calls after AGENT_CALL_CAP (default 40, 0 = off), except one write of a report file (.md or .txt) and one pure commit; the main session is not counted.
 CAP_HOOK_CMD='"$HOME/.local/bin/agent-call-cap"'
 # agent-rtk-hook: rtk's rewrite, not for compound commands in auto mode. Called by a link named rtk: rtk knows its hook only by
 # that file name; else it asks for `rtk init -g`, which adds the plain hook again.
@@ -241,7 +241,7 @@ install_config() {
   # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
   local py; py="$(pick_python)" || py=""
   [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
-  install -m 644 "$HERE/"{token_audit_find,hiccup_{rules,more,list},clean_{git,todo},context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # imported by the next ones
+  install -m 644 "$HERE/"{token_audit_find,hiccup_{rules,more,gaps,list},clean_{git,todo},context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # imported by the next ones
   local f
   for f in token-audit token-usage hiccups clean context-nudge secret-guard wait-guard call-cap rtk-hook; do
     sed "1s|.*|#!$py|" "$HERE/$f.py" > "$BIN_DIR/agent-$f"

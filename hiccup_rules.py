@@ -20,7 +20,7 @@ TRIGGERS = {
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
     **hm.TRIGGERS,
 }
-RULES = 3  # raise it when a rule or a cost changes, here or in hiccup_more: scan then analyses unchanged sessions again
+RULES = 4  # raise it when a rule or a cost changes, here, in hiccup_more or hiccup_gaps: scan then analyses unchanged sessions again
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
@@ -256,7 +256,7 @@ def metrics(threads):
     wall = t[-1] - t[0] if len(t) > 1 else 0
     idle = sum(b - a for a, b in zip(t, t[1:]) if b - a > IDLE_S)
     allmsgs = [x for th in threads for x in th["msgs"]]
-    edit = next((c["ts"] for c in m["calls"] if c["name"] in EDIT and c["ts"]), None)
+    edit = next((c["ts"] for c in m["calls"] if c["ts"] and (c["name"] in EDIT or hm.hg.shell_write(c))), None)
     return {"wall_s": int(wall), "active_s": int(wall - idle), "calls": len(m["msgs"]), "agent_calls": len(allmsgs) - len(m["msgs"]),
             "tokens": sum(x["ctx"] for x in allmsgs), "first_edit_s": int(edit - t[0]) if edit and t else None,
             "start": t[0] if t else None, "end": t[-1] if t else None}
