@@ -61,7 +61,7 @@ Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8
 
 ## 7. Tokens
 
-- **MAIN-7.1** In: before planning, a subagent, a ship, a check run by hand before, or a goal. Do: load the `token-cost` skill. Check: footer `Skills:`.
+- **MAIN-7.1** In: before planning, a subagent, a session you propose or start, a ship, a check run by hand before, or a goal. Do: load the `token-cost` skill. Check: footer `Skills:`.
 - **MAIN-7.2** In: independent steps. Do: parallel subagents always, one worktree per writer. Held in the queue: TOK-2.5. Check: each has a result.
 - **MAIN-7.3** In: a request is done and context is over 200k, or a release or `/retro` comes next. Do: offer a fresh session that reads only the state or plan file. Check: before the next request.
 - **MAIN-7.4** In: a plan task is finished. Do: `graphify update .`, only then. Check: exit 0.

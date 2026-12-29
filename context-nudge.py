@@ -32,7 +32,9 @@ START = "mcp__ccd_session__start_session"
 STARTED = re.compile(r"session_id\W{1,6}(local_[\w-]+)")   # "(session_id: local_<id>"; a proposed or opening session has only a task_id
 KIDS = re.compile(r"(?:\bas session |\byou started \()(local_[\w-]+)")   # app notes: a clicked card, a started session's turn note
 DETACH = ("Session {} started from this one: detach it in this turn (detach_session) unless a named later step in this session "
-          "needs its result; if its brief does not say it reports to the owner, tell it so (token-cost section 1).")
+          "needs its result; if its brief does not say it reports to the owner, tell it so (token-cost section 1). "
+          "The app can refuse a child that shares another session's worktree: start one you must detach later in its own worktree "
+          "(use_worktree). If refused: do not send it again, tell the child once to end no turn only to say what it waits on (GOT-6.40).")
 PLAN = ("Context is {}k tokens (over {}k) and no question offered a fresh session. Every build call re-reads the whole context: "
         "a plan approved at 254k and built in the same session cost about 65M tokens. Ask the owner first (AskUserQuestion): "
         "\"Fresh session on the plan path (recommended)\" or \"Build here\". Then call ExitPlanMode again, it passes (DETAIL-2.5).")
