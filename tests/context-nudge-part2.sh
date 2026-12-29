@@ -8,6 +8,7 @@ detach() { jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookS
 S='Started session "Stand-in title" (session_id: local_00000000-1111-2222-3333-444444444444, name: stand-in). It runs on its own; you get a note here when its turn ends.'
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '$s')"; detach && ok "started, string: one detach line" || no "started, string: ($rc) $out"
 grep -qF 'own worktree' <<<"$out" && grep -qF 'use_worktree' <<<"$out" && ok "detach line: a child to detach starts in its own worktree" || no "detach line, own worktree: $out"
+grep -qF "shares another session's worktree" <<<"$out" && ! grep -q 'Only a child' <<<"$out" && ok "detach line: names what the app refuses, a shared folder alone is no refusal" || no "detach line, what is refused: $out"
 grep -qF 'refused: do not send it again' <<<"$out" && ok "detach line: a refused detach is not sent again" || no "detach line, refused: $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "${S/, name: stand-in/}" '[{type:"text",text:$s}]')"; detach && ok "started, block list, no name: detach line" || no "started, blocks: ($rc) $out"
 runst "$T/d250.jsonl" "$(jq -nc --arg s "$S" '{content:[{type:"text",text:$s}]}')"; detach && ok "started, object: detach line" || no "started, object: ($rc) $out"
