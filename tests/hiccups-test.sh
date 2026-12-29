@@ -109,8 +109,6 @@ c = S("s2", A, B0 + 3000)
 c.prompt("add a note"); c.call("Read", {"file_path": f"{A}/app.py", "offset": 1, "limit": 20})
 c.call("Read", {"file_path": f"{A}/b.py"}); c.call("Read", {"file_path": f"{A}/c.py"})
 c.call("Edit", {"file_path": f"{A}/app.py", "old_string": "d", "new_string": "e"}); c.call("Bash", {"command": "pytest -q"}, "3 passed")
-for _ in range(4):   # agent-cpu-gate holds are intended and sent again by design: no A1, A2 or A3, s2 stays clean
-    c.call("Agent", {"prompt": "p"}, "CPU gate: waited 600 s in the queue, the server is still over a limit. CPU 90% (limit 60%), memory 10% (limit 70%).", True)
 for _ in range(4):   # identical task-list advances are by design: no A3
     c.call("mcp__ccd_turn__update_plan", {"advance": True}, "Plan updated.")
 # host notices, not agent errors: no A1, A2 or A11

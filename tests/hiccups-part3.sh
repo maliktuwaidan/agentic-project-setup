@@ -75,3 +75,29 @@ dn "" >/dev/null; [ $? = 1 ] && ok "done: an empty id is refused" || no "done: e
 [ -z "$(marks)" ] && ok "done: an ambiguous, short or empty id marks nothing" || no "marked: $(marks)"
 has "$(dn cdef)" "audited: cdef45" "done: a unique start, the full id is printed"
 dn abcd2 >/dev/null; [ "$(marks)" = "abcd2 cdef45" ] && ok "done: an exact id wins over a start" || no "marked: $(marks)"
+
+echo "A15 a refusal of the CPU gate"
+GAP() { HOME="$T/gap" XDG_STATE_HOME="$T/gap/state" "${H[@]}" "$@" 2>&1; }
+# gap CASE...: "SESSION y|n TRIGGER what"
+gap() { local c; for c in "$@"; do set -- $c; fired "$(GAP show "$1")" "$3" && r=y || r=n; [ "$r" = "$2" ] && ok "$3 $4: $2" || no "$3 $4: want $2, got $r"; done; }
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T/gap/.claude/projects/-a" <<'EOF'
+import sys, time
+from hiccup_fixtures import S
+hold = "CPU gate: waited 600 s in the queue, the server is still over a limit. CPU 90% (limit 60%), memory 10% (limit 70%)."
+low = "CPU gate: not started, memory is low"
+hook = "PreToolUse:Bash hook error: "
+for sid, n, name, cmd, res, err in (
+        ("gate1", 4, "Agent", None, hold, True), ("gate2", 1, "Bash", "make all", hook + hold, True), ("gate3", 1, "Bash", "make all", hook + low, True),
+        ("gate4", 1, "Bash", "git push -f", hook + f'no force push. Refused text: "{hold}"', True), ("gate5", 1, "Bash", "make all", "CPU gate: waited 600 s in the queue, then ran.\nbuilt", False),
+        ("gate6", 1, "Bash", "cat gate.log", hold, False), ("gate7", 1, "Bash", "cat gate.log missing", f"Exit code 1\n{hook}{hold}", True)):
+    w = S(sid, "/tmp/repo-x", time.time() - 7200); w.prompt("build it")
+    for _ in range(n):
+        w.call(name, {"command": cmd} if cmd else {"prompt": "p"}, res, err)
+    w.say("ok"); w.save(f"{sys.argv[1]}/{sid}.jsonl")
+EOF
+GAP scan >/dev/null
+gap "gate1 y A15 refused-after-the-queue" "gate2 y A15 refused-with-the-hook-prefix" "gate3 y A15 refused-for-memory" "gate4 n A15 another-hook-quotes-it" \
+    "gate5 n A15 held-then-ran" "gate6 n A15 file-that-holds-the-text" "gate7 n A15 failed-read-of-that-file" \
+    "gate1 n A1 sent-again-by-design" "gate1 n A2 sent-again-by-design" "gate1 n A3 sent-again-by-design"
+has "$(GAP show gate1)" "refused by the CPU gate x4" "A15: each refusal is counted"
+has "$(GAP triggers)" "refused by the CPU gate" "triggers: A15 is listed"
