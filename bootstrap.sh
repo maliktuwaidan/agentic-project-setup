@@ -39,8 +39,8 @@ set -euo pipefail
 # ---------- pinned versions (reviewed 2026-12-19) ----------
 SUPERPOWERS_REF="v7.1.0"   # 2026-12-11; brainstorming headings that MAIN.md 2.5 names are unchanged
 PONYTAIL_REF="v5.4.0"      # 2026-12-12
-GRAPHIFY_REF="v0.9.130"   # the copied /graphify skill; keep it at GRAPHIFY_PY. A stray old tag v1.0.0 (2026-04) exists: never bump to it
-GRAPHIFY_PY="0.9.130"      # 2026-12-13 (0.9.131 of 2026-12-18 waits for the 3-day rule); the CLI, also run by the 3 hooks
+GRAPHIFY_REF="v0.9.134"   # the copied /graphify skill; keep it at GRAPHIFY_PY. A stray old tag v1.0.0 (2026-04) exists: never bump to it
+GRAPHIFY_PY="0.9.134"      # 2026-12-26 (0.9.135 to 0.9.137 of 2026-12-27 and 28 wait for the 3-day rule); the CLI, also run by the 3 hooks
 ADHD_REF="v0.5.0"        # hook flag lookup only vs v0.4.1; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 DIAGRAM_REF="bba73a8115d619bf7b48256b1bf81d5351f26463"  # cathrynlavery/diagram-design: no tags upstream, pinned by commit SHA; bumped 2026-12-07, 1 day old (owner exception to the 3-day rule)
 TOB_REF="149d7b21f4067765b82e67029730b42d228ef4b4"      # trailofbits/skills: no tags upstream, pinned by commit SHA
@@ -57,10 +57,10 @@ GRAPHIFY_PYREQ=">=3.11.5,<3.15"  # graphify deps (tree-sitter) ship wheels up to
 GITLEAKS_V="8.30.1"
 GITLEAKS_SHA_x86_64="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 GITLEAKS_SHA_aarch64="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
-OSV_V="2.7.1"             # 2.8.0 is of 2026-12-17: waits for the 3-day rule
-OSV_SHA_x86_64="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
-OSV_SHA_aarch64="983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81"
-OPENGREP_V="1.33.1"       # v2.x tags exist upstream but have no release binaries yet (v2.2.0 checked 2026-12-19)
+OSV_V="2.8.1"             # 2026-12-22; osv-scanner_SHA256SUMS
+OSV_SHA_x86_64="57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+OSV_SHA_aarch64="883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc"
+OPENGREP_V="1.33.1"       # v2.x tags exist upstream but have no release binaries yet (v2.2.0 checked 2026-12-29: 404)
 OPENGREP_SHA_x86_64="46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808"
 OPENGREP_SHA_aarch64="d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf"
 LEFTHOOK_V="2.3.3"        # 2026-12-14; lefthook_checksums.txt
@@ -80,10 +80,10 @@ PW_MCP_V="0.0.88"       # Playwright MCP: its Chromium is installed too (decisio
 NODE_SHA_x86_64="87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
 NODE_SHA_aarch64="bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
 FORGE_V="0.11.0"          # git-pkgs/forge (MIT): checksums.txt is cosign-signed upstream; static Go binary (musl too);
-                          # installed only when private repos are on (--private-repos). Tag 2026-11-06.
+                          # installed only when private repos are on (--private-repos). Tag 2026-11-06. 0.12.0 (2026-12-23) is held: it changes host and token lookup, test on a real forge first (04-verify.md C22).
 FORGE_SHA_x86_64="0c1f9e8753d2f6439bec86abb3f41ab0e58ea943fb0cda467cdce2d74475905d"
 FORGE_SHA_aarch64="9387570335066003a142d9e77f9a7e811c4e587e140f414edad04db4dbe57f9d"
-FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05; 1.53.0 waits for a `gh attestation verify`
+FNOX_V="1.51.0"           # no upstream checksum file: sha256 taken from the release assets on 2026-12-05; newer (1.56.0 on 2026-12-29) waits for a `gh attestation verify`
 FNOX_SHA_x86_64="4189a764686b6b0d1fef7c5001edb52f3f797fb66e7c64b2a8a2e6d1832e3fc9"
 FNOX_SHA_aarch64="b3146b9a6fa997e7a009452e28bc3a40e1bfd5cf292a6a4887095f31037ef603"
 FNOX_MUSL_SHA_x86_64="8035a2284187a7bdeb357128edabf455bbb685145ed3dca6b4f3264f3a4d88fa"   # musl build (Alpine)
