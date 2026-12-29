@@ -65,6 +65,21 @@ setup 90 20; mkdir -p "${HL%/*}"; for i in $(seq 7000); do echo "$i 20 Bash make
 [ "$(wc -c < "$HL")" -lt 150000 ] && [ "$(line)" = '20 Bash make started' ] && [ "$(sed -n 1p "$HL" | cut -d' ' -f1)" -gt 3000 ] && ok "hold log over 200 KB: the oldest half is dropped" || no "cap: $(wc -c < "$HL") $(line)"
 setup 90 20; mkdir -p "$HL"; cmd make; allowed && ok "a hold log that cannot be written changes nothing" || no "log unwritable: $rc $out"
 
+# memory alone is over its limit: a new agent or workflow is refused at once, waiting frees no memory; CPU over: the queue as before
+WAY='small task: do it here; else end idle sessions or send the call again later'
+printf '#!/bin/sh\necho "300000 big-a"\n' > "$T/bin/ps"; chmod +x "$T/bin/ps"
+for t in Agent Workflow; do
+  setup 10; mem 90; hook "$t"; denied && [ "$(sleeps)" = 1 ] && grep -q "CPU 10% (limit 60%), memory 90% (limit 70%), 0 MB available (floor 1536 MB)\. Top memory by name: big-a 292 MB in 1\..*$WAY.*do not drop the task" <<<"$out" \
+    && ! grep -q 'waited\|back in the queue' <<<"$out" && ok "memory alone, $t: refused after one look, numbers, holders, the way out" || no "at once $t: $(sleeps) $out"
+  [ ! -e "$HL" ] && ok "refused at once, $t: no hold line" || no "at once logged: $(line)"
+done
+rm -f "$T/bin/ps"
+guard agent-wait-guard ''; setup 10; mem 90; ghook Agent; denied && [ -z "$(asked)" ] && ok "refused at once: no wait, so no guard is asked" || no "at once, guards: $(asked) $out"; rm -f "$G/agent-wait-guard"
+setup 90 90 10; mem 90; hook Agent; denied && [ "$(sleeps)" = 3 ] && grep -q "$WAY" <<<"$out" && ok "CPU gets free, memory does not: the wait ends there" || no "cpu then mem: $(sleeps) $out"
+setup 90; mem 90; hook Agent; denied && [ "$(sleeps)" = 30 ] && grep -q 'waited 600 s in the queue' <<<"$out" && ok "CPU and memory over: the queue wait as before" || no "both over: $(sleeps) $out"
+setup 10; "$T/bin/mem" 90; s=$SECONDS; out="$(echo '{"hook_event_name":"PreToolUse","tool_name":"Agent"}' | timeout 9 sh "$KIT/cpu-gate.sh" hook)"; rc=$?
+denied && [ $((SECONDS - s)) -lt 5 ] && ok "refused at once in real time: $((SECONDS - s)) s with the default AGENT_CPU_WAIT" || no "real time: rc $rc, $((SECONDS - s)) s $out"
+
 # a heavy run that waits for memory: real processes and time; it keeps the heavy-run lock, never the start queue
 setup 10; "$T/bin/mem" 90; export AGENT_CPU_MAX=100 AGENT_HEAVY_LOCK="$T/heavy3.lock"; rm -f "$T/ran"
 sh "$KIT/cpu-gate.sh" run -- touch "$T/ran" 2>/dev/null & runner=$!

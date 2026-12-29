@@ -1,6 +1,6 @@
 #!/bin/sh
-# agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU (decision 49); new agents, workflows
-# and heavy runs also wait while memory is low: over 70% in use and under 1536 MB available (decision 54).
+# agent-cpu-gate: nothing new starts while the server uses over 60% of its total CPU (decision 49). Memory low (over 70% in
+# use and under 1536 MB available, decision 54): a heavy run waits, a new agent or workflow is refused at once.
 #   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the
 #                            queue, then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the
 #                            model is told to wait and send the call again; it is never told to drop the task (decision 51).
@@ -108,7 +108,7 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
   end=$(($(now) + $1)); C='?'; M='?'
   [ "$MAX" -lt 100 ] || [ "$MMAX" -lt 100 ] || return 0
   lockfile "$LOCK"
-  [ -r "$LOCK" ] && command -v flock >/dev/null 2>&1 || { ! over "${2:-}"; return; }   # no queue possible: one look
+  [ -r "$LOCK" ] && command -v flock >/dev/null 2>&1 || { over "${2:-}" || return 0; cpu_over || return 2; return 1; }   # no queue possible: one look
   exec 9<"$LOCK"   # read-only: an O_CREAT open of another user's file in /tmp fails (fs.protected_regular)
   how="${2:-}"; r=0
   if ! flock -n 9; then
@@ -117,10 +117,9 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
     [ $(($(now) - from)) -le 5 ] || how=   # a real wait: a fresh sample, so a full queue does not start all at once
   fi
   while over "$how"; do
-    [ -n "$in" ] || cpu_over || { r=2; break; }
+    cpu_over || { r=2; break; }   # memory alone: a wait in the queue frees none
     how=; waits
     [ "$(now)" -lt "$end" ] || { r=1; break; }
-    [ "$C" != '?' ] || sleep "$WINDOW" 9<&-   # no CPU sample that takes time: do not spin
   done
   exec 9<&-
   return "$r"
@@ -175,20 +174,28 @@ case "${1:-}" in
       [ -n "$log" ] || exit 0
       ! grep -qm1 '"type" *: *"assistant"' "$log" 2>/dev/null || exit 0
       over quick || exit 0
-      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available. First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX" "$F"
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"CPU gate: the server is over a limit: CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available. First tell the owner in one line that the server is busy and the work waits. New commands and agents wait in the start queue by themselves: let them wait and send a held call again; on low memory a new agent is refused at once: do a small task yourself. Do not drop the task."}}\n' "$C" "$MAX" "$M" "$MMAX" "$F"
       exit 0
     fi
     [ "$tool" != Bash ] || [ "$(printf '%s\n' "$f" | sed -n 4p)" != 1 ] || exit 0   # look, stop and cheap read commands: never held
     # agents sent together: a fresh sample each, so one start counts for the next; a shell command: CPU only (decision 54)
     quick=quick; case "$tool" in Agent|Workflow) quick= ;; *) NOMEM=1 ;; esac
     word="$(printf '%s\n' "$f" | sed -n 5p)"
-    admit "$WAIT" "$quick" && { hold "$tool" "$word" started; exit 0; }
+    admit "$WAIT" "$quick"; r=$?
+    [ "$r" != 0 ] || { hold "$tool" "$word" started; exit 0; }
     hold "$tool" "$word" held
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: waited %s s in the queue, the server is still over a limit. CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available (floor %s MB).%s This is a wait, not an error: do not drop the task and do not report it as failed. Send the same call again, it goes back in the queue; repeat until it starts. A background run or agent of yours still works: you may end the turn instead, its notice wakes you. To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$WAIT" "$C" "$MAX" "$M" "$MMAX" "$F" "$FREE" "$(mem_top)" ;;
+    if [ "$r" = 2 ]; then
+      why='not started, memory is low and waiting here frees none.'
+      way='A small task: do it here; else end idle sessions or send the call again later. This is not an error: do not drop the task and do not report it as failed.'
+    else
+      why="waited $WAIT s in the queue, the server is still over a limit."
+      way='This is a wait, not an error: do not drop the task and do not report it as failed. Send the same call again, it goes back in the queue; repeat until it starts. A background run or agent of yours still works: you may end the turn instead, its notice wakes you.'
+    fi
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: %s CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available (floor %s MB).%s %s To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$why" "$C" "$MAX" "$M" "$MMAX" "$F" "$FREE" "$(mem_top)" "$way" ;;
   status)
     r=0; over || r=1   # r=0: over a limit
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
-    [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: new agents and heavy runs wait, shell commands do not
+    [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: agents are refused, heavy runs wait, shell commands go on
     echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s$(mem_top)"
     [ "$r" = 1 ] || [ "${2:-}" != --exit-code ] ;;   # it answered: 0, so a chain that ends here is no failed call
   run)
