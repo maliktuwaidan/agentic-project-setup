@@ -58,6 +58,11 @@ def stamp(v):
         return 0
 
 
+def fresh(at):
+    """From the last hour; a minute of clock difference is allowed."""
+    return -60 <= time.time() - at < FRESH_S
+
+
 def save(text, archived=False, at=None):
     """Keep the list of the Desktop app; archived: it was asked with include_archived; at: when the app gave it (default now). Returns its entries; raises ValueError when it is not one."""
     d = json.loads(text)
@@ -87,9 +92,9 @@ def listed(files, archived):
                 if b.get("type") == "tool_use" and b.get("name") == LIST_TOOL and (at or math.inf) >= asked:   # no time: it may be the newest
                     asked, inp, cid = at or math.inf, b.get("input"), str(b.get("id"))
                 elif b.get("type") == "tool_result":
-                    answers[str(b.get("tool_use_id"))] = at, b.get("content")
+                    answers[str(b.get("tool_use_id"))] = at, "" if b.get("is_error") else b.get("content")
     at, answer = answers.get(cid, (0, ""))
-    inp, now = inp if isinstance(inp, dict) else {"input": inp}, time.time()
+    inp = inp if isinstance(inp, dict) else {"input": inp}
     try:
         rows = json.JSONDecoder().raw_decode(text(answer).lstrip())[0]   # plain text can follow the array
     except ValueError:
@@ -100,10 +105,10 @@ def listed(files, archived):
            "the newest list is filtered" if any(v is not None for k, v in inp.items() if k not in ("limit", "include_archived")) else
            "the newest list call has no readable answer" if not isinstance(rows, list) or not rows else
            "the newest list may be cut at its limit" if type(limit) is not int or len(rows) >= limit else
-           "the newest list is not from the last hour" if not all(-60 <= now - t < FRESH_S for t in (asked, at)) else
+           "the newest list is not from the last hour" if not (fresh(asked) and fresh(at)) else
            "the newest list was asked without archived sessions" if archived and not whole else "")
     if why:
-        raise ValueError(f"{why}: list all sessions again in this session (archived ones too, no filter, a high limit), or pass the whole list as FILE")
+        raise ValueError(f"{why}: list all sessions again in this session (archived ones too, no filter, a high limit)" + ("" if files else ", or pass the whole list as FILE"))
     return save(json.dumps(rows), whole, at), at
 
 
@@ -111,7 +116,7 @@ def load():
     try:
         with open(LIST, encoding="utf-8") as fh:
             d = json.load(fh)
-        return d["sessions"] if time.time() - d["at"] < FRESH_S else []
+        return d["sessions"] if fresh(d["at"]) else []
     except (OSError, ValueError, KeyError, TypeError):
         return []
 
@@ -121,7 +126,7 @@ def has_archived():
     try:
         with open(LIST, encoding="utf-8") as fh:
             d = json.load(fh)
-        return d["archived"] is True and time.time() - d["at"] < FRESH_S
+        return d["archived"] is True and fresh(d["at"])
     except (OSError, ValueError, KeyError, TypeError):
         return False
 

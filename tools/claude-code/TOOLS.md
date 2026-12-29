@@ -25,7 +25,7 @@ The rule files are written for any AI. This file says what Claude Code calls eac
 | project rules, older rules file | `CLAUDE.md`; in kit repos a link to `AGENTS.md` (never an `@AGENTS.md` import: it is skipped when the session starts in a subfolder); `.claude/rules/*.md` load by themselves |
 | kit folder | `~/.claude/agent-stack/` (`~/.agents/agent-stack` is a link to it) |
 | reply contract | output style `agent-stack` (`outputStyle` in the settings) |
-| session list | the app's `list_sessions`, with `include_archived: true` and a limit above the number of sessions (default 20; page until complete) |
+| session list | the app's `list_sessions`, with `include_archived: true` and no `group` or `linked`, and a limit above the number of sessions (default 20): one call |
 | transcripts, plans, memory, typed prompts | `~/.claude/projects/`, `~/.claude/plans/`, `~/.claude/projects/<repo>/memory/`, `~/.claude/history.jsonl` |
 | headless run | `claude -p` |
 

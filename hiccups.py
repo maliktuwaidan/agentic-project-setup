@@ -7,7 +7,7 @@
   agent-hiccups listed FILE|- [--archived]  the same from a file (JSON)
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines; SESSION: an id or a unique start of one
   agent-hiccups show SESSION --around [N]   the same with N transcript records before and after each line (default 3, at most 20)
-  agent-hiccups done SESSION... [--fp A9,C7]   mark audited (an id or a unique start of one); --fp: triggers that fired on intended work
+  agent-hiccups done SESSION... [--fp A9,C7]   mark audited (an id or a unique start of one, 4 characters or more); --fp: triggers that fired on intended work
   agent-hiccups said SESSION|TITLE WORDS [--full]   one session: typed prompts, question answers, permission clicks, with times
   agent-hiccups triggers                    each trigger: threshold, sessions hit, false alarms, NOISY or DEAD
   agent-hiccups record                      hook mode: read one hook event on stdin, append it (no output)
@@ -212,6 +212,9 @@ def starts(cmd, sid):
         return sid
     if len(ids) > 1:
         print(f"agent-hiccups {cmd}: {len(ids)} sessions match {sid!r}" + "".join("\n  " + k for k in sorted(ids)))
+        return ""
+    if cmd == "done" and len(sid) < 4:
+        print(f"agent-hiccups done: {sid!r} is too short, give at least 4 characters of the id")
         return ""
     return ids.pop()
 
