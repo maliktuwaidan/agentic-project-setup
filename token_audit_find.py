@@ -1,4 +1,4 @@
-"""Find what agent-token-audit measures: file readers, and each enabled plugin's folder, hooks and descriptions.
+"""Find what agent-token-audit measures: file readers, and each enabled plugin's folder, hooks and descriptions; measure the first request of the newest session.
 Imported by token-audit.py; bootstrap installs it next to agent-token-audit."""
 import glob, json, os, re
 from pathlib import Path
@@ -26,6 +26,35 @@ def frontmatter(text):
 def description(fm):
     m = re.search(r"^description:\s*(.*?)(?=^[\w-]+:|\Z)", fm, re.S | re.M)
     return m.group(1).strip() if m else ""
+
+
+def first_request(claude, budget):
+    """(status, text) for what the newest session transcript really sent first: PASS, WARN over budget, else SKIP."""
+    big = []   # (chars, kind) of the context records; other record types are the client's own logs
+    try:
+        with open(max((claude / "projects").glob("*/*.jsonl"), key=os.path.getmtime), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    kind = r.get("type")
+                except (ValueError, AttributeError):   # half-written or not a record
+                    continue
+                if kind == "assistant":
+                    used = r["message"]["usage"]
+                    n = sum(used.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+                    if not n:
+                        break
+                    text = f"{n:,} tok (budget {budget:,}); largest records: " + ", ".join(
+                        f"{k} {c:,} chars" for c, k in sorted(big, reverse=True)[:3])
+                    if n <= budget:
+                        return "PASS", text
+                    return "WARN", text + "; switch off unused plugins, skills and connectors"
+                if kind in ("attachment", "system", "user"):
+                    sub = (r.get("attachment") or {}).get("type") if kind == "attachment" else r.get("subtype")
+                    big.append((len(line), f"{kind}/{sub}" if sub else kind))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):   # no transcript, or another record shape
+        pass
+    return "SKIP", "no session transcript with token usage found"
 
 
 def plugin_dirs(claude, settings):

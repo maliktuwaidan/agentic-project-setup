@@ -103,6 +103,8 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 It runs every enabled plugin's start hooks the way Claude Code does, measures what each injects, and checks the settings above. It fails (exit 1) when a budget or a setting fails.
 
+The other numbers are estimates of what the kit and the plugins add. The line `first request of the newest session` is measured: it reads the newest session transcript and counts the input tokens of the first answer, so it also sees skill lists, connector instructions and everything else the estimates miss. It names the three largest records before that answer.
+
 ```bash
 agent-token-audit                # server + the repo you are in
 agent-token-audit --repo <path>
@@ -119,8 +121,9 @@ agent-token-audit --json
 | Main session start | 7,500 | before skill descriptions |
 | Skill descriptions | 3,500 | grows with every plugin; on a 200K window Claude Code lists only about 8,000 chars (the audit warns there) |
 | Body of each kit skill | 4,500 | after a compaction Claude Code keeps only the first 5,000 tok of a skill; detail goes in a file beside `SKILL.md` |
+| First request of the newest session | 50,000 (measured) | warns only, never fails: what fills it is your choice of plugins, skills and connectors. No transcript: `SKIP` |
 
-Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `REPLY_STYLE`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`). `bootstrap.sh --verify` runs it.
+Change a budget with `AGENT_TOKEN_BUDGET_<NAME>=<n>` (names: `CORE`, `MAIN_RULES`, `REPLY_STYLE`, `PROJECT`, `SUBAGENT`, `SESSION_START`, `DESCRIPTIONS`, `SKILL_BODY`, `FIRST_REQUEST`). `bootstrap.sh --verify` runs it.
 
 It also warns (never fails) when an own skill in `~/.claude/skills` or the repo's `.claude/skills` has the name of an enabled plugin's skill: Claude Code lists both, so its description costs twice. A copy: move it out of the skills folder. Your own version: rename it. Skills the kit copies are not checked.
 

@@ -120,4 +120,27 @@ rm "$T/.claude/skills/std-skill/.agent-stack"; sed -i '2i disable-model-invocati
 skill "$R/.claude" legacy-skill "Copy inside a repo"; has "repo/.claude/skills/legacy-skill" --repo . && ! has legacy-skill --global && ok "copy in the repo: warns with --repo only" || no "repo copy: $(twice --repo .)"
 jq '.enabledPlugins["vet@vetted-market"] = false' "$T/.claude/settings.json" > "$T/s.json" && cp "$T/s.json" "$T/.claude/settings.json"
 has vet-skill --global && no "disabled plugin warns" || ok "plugin turned off: no warning"
+# the real first request, read from the newest session transcript: a WARN over budget, never a FAIL
+fr() { (cd "$T" && env "$@" python3 "$KIT/token-audit.py" --global 2>&1) | grep -E 'first request of the newest session|Traceback'; }
+pad() { head -c "$1" /dev/zero | tr '\0' x; }
+use() { echo "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":2,\"cache_creation_input_tokens\":$1,\"cache_read_input_tokens\":10000,\"output_tokens\":90000}}}"; }
+line="$(fr A=1)"; [[ $line == SKIP*"no session transcript"* ]] && ok "no transcript: skipped" || no "no transcript: $line"
+S="$T/.claude/projects/p"; mkdir -p "$S"
+use 90000 > "$S/old.jsonl"; touch -d 2020-01-01 "$S/old.jsonl"
+{ echo "{\"type\":\"attachment\",\"attachment\":{\"type\":\"skill_listing\",\"content\":\"$(pad 900)\"}}"
+  echo "{\"type\":\"system\",\"subtype\":\"init_note\",\"content\":\"$(pad 600)\"}"
+  echo '{broken'
+  echo "{\"type\":\"user\",\"message\":{\"content\":\"$(pad 300)\"}}"
+  echo '{"type":"attachment","attachment":{"type":"date"}}'
+  echo "{\"type\":\"api-request-blob\",\"message\":\"$(pad 5000)\"}"   # the client's request log, not context
+  use 30000; use 80000; } > "$S/new.jsonl"
+line="$(fr A=1)"
+[[ $line == PASS*": 40,002 tok"*"attachment/skill_listing 9"??" chars, system/init_note 6"??" chars, user 3"??" chars"* ]] \
+  && ok "first request: newest transcript, three largest records, broken line skipped" || no "first request: $line"
+line="$(fr AGENT_TOKEN_BUDGET_FIRST_REQUEST=40001)"
+[[ $line == WARN*"40,002 tok"*"budget 40,001"*"attachment/skill_listing"*"switch off unused plugins, skills and connectors"* ]] \
+  && ok "over budget: warns with the hint" || no "over budget: $line"
+use 50000 > "$S/new.jsonl"; line="$(fr A=1)"; [[ $line == WARN*"budget 50,000"* ]] && ok "default budget 50,000" || no "default budget: $line"
+echo '{"type":"assistant","message":"no usage"}' > "$S/new.jsonl"
+line="$(fr A=1)"; [[ $line == SKIP* ]] && ok "no usage: skipped" || no "no usage: $line"
 echo "fails=$fails"; [ "$fails" = 0 ]
