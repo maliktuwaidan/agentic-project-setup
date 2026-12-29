@@ -64,3 +64,14 @@ done
 setup 90 20; mkdir -p "${HL%/*}"; for i in $(seq 7000); do echo "$i 20 Bash make-something started"; done > "$HL"; cmd make
 [ "$(wc -c < "$HL")" -lt 150000 ] && [ "$(line)" = '20 Bash make started' ] && [ "$(sed -n 1p "$HL" | cut -d' ' -f1)" -gt 3000 ] && ok "hold log over 200 KB: the oldest half is dropped" || no "cap: $(wc -c < "$HL") $(line)"
 setup 90 20; mkdir -p "$HL"; cmd make; allowed && ok "a hold log that cannot be written changes nothing" || no "log unwritable: $rc $out"
+
+# a heavy run that waits for memory: real processes and time; it keeps the heavy-run lock, never the start queue
+setup 10; "$T/bin/mem" 90; export AGENT_CPU_MAX=100 AGENT_HEAVY_LOCK="$T/heavy3.lock"; rm -f "$T/ran"
+sh "$KIT/cpu-gate.sh" run -- touch "$T/ran" 2>/dev/null & runner=$!
+command sleep 1; free=0; for _ in 1 2 3 4 5 6; do flock -n "$T/gate.lock" true && free=$((free + 1)); command sleep 0.5; done
+[ "$free" = 6 ] && [ ! -e "$T/ran" ] && ok "a run waits for memory: the start queue stays free" || no "run holds the queue: free $free of 6"
+flock -n "$AGENT_HEAVY_LOCK" true && no "the heavy-run lock is free while a run waits" || ok "a run waits for memory: it keeps the heavy-run lock"
+s=$SECONDS; out="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"make"}}' | AGENT_CPU_WAIT=3 sh "$KIT/cpu-gate.sh" hook)"; rc=$?
+allowed && [ $((SECONDS - s)) -le 1 ] && ok "a run waits for memory: a shell command starts at once" || no "command held by the run: $((SECONDS - s)) s $out"
+"$T/bin/mem" 20; wait "$runner"; [ -e "$T/ran" ] && ok "memory is free again: the run starts" || no "the run never started"
+unset AGENT_CPU_MAX AGENT_HEAVY_LOCK

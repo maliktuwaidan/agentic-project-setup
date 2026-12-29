@@ -19,8 +19,8 @@
 #                            AGENT_HEAVY_LOCK (/tmp/agent-heavy-run.lock), then the queue; waits up to
 #                            AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the command's own exit code
 # The queue: one machine-wide flock (AGENT_GATE_LOCK, /tmp/agent-gate.lock) for every user and session. Only its holder
-# measures, and leaves when the server is free, so starts go one by one, about in order of arrival. The kernel frees the
-# lock of a process that dies. What already runs is never touched.
+# measures, and leaves when the server is free, so starts go one by one, about in order of arrival. A heavy run waits for
+# memory outside this lock. The kernel frees the lock of a process that dies. What already runs is never touched.
 # CPU = busy share of all cores (/proc/stat, not the load average). Memory = MemTotal - MemAvailable (/proc/meminfo).
 # Memory holds only what adds much of it (an agent, a workflow, a heavy run), never a plain shell command: the sessions
 # that wait are the ones that hold the memory, so their commands must go on for work to finish and free it.
@@ -69,10 +69,12 @@ cpu_pct() { # cpu_pct [quick]   quick: no 2 s sample when this user's last one i
 keep() { { mkdir -p "${LAST%/*}" && echo "$(now) $1 $2" >"$LAST.$$" && mv -f "$LAST.$$" "$LAST"; } 2>/dev/null; echo "$2"; }
 
 over() { # over [quick]   true while a limit is passed; sets C, M and F ("?" = cannot be read)
-  M="$(mem_pct)" || M='?'; F="$(mem_free)" || F='?'; C='?'
+  mem_look; C='?'
   [ "$MAX" -ge 100 ] || C="$(cpu_pct "${1:-}")" || C='?'
-  { [ "$C" != '?' ] && [ "$C" -gt "$MAX" ]; } || mem_low
+  cpu_over || mem_low
 }
+cpu_over() { [ "$C" != '?' ] && [ "$C" -gt "$MAX" ]; }
+mem_look() { M="$(mem_pct)" || M='?'; F="$(mem_free)" || F='?'; }
 mem_free() { awk '$1 == "MemAvailable:" { printf "%d\n", $2 / 1024; f = 1 } END { exit !f }' "$MEMINFO" 2>/dev/null; }   # MB
 mem_low() { # low: over the percent and under the floor of available MB; NOMEM=1 (a shell command): never
   [ -z "$NOMEM" ] && [ "$MMAX" -lt 100 ] && [ "$M" != '?' ] && [ "$M" -gt "$MMAX" ] && { [ "$F" = '?' ] || [ "$F" -lt "$FREE" ]; }
@@ -102,7 +104,7 @@ hold() { # hold <tool> <program> started|held   logs the wait since the queue wa
     && tail -n +"$(($(wc -l <"$HOLDS") / 2 + 1))" "$HOLDS" >"$HOLDS.$$" && mv -f "$HOLDS.$$" "$HOLDS" ) 2>/dev/null || :
 }
 
-admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit after the wait; sets C and M
+admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit after the wait; 2 = memory alone, at once; sets C, M, F
   end=$(($(now) + $1)); C='?'; M='?'
   [ "$MAX" -lt 100 ] || [ "$MMAX" -lt 100 ] || return 0
   lockfile "$LOCK"
@@ -115,6 +117,7 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
     [ $(($(now) - from)) -le 5 ] || how=   # a real wait: a fresh sample, so a full queue does not start all at once
   fi
   while over "$how"; do
+    [ -n "$in" ] || cpu_over || { r=2; break; }
     how=; waits
     [ "$(now)" -lt "$end" ] || { r=1; break; }
     [ "$C" != '?' ] || sleep "$WINDOW" 9<&-   # no CPU sample that takes time: do not spin
@@ -198,8 +201,15 @@ case "${1:-}" in
       echo "heavy-run queue: waiting for $(cat "$L.holder" 2>/dev/null || echo "another heavy run")" >&2
       flock -w $((stop - $(now))) 8 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
     fi
-    left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
-    admit "$left" || { echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75; }
+    while :; do
+      left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
+      admit "$left"; r=$?
+      [ "$r" != 0 ] || break
+      while [ "$r" = 2 ] && [ "$(now)" -lt "$stop" ]; do   # memory alone: wait outside the gate lock, other starts go on
+        sleep "$WINDOW" 8<&-; mem_look; mem_low || continue 2
+      done
+      echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75
+    done
     { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
   *) sed -n '2,24s/^# \{0,1\}//p' "$0"; exit 2 ;;
