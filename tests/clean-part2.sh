@@ -98,3 +98,84 @@ has "$out" 'call owner about rotate key' "a list beside the table is shown too"
 printf 'form-0: rotate key\n' > "$T/open.md"
 out="$(C sessions form-0 form-1 --yes --open-saved "$T/open.md")"
 has "$out" '^DELETED +form-0' "named in the file: deleted"; has "$out" '^KEEP +form-1  .*does not name' "not named in the file: kept"
+
+echo "== a session named by the start of its id"
+python3 - "$HOME/.claude/projects" "$R" "$XDG_STATE_HOME/agent-stack/hiccups/repo-x/index.json" <<'PY'
+import datetime, json, os, sys, time
+D, R, idx = sys.argv[1:]; now = time.time() - 7200; rows = json.load(open(idx)); os.mkdir(D + "/p2")
+def tr(path, text="ok"):
+    open(path, "w").write(json.dumps({"type": "assistant", "cwd": R, "gitBranch": "feat/left", "message": {"content": [{"type": "text", "text": text}]}}) + "\n"); os.utime(path, (now, now))
+for sid in ("uniq-1111-aa", "ambi-1111", "ambi-2222", "exac-1", "exac-1-more", "mixd-1111", "tiny-1111", "busy-1111", "star*1", "rowz-1111-aa", "gone-1111"):
+    if sid != "gone-1111": tr(f"{D}/p/{sid}.jsonl", "**TODO**\n- rotate key" if sid == "rowz-1111-aa" else "ok")
+    rows[sid] = {"mtime": now, "app": "cli", "cwd": R, "end": now, "titles": [sid], "audited": True, "audited_on": str(datetime.date.today()), "repo": R}
+tr(f"{D}/p/uniq-1111-aa.orphaned-1.jsonl"); tr(f"{D}/p2/mixd-2222.jsonl"); tr(f"{D}/p2/raww-1111.jsonl")
+json.dump(rows, open(idx, "w"))
+PY
+all_() { find "$HOME/.claude/projects" -name '*.jsonl' | sort; }
+# start_ <text> <regex of the line> <name>...: refused with exit 1 and nothing deleted, without and with --yes
+start_() {
+  local t="$1" re="$2" y before; shift 2; before="$(all_)"
+  for y in "" --yes; do
+    out="$(C sessions "$@" ${y:+"$y"}; echo "exit $?")"
+    has "$out" "$re" "$t${y:+, --yes}"; has "$out" '^exit 1$' "$t${y:+, --yes}: exit 1"
+    if [ "$(all_)" = "$before" ]; then ok "$t${y:+, --yes}: every transcript stays"; else no "$t${y:+, --yes}: a transcript is gone"; fi
+  done
+}
+start_ "ambiguous start" '^KEEP +ambi  ambiguous.*: ambi-1111, ambi-2222$' ambi
+start_ "start shared with an unaudited transcript of another project" '^KEEP +mixd  ambiguous.*: mixd-1111, mixd-2222$' mixd
+start_ "unknown id" '^KEEP +nope-1111  unknown id$' nope-1111
+not_ "an unknown id is not called deleted" grep -q 'already deleted' <<<"$out"
+start_ "start under 4 characters" '^KEEP +tin  too short.*4 characters' tin
+start_ "id of the index with no transcript, by its start" '^KEEP +gone-1111  no transcript \(already deleted\)$' gone
+start_ "the running session by its start" '^KEEP +sess-cur  this session' sess-cu
+start_ "an unaudited session by its start" '^KEEP +raww-1111  not audited' raww
+start_ "a file name that is no session id" '^KEEP +star  .*not a session id' star
+start_ "a glob character" 'not a session id' 'uniq*'
+start_ "a path" 'not a session id' ../p/uniq
+start_ "open rows by a start: the full id is asked for" '^KEEP +rowz-1111-aa  [0-9]+ open TODO row' rowz
+echo '[{"sessionId": "busy-1111", "cwd": "/", "status": "idle"}]' > "$HOME/agents.json"
+start_ "an open session by its start" '^KEEP +busy-1111  still open' busy
+cp "$T/agents.bak" "$HOME/agents.json"
+before="$(all_)"; out="$(C sessions uniq uniq-1111-aa; echo "exit $?")"
+has "$out" '^DELETE +uniq-1111-aa  .*feat/left' "unique start: planned under the full id"; has "$out" '^exit 0$' "unique start: exit 0"
+has "$(grep -c uniq <<<"$out")" '^1$' "two names for one session: handled once"
+if [ "$(all_)" = "$before" ]; then ok "the plan deletes nothing"; else no "the plan deleted a transcript"; fi
+out="$(C sessions uniq ambi --yes; echo "exit $?")"
+has "$out" '^DELETED +uniq-1111-aa  ' "unique start, --yes: deleted"; has "$out" '^KEEP +ambi  ambiguous' "the other name is judged on its own"; has "$out" '^exit 1$' "one name refused: exit 1"
+if [ "$(all_)" = "$(grep -v /uniq-1111-aa <<<"$before")" ]; then ok "only that session is gone"; else no "not only that session is gone"; fi
+has "$(tail -1 "$LOG")" $'\tuniq-1111-aa\tfeat/left$' "the log holds the full id"
+echo "rowz: rotate key" > "$T/open.md"
+has "$(C sessions rowz --yes --open-saved "$T/open.md")" '^KEEP +rowz-1111-aa  .*does not name' "--open-saved: the typed start is not enough"
+echo "rowz-1111-aa: rotate key" > "$T/open.md"; before="$(all_)"
+out="$(C sessions rowz exac-1 --yes --open-saved "$T/open.md"; echo "exit $?")"
+has "$out" '^DELETED +rowz-1111-aa  ' "--open-saved: judged by the full id"; has "$out" '^DELETED +exac-1  ' "an exact id wins over a longer one"; has "$out" '^exit 0$' "both deleted: exit 0"
+if [ "$(all_)" = "$(grep -v -e /rowz-1111-aa -e '/exac-1\.' <<<"$before")" ]; then ok "the longer id stays"; else no "not only the two named are gone"; fi
+
+echo "== a start counts only when every source of ids was read"
+D="$HOME/.claude/projects"; X="$XDG_STATE_HOME/agent-stack/hiccups"
+python3 - "$D" "$R" "$X/repo-x/index.json" <<'PY'
+import datetime, json, os, sys, time
+D, R, idx = sys.argv[1:]; now = time.time() - 7200; rows = json.load(open(idx)); os.mkdir(D + "/shut")
+for f in ("p/lock-1111.jsonl", "shut/lock-2222.jsonl", "p/live-1111.jsonl", "p/curr-1111.jsonl", "p/orph-1111.jsonl", "p/orph-1111.orphaned-1.jsonl", "p/supr-1111.jsonl", "p2/supr-2222.jsonl.superseded-1"):
+    open(f"{D}/{f}", "w").write(json.dumps({"type": "assistant", "cwd": R, "gitBranch": "main", "message": {"content": [{"type": "text", "text": "ok"}]}}) + "\n"); os.utime(f"{D}/{f}", (now, now))
+    if f.startswith("p/"):   # agent-hiccups indexes a file under its name without .jsonl
+        rows[f[2:-6]] = {"mtime": now, "app": "cli", "cwd": R, "end": now, "titles": [f], "audited": True, "audited_on": str(datetime.date.today()), "repo": R}
+json.dump(rows, open(idx, "w"))
+PY
+start_ "start shared with a session that has only a superseded copy" '^KEEP +supr  ambiguous.*: supr-1111, supr-2222$' supr
+has "$(C sessions orph)" '^DELETE +orph-1111  ' "an indexed orphaned copy is the same session, not a second one"
+echo '[{"sessionId": "live-2222", "cwd": "/", "status": "idle"}, {"cwd": "/"}]' > "$HOME/agents.json"
+start_ "start shared with an open session that has no transcript yet" '^KEEP +live  ambiguous.*: live-1111, live-2222$' live
+cp "$T/agents.bak" "$HOME/agents.json"
+CLAUDE_CODE_SESSION_ID=curr-2222 start_ "start shared with the running session that has no transcript yet" '^KEEP +curr  ambiguous.*: curr-1111, curr-2222$' curr
+mv "$D/shut" "$T/shut"; ln -s "$T/nowhere" "$D/shut"
+start_ "a project folder that is a broken link" '^KEEP +lock  cannot read .*/projects/shut\b' lock
+rm "$D/shut"; mkdir "$X/repo-bad"; echo '{' > "$X/repo-bad/index.json"
+start_ "an index that cannot be read" '^KEEP +lock  cannot read .*/repo-bad/index.json\b' lock
+rm -r "$X/repo-bad"; mv "$T/shut" "$D/shut"
+if [ "$(id -u)" = 0 ]; then echo "  SKIP a project folder of mode 000: root can read it"; else
+  chmod 000 "$D/shut"
+  start_ "a project folder that cannot be read" '^KEEP +lock  cannot read .*/projects/shut\b' lock
+  has "$(C sessions lock-1111 --yes)" '^DELETED +lock-1111  ' "the exact id still works beside it"
+  chmod 700 "$D/shut"; yes_ "the session in that folder stays" test -f "$D/shut/lock-2222.jsonl"
+fi

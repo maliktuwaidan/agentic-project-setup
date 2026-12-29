@@ -7,6 +7,7 @@
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
+ID: the full id, or a start of it (4 characters or more) that no other session has.
 A session whose last TODO section is not empty stays, its rows are printed; --open-saved FILE deletes it when FILE holds the
 rows and the session id (or its first 8 characters).
 No --yes: nothing changes. A deleted transcript cannot be restored; its branch list is saved first, for `branches`.
@@ -99,7 +100,7 @@ def audited():
 def why_keep(sid, row, known, procs, entries):
     files = transcripts(sid)
     if not files:
-        return "no transcript (already deleted)"
+        return "no transcript (already deleted)" if row else "unknown id"
     mt = max(os.path.getmtime(f) for f in files)
     agents = [g for f in files for g in glob.glob(os.path.join(f[:-6], "**", "*.jsonl"), recursive=True)]
     if sid == CURRENT:
@@ -234,15 +235,16 @@ def orphans(o):
 def sessions(o):
     if o.orphans:
         return orphans(o)
-    if bad := [i for i in o.names if not re.fullmatch(r"[0-9A-Za-z_-]{2,64}", i)]:
+    if bad := [i for i in o.names if not re.fullmatch(hl.SESSION_ID, i)]:
         sys.exit(f"agent-clean: not a session id: {bad[0]}")
     if o.yes and not o.names:
         sys.exit("agent-clean: --yes needs the ids of the finished sessions (run it without --yes to list them)")
     rows, known, procs = audited(), cg.agents(), cg.processes()
     if known is None:
         sys.exit("agent-clean: 'claude agents --json --all' failed, so open sessions are unknown: nothing deleted")
-    only, repos, rc, entries = Repo(o.project) if o.project else None, {}, 0, hl.load()
-    ids = o.names or sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and (not only or belongs(r.get("repo"), only)))
+    only, repos, entries = Repo(o.project) if o.project else None, {}, hl.load()
+    ids, rc = cg.full_ids(o.names, [CURRENT, *(a.get("sessionId") for a in known)], os.path.join(CLAUDE, "projects"))
+    ids = ids if o.names else sorted(k for k, r in rows.items() if r.get("audited") and transcripts(k) and (not only or belongs(r.get("repo"), only)))
     saved = saved_text(o, set(ids), known)
     for sid in ids:
         row, repo, used = rows.get(sid, {}), None, []
@@ -263,7 +265,7 @@ def sessions(o):
         rc |= bool(keep and o.names)
         word = "KEEP" if keep else "DELETED" if o.yes else "DELETE"
         print(f"{word:8} {sid}  {keep or (os.path.basename(row.get('repo') or '') or '-') + ', branches: ' + (', '.join(used) or 'none')}", *todo, sep="\n         ")
-    if not ids:
+    if not ids and not o.names:
         print("no audited session to delete")
     return rc
 
@@ -271,7 +273,7 @@ def sessions(o):
 def branches(o):
     if o.repo or o.names or o.drop:
         return repo_branches(o, o.repo or ".")
-    kit, rc = jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path")), 0
+    kit, rc = hl.jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path")), 0
     for path in sorted({p for p in [main_checkout("."), main_checkout(kit) if kit else "", *jload(SAVED, {})] if p}):
         print(f"== {path}")
         try:
@@ -289,7 +291,7 @@ def repo_branches(o, path):
     if not o.names and not o.drop:
         if CURRENT:
             names |= used_branches(CURRENT, repo)
-        kit = jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path"))
+        kit = hl.jload_text(os.path.join(CLAUDE, "agent-stack", "kit-path"))
         if kit and os.path.realpath(kit) == repo.path:
             names |= set(repo.git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/lessons")[1].split())
     known, procs, me, left = cg.agents(), cg.processes(), cg.ancestors(), 0
@@ -321,14 +323,6 @@ def repo_branches(o, path):
     if not names:
         print("no branch to clean")
     return 1 if left else 0
-
-
-def jload_text(p):
-    try:
-        with open(p, encoding="utf-8") as fh:
-            return fh.read().strip()
-    except OSError:
-        return ""
 
 
 def main():
