@@ -102,7 +102,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `bootstrap.sh` | Server install, idempotent, with backups, GitHub access, checks. Pins and `main` here; the rest in `lib/bootstrap-*.sh` |
 | `project-init.sh` | Installed as `agent-project-init` (parts copied to `~/.local/share/agent-stack/project-init`, linked in `~/.local/bin`): per-repo, detects components. Parts: `lib/init-*.sh` |
 | `token-audit.py` | Installed as `agent-token-audit`: measures each component's token cost, enforces budgets |
-| `token_audit_find.py` | Installed beside `agent-token-audit`, which imports it: file readers and each enabled plugin's folder, hooks and descriptions |
+| `token_audit_find.py` | Installed beside `agent-token-audit`, which imports it: file readers and each enabled plugin's folder, hooks and descriptions, and the first request of the newest session |
 | `token-usage.py` | Installed as `agent-token-usage`: reads local session transcripts and shows token hot spots (agents over 40 calls, long contexts, whole-file and repeat reads, one-tool calls, schema loads, repeated hand runs); opt-in weekly report (`--token-report`) |
 | `hiccups.py` + `hiccup_rules.py` + `hiccup_more.py` + `hiccup_list.py` | Installed as `agent-hiccups`: finds hiccups in session transcripts (errors, loops, waits, owner corrections), time lost and tokens per hiccup; `record` is the async hook; procedure in `skills/lesson/hiccups.md` |
 | `wait-guard.py` + `wait_guard_procs.py` | Installed as `agent-wait-guard`: hook that refuses commands that match a process by text (`pkill -f`, `killall`), and in the main session waits in the foreground and hidden exit codes; the second file is imported by the hook (`AGENT_WAIT_GUARD=0` off) |
