@@ -3,6 +3,7 @@
 # agent-project-init leaves .claude/settings.json alone (no project sandbox block, decision 31); --drop-old-sandbox
 # removes an old kit block only when every value in it is one the kit wrote (temp repos, temp HOME)
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home"
 export HOME="$T/home" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t

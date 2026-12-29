@@ -3,6 +3,7 @@
 # (decision 45). Fake HOME and project; each case feeds one hook event and checks deny or allow.
 # Usage: bash tests/secret-guard-test.sh <kit dir>
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "${1:?kit dir}" && pwd)"
 T="$(mktemp -d)"; H="$T/home"; PR="$T/proj"
 mkdir -p "$H/.claude" "$H/.ssh" "$PR/.claude" "$PR/app" "$PR/certs" "$PR/conf" "$T/vault"

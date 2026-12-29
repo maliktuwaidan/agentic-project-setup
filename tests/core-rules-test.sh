@@ -2,6 +2,7 @@
 # Usage: tests/core-rules-test.sh <kit dir>
 # ~/.claude/CLAUDE.md update keeps the owner's own lines (temp HOME)
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$1"; T="$(mktemp -d)"; export HOME="$T"; unset CLAUDE_CONFIG_DIR
 # shellcheck disable=SC1091
 source "$KIT/bootstrap.sh" >/dev/null 2>&1

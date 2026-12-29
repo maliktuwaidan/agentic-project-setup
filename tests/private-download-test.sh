@@ -4,6 +4,7 @@
 # folder is gone afterwards, also when a download is refused or fails. The archive's file owners are not restored.
 # Real fetch_verified, tar and gunzip; stub curl; own archives and pins; temp HOME.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" TMPDIR="$T/tmp"; unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME
 mkdir -p "$HOME" "$TMPDIR" "$T/src" "$T/dl"

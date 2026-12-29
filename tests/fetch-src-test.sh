@@ -2,6 +2,7 @@
 # Usage: tests/fetch-src-test.sh <kit dir>
 # fetch_src drops git's "refs/tags/X <sha> is not a commit!" stderr line, keeps other stderr lines and git's exit status.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }

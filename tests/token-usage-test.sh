@@ -3,6 +3,7 @@
 # stack-safe inbox entries with "seen again", weekly timer on systemd and cron (temp HOME, stub crontab).
 # Usage: bash tests/token-usage-test.sh <kit dir>
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "${1:?kit dir}" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.claude/agent-stack" "$T/stub" "$T/repo-a" "$T/repo-b"

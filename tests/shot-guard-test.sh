@@ -2,6 +2,7 @@
 # Usage: tests/shot-guard-test.sh <kit dir>
 # Decision 62: the screenshot hook. Refuses full page, device pixels and main/body/html; everything else passes. Temp HOME.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config"; unset CLAUDE_CONFIG_DIR AGENT_SHOT_GUARD
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 # shellcheck disable=SC1091

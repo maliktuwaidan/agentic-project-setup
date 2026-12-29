@@ -4,6 +4,7 @@
 # repo is public), --force sends anyway, a blocked run changes nothing; the skill and MAIN.md carry the rule;
 # verify finds unpushed lessons/* branches (temp HOME)
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.claude/agent-stack" "$T/work"
 export HOME="$T/home" CLAUDE_CONFIG_DIR="$T/home/.claude"

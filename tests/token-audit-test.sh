@@ -3,6 +3,7 @@
 # agent-token-audit finds enabled plugins from installed_plugins.json (also ones with no .claude-plugin/plugin.json)
 # and from a plugin.json search; only a plugin found by neither gets the "not measured" warning (temp HOME).
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/.claude/plugins"
 export HOME="$T"; unset CLAUDE_CONFIG_DIR

@@ -2,6 +2,7 @@
 # agent-context-nudge: PostToolUse on any tool in the main session (inside a long turn): one reminder per 50k step past the threshold.
 # Usage: bash tests/context-nudge-tool-test.sh <kit dir>
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "${1:?kit dir}" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0

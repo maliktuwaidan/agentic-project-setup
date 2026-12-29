@@ -3,7 +3,7 @@
 # done and false alarms, thresholds by env, redaction, retention of audited details (temp HOME).
 # Usage: bash tests/hiccups-test.sh <kit dir>
 set -uo pipefail
-KIT="$(cd "${1:?kit dir}" && pwd)"
+KIT="$(cd "${1:?usage: $0 <kit dir>}" && pwd)" || exit 2
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.claude" "$T/repo-a/.git" "$T/repo-b/.git"
 export HOME="$T/home" XDG_STATE_HOME="$T/home/.local/state"

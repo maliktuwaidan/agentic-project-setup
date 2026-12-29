@@ -3,6 +3,7 @@
 # The kit's rule texts work for any AI and every step can be traced (decision 65; AGENTS.md KIT-1 to KIT-3).
 # Runs on Markdown-only pull requests too. Then the checker itself: each kind of mistake, put in a copy, must be found.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; fails=0
 ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 check() { python3 "$KIT/tests/neutral_rules.py" "$1" 2>&1; }

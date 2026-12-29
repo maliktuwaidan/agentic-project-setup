@@ -3,6 +3,7 @@
 # The reply contract as an output style (decision 60): installed, set once, an owner's choice kept, audited per repo;
 # with a claude binary: really sent as system text from the home folder and from a repo (local fake API, no login).
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config"; unset CLAUDE_CONFIG_DIR
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 # shellcheck disable=SC1091

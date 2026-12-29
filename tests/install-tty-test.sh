@@ -2,6 +2,7 @@
 # Usage: tests/install-tty-test.sh <kit dir>
 # install.sh hands bootstrap the terminal only when piped (curl | sh); </dev/null keeps it off, so no prompt waits.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home"
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state" AGENT_STACK_REPORT=0

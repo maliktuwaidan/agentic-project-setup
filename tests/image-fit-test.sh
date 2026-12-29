@@ -2,6 +2,7 @@
 # Usage: tests/image-fit-test.sh <kit dir>
 # Decision 63: agent-image-fit, installed for real in a temp HOME (needs uv and PyPI), then fed Read results like Claude Code sends them.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export UV_CACHE_DIR="${UV_CACHE_DIR:-$HOME/.cache/uv}" HOME="$T" XDG_CONFIG_HOME="$T/.config"
 unset CLAUDE_CONFIG_DIR AGENT_IMAGE_MAX_TOK
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }

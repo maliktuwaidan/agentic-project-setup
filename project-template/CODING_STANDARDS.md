@@ -22,7 +22,9 @@ A step has an ID, `In` (when), `Do`, `Check` (what the reviewer looks at); a fin
 - **STD-11** In: a deploy or traffic switch to a new path. Do: flip only after that path's credentials were checked and its acceptance run passed. Check: both results.
 - **STD-12** In: a fix. Do: reach everything it touches: every render site and date from its own first search, every entry path of the bug; close a superseded PR in the same step; fix or list every reviewer advisory; fix the defects the change caused, never offer to leave them. A change that moves a documented number (a count, a limit): grep the old number in every doc and skill of every repo it is ported to, before the first push. Check: a new test was seen to fail on the old code.
 - **STD-13** In: a new package, library or imported component. Do: reuse what the repo has; one version, imported through one place, no wrapper for a single user. Check: the lockfile has no second version, and nothing else in the repo does the same job.
-- **STD-14** <add rules here only after /retro proposes them and you approve>
+- **STD-14** In: a caller that filters a tool's output. Do: test the caller's output, not only the tool's. Check: the lines the operator needs reach the caller's output.
+- **STD-15** In: a test for an open security finding. Do: check the visible result (status, stored row, blocked or not), never a function or page the fix may remove. Check: it fails before the fix and passes after it.
+- **STD-16** <add rules here only after /retro proposes them and you approve>
 
 ## Log
 

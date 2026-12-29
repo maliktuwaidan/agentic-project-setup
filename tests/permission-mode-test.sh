@@ -3,6 +3,7 @@
 # Permission mode of new sessions (decision 68): bypass by default, auto moved once, own modes kept, --no-bypass, root and
 # a managed "off" get auto; with a claude binary: the mode a session really starts in (local fake API, no login).
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config" MANAGED_SETTINGS="$T/managed.json"; unset CLAUDE_CONFIG_DIR
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 # shellcheck disable=SC1091

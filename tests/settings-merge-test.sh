@@ -2,6 +2,7 @@
 # Usage: tests/settings-merge-test.sh <kit dir>
 # settings merge test: temp HOME, v4 settings with the sandbox (decision 31 migration) and user rules
 set -euo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$1"; T="$(mktemp -d)"; export HOME="$T" XDG_CONFIG_HOME="$T/.config"; unset CLAUDE_CONFIG_DIR   # CI runners set XDG_CONFIG_HOME: keep the marker file in the temp home
 mkdir -p "$T/.claude"; s="$T/.claude/settings.json"
 cat > "$s" <<'J'

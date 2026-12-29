@@ -2,6 +2,7 @@
 # Usage: tests/security-schedule-test.sh <kit dir>
 # Decision 39: security scans run in security.yml every 3 days, not on PRs, pushes or commits; security-gate.sh blocks stale or failed scans.
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home" "$T/bin" "$T/repo"
 export HOME="$T/home" AGENT_TEMPLATE="$KIT/project-template"

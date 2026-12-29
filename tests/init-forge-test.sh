@@ -2,6 +2,7 @@
 # Usage: tests/init-forge-test.sh <kit dir>
 # agent-project-init forge detection: GitHub-only files only on GitHub; Forgejo, Gitea, GitLab files on those (temp repos, temp HOME)
 set -uo pipefail
+[ -n "${1:-}" ] || { echo "usage: bash $0 <kit dir>" >&2; exit 2; }
 KIT="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home"
 export HOME="$T/home" AGENT_TEMPLATE="$KIT/project-template"
