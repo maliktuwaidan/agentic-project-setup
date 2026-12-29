@@ -20,7 +20,7 @@ TRIGGERS = {
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
     **hm.TRIGGERS,
 }
-RULES = 4  # raise it when a rule or a cost changes, here, in hiccup_more or hiccup_gaps: scan then analyses unchanged sessions again
+RULES = 5  # raise it when a rule or a cost changes, here, in hiccup_more or hiccup_gaps: scan then analyses unchanged sessions again
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
@@ -51,15 +51,8 @@ def clean(s, n=120):
     return SECRET.sub("[redacted]", s)[:n]
 
 
-ts = hm.ts
-
-
-def text(c):
-    if isinstance(c, str):
-        return c
-    if isinstance(c, list):
-        return " ".join(text(x.get("text") or x.get("content") or "") for x in c if isinstance(x, dict))
-    return ""
+hg, ts = hm.hg, hm.ts
+text = hg.text
 
 
 def read(path):
@@ -101,6 +94,7 @@ def read(path):
                 if tx:
                     msgs[-1].setdefault("tline", n)   # one message spans records: point at the first one holding its text
                     msgs[-1]["text"] = (msgs[-1].get("text", "") + " " + tx)[:500]
+                    msgs[-1]["tail"] = tx[-500:]   # what it said last: hg.meant
                 if d.get("isApiErrorMessage"):
                     sysev.append({"kind": "api_error", "ts": t, "line": n, "text": clean(text(content))})
                 for b in tools:
@@ -118,7 +112,7 @@ def read(path):
                         c = by_id.get(b.get("tool_use_id")) if isinstance(b, dict) else None
                         if c:
                             body = text(b.get("content"))
-                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000],
+                            c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000], hid=hg.hidden(c, body),
                                      rhash=hm.res_hash(b.get("content"), body), prev=c.get("prev", last))   # a result stored twice keeps its first
                             last = t or last
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
@@ -176,7 +170,7 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s {c['cmd'][:80]}") for c in cs if hm.slow(c, SLOW_S, asks)])
+    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s{hg.queued(c)} {c['cmd'][:80]}") for c in cs if hm.slow(c, SLOW_S, asks)])
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
         if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]) and not c["input"].get("run_in_background"):
@@ -191,7 +185,7 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"]) and not hm.REFUSED.match(c["res"])]
     cid = {id(c) for c in checks}
     bg = hm.failed_runs(th, label)   # one failed run is a finding, one failed check is not
-    hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"]] + bg, need=1 if bg else 0)
+    hit(out, "C2", [E(c, c["res"]) for c in checks if c["err"] and hg.real(c, th["msgs"])] + bg, need=1 if bg else 0)
     loops = {}
     last_fail = coded = False   # coded: code edited since the last green check; without it a test edit is the TDD red step
     for c in cs:
@@ -208,7 +202,7 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     first = next((i for i, c in enumerate(cs) if c["name"] in EDIT), None)
     if first is not None and first < 3 and any(c["err"] for c in checks):
         hit(out, "C5", [E(cs[first])])
-    code = [i for i, c in enumerate(cs) if c["name"] in EDIT and CODE.search(c["file"])]
+    code = [i for i, c in enumerate(cs) if c["name"] in EDIT and CODE.search(c["file"]) and not hg.scratch(c["file"], th["cwd"])]
     if code and not any(id(c) in cid for c in cs[code[-1] + 1:]):
         hit(out, "C6", [E(cs[code[-1]])])
     streak = []

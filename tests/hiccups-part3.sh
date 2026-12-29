@@ -151,3 +151,18 @@ got = [x["id"] for x in one("editrule", writes[0])["findings"]]; say(got == [], 
 PY
 )
 GAP scan >/dev/null; has "$(GAP show edit0)" "first edit after 30 s" "show prints it"
+
+echo "B5: what is a release step; a test script is none"
+while IFS=$'\t' read -r r what; do [ "$r" = same ] && ok "$what" || no "$what ($r)"; done < <(PYTHONPATH="$KIT" PYTHONDONTWRITEBYTECODE=1 python3 - 2>&1 <<'PY'
+from hiccup_more import releases
+for r, cmds in (("y", ("deploy.sh", "scripts/release.sh", "bash scripts/release.sh v1", "make deploy", "my-ship.sh 12", "ops.sh deploy", "ops.sh deploy-prod", "ops.sh merge release/1.2", "ops.sh release/1.2", "latest-release.sh",
+                       "contest-deploy.sh", "gh pr merge 7", "agent-forge pr land 7", "test-ship.sh; ops.sh deploy", "cd /srv/x\n# what\x27s next\nops.sh release\necho \x27a\x27")),
+                ("n", ("test-ship.sh", "bash ops/test-ship.sh 3", "dev.sh deploy/x-test.sh", "dev.sh deploy.test.sh", "test-deploy.sh", "tests/deploy.sh", "release-test.sh", "ops/deploy-selftest.sh", "# it\x27s\n# ops.sh deploy"))):
+    for cmd in cmds:
+        print("same" if releases(cmd) == (r == "y") else "the other", f"B5 {r}: " + " ".join(cmd.split()), sep="\t")
+PY
+)
+
+echo "false hits, the queue wait of a slow call, a failure hidden in a good call (cases: hiccup_runs.py)"
+while IFS=$'\t' read -r r what; do [ "$r" = same ] && ok "$what" || no "$what ($r)"; done < <(
+  XDG_STATE_HOME="$T/one/state" PYTHONPATH="$KIT:$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 "$KIT/tests/hiccup_runs.py" "$T/one/s.jsonl" 2>&1)
