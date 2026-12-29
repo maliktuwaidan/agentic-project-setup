@@ -26,8 +26,9 @@ End goal = what must be true when the work is done, in the user's words. It is n
   1. `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches" and "Play It Back": an approach is one question with your recommendation; at most 5 questions a round.
   2. `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`.
   3. Of brainstorming only "Size the Work" and "The Written Design" run: the doc links ADRs, never repeats them; its builder check covers unsettled items only.
+  4. Before the design doc or plan goes to the owner, one read-only agent checks each of its facts against the code (files, schema, access, release path).
 
-  Check: one interview, and one approval, of the design doc.
+  Check: one interview, and one approval, of the design doc. Why (4): 2026-12-29, a plan shown before any check against the code got "revalidate" 3 times and was rewritten: about 520 s and two plan rounds at 214k to 263k context.
 
 ## 3. Packages, libraries, imported components
 
