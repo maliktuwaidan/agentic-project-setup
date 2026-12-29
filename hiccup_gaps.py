@@ -105,7 +105,7 @@ MEANT = re.compile(GO + r"(?:(?:the|a|this|each|one) )?(?:red (?:run|step)|red f
 BESIDE = re.compile(r"now|first|ok|so|" + GO + NEW + r"(?: (?:come|go))?(?: first)?", re.I)   # may stand beside one of these
 
 # a description is about its own call, so there an expectation at the end is enough: "Run the suite (expected to fail)"
-EXPECTS = re.compile(r"(?!.*(?:n't|\b(?:not?|none|never|nothing|if|when|until|was|were|pass(?:es|ed)?|green)\b))(?:.*[\s(])?(?:expect(?:ed|ing)?(?: (?:it|this|them|these|both|all))?(?: to)?|(?<=[,(])\s?(?:should|must)|(?<=, )(?:should|must)) "
+EXPECTS = re.compile(r"(?!.*(?:n't|\b(?:not?|none|never|nothing|if|when|until|was|were|pass(?:es|ed)?|green)\b))(?:.*[\s(])?(?:expect(?:ed|ing)?(?: (?:it|this|them|these|both|all))?(?: to)?|to (?:see|watch) (?:it|them)|(?<=[,(])\s?(?:should|must)|(?<=, )(?:should|must)) "
                      + RED + "(?: now| first|" + OLD + r")*[\s.)]*", re.I)
 
 
@@ -237,7 +237,7 @@ def per_repo(calls, asks):
         if PR_OPEN.search(c["cmd"]):
             turns.setdefault(sum(1 for a in asks if a < c["line"]), []).append((repo(c), c))
     for turn, cs in turns.items():
-        last = next((r for r, _ in cs if r), "")   # none before it: with the next
+        last = ""   # none before it: apart, it is mostly a try that failed behind a pipe
         for r, c in cs:
             last = r or last
             groups.setdefault((turn, r or ("" if c["err"] else last)), []).append((c["ts"], c["line"], "main", c["cmd"]))

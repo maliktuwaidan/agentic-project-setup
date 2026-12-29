@@ -85,11 +85,12 @@ def false_hits():
                     ("y", "Let me see which tests fail first."), ("y", "CI had a red run, I reproduce it here."), ("y", "Bad input must fail. Now the suite:"), ("y", "Fix written after the red step. Full suite:"),
                     ("y", "The mutant is back out, so the whole suite:"), ("y", "The full suite first, then the mutant."), ("y", "When the log is gone, this must fail"), ("y", "Later I add a mutant that must fail."),
                     ("y", "I expected it to fail, let me look"), ("y", "This is not the red step"), ("y", "The parser gets three bad lines. All must fail."), ("y", "The red run?"),
+                    ("y", "Red first, now the whole suite:"), ("y", "Now the mutant, then the rest:"),
                     ("n", "The parser is fixed. Now the **red run**:"), ("n", "Now the new tests on the old code:"), ("n", "Three new cases, they should fail before the fix:"), ("n", "Run mutant 3:")):
         want("C2", r, said, [("npm test", bad, True, said)] * 2)
     want("C2", "n", "text in the message of the call", [("npm test", bad, True, "The red step")] * 2, joined=True)
     want("C2", "n", "announced in the description", [("npm test", bad, True, "", {"description": "New test, expected to fail"})] * 2)
-    for r, d in (("n", "Run the parser suite (expected to fail)"), ("n", "Run both suites on the old code, must fail first"), ("n", "Run the parser suite expecting red"), ("y", "Check that bad input must fail"),
+    for r, d in (("n", "Run the parser suite (expected to fail)"), ("n", "Run both suites on the old code, must fail first"), ("n", "Run the parser suite expecting red"), ("n", "Run the new tests to see them fail first"), ("y", "Run the tests to see if they fail"),("y", "Check that bad input must fail"),
                  ("y", "Run the suite, not expected to fail"), ("y", "Run the suite that was expected to fail"), ("y", "Expected to fail when the log is gone"), ("y", "Restore the mutant, run the suite"), ("y", "Run the suite after the red step")):
         want("C2", r, "description: " + d, [("npm test", bad, True, "", {"description": d})] * 2)
     want("C2", "y", "another call after the announcement", [("ls", "a", False, "The red step"), ("npm test", bad, True), ("npm test", bad, True)])
@@ -112,7 +113,7 @@ def false_hits():
     pr, url = "gh pr create --fill", "https://git.example.com/%s/pull/%d"
     for r, what, a, b in (("y", "one repository", (pr, url % ("o/a", 1)), (pr, url % ("o/a", 2))), ("n", "two repositories", (pr, url % ("o/a", 1)), (pr, url % ("o/b", 1))),
                           ("n", "two by --repo and -R", (pr + " --repo o/a", "ok"), (pr + " -R o/b", "ok")), ("y", "one by address and by -R", (pr, url % ("o/a", 1)), (pr + " -R o/a", "ok")),
-                          ("y", "both unknown", (pr, "ok"), (pr, "ok")), ("y", "an address, then none", (pr, url % ("o/a", 1)), (pr, "ok")), ("y", "none, then an address", (pr, "ok"), (pr, url % ("o/a", 1))),
+                          ("y", "both unknown", (pr, "ok"), (pr, "ok")), ("y", "an address, then none", (pr, url % ("o/a", 1)), (pr, "ok")), ("n", "a try that failed behind a pipe, then an address",(pr, "ok"), (pr, url % ("o/a", 1))),
                           ("y", "an address, then -R with a variable", (pr, url % ("o/a", 1)), (pr + ' -R "$R"', "ok"))):
         want("C12", r, what, [(*a, False), (*b, False)])
     want("C12", "n", "an address, and a try that failed", [(pr, "Exit code 1\nno commits", True), (pr, url % ("o/a", 1), False)])
