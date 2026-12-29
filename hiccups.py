@@ -3,7 +3,7 @@
 
   agent-hiccups scan [--days N|all] [--project PATH]   analyse new or changed sessions, save details
   agent-hiccups pending [--limit N|all] [--project PATH] [--count] [--json]   sessions not audited yet (flagged first)
-  agent-hiccups listed [--project PATH]     keep the Desktop app's session list, so archived sessions are left out: the newest one in this project's transcripts
+  agent-hiccups listed                      keep the Desktop app's session list, so archived sessions are left out: the newest one this session asked for (no filter, high limit)
   agent-hiccups listed FILE|- [--archived]  the same from a file (JSON)
   agent-hiccups show SESSION [--json]       findings, time lost, tokens, transcript lines; SESSION: an id or a unique start of one
   agent-hiccups show SESSION --around [N]   the same with N transcript records before and after each line (default 3, at most 20)
@@ -22,7 +22,8 @@ import argparse, datetime, glob, hashlib, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import hiccup_list as hl  # noqa: E402
 import hiccup_rules as hr  # noqa: E402
-from hiccup_list import inside, peek_cwd, repo_root  # noqa: E402
+from clean_git import CURRENT  # noqa: E402
+from hiccup_list import repo_root  # noqa: E402
 
 HOME = os.path.expanduser("~")
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
@@ -89,6 +90,23 @@ def live(sid):
     except OSError:
         pass
     return rows
+
+
+def inside(path, root):
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def peek_cwd(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                cwd = json.loads(line).get("cwd")
+            except (ValueError, AttributeError):
+                continue
+            if cwd:
+                return cwd
+    return ""
 
 
 def scan(days, project):
@@ -315,7 +333,7 @@ def main():
                 with (sys.stdin if o.ids == ["-"] else open(o.ids[0], encoding="utf-8")) as fh:
                     got = hl.save(fh.read(), o.archived)
             else:
-                got, at = hl.listed(glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")), proj, o.archived)
+                got, at = hl.listed(glob.glob(os.path.join(CLAUDE, "projects", "*", glob.escape(CURRENT) + ".jsonl")), o.archived)
         except (OSError, ValueError) as e:
             sys.exit(f"agent-hiccups: {'not a session list: ' if o.ids else ''}{e}")
         print(f"session list kept for {round((hl.FRESH_S - time.time() + at) / 60)} min: {len(got)} sessions, {sum(e['isArchived'] for e in got)} archived")

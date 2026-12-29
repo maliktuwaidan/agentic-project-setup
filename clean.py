@@ -3,7 +3,7 @@
 
   agent-clean sessions [ID...] [--project PATH] [--yes]   plan, or with --yes delete, the named audited sessions (all repos)
   agent-clean sessions --orphans [--days N] [--yes]       Desktop transcripts older than N days (14) that the app no longer lists
-                                                          (needs a list from the last hour made with `agent-hiccups listed --archived`)
+                                                          (first list all sessions in the app, archived ones too, no filter, high limit; then `agent-hiccups listed`)
   agent-clean branches [NAME...] [--repo PATH] [--yes]    classify the branches those sessions used; --yes removes MERGED
   agent-clean branches --drop NAME... [--repo PATH] --yes remove an unmerged branch nobody needs (a backup ref is kept)
 
@@ -188,7 +188,7 @@ def orphans(o):
     if o.names or o.project:
         sys.exit("agent-clean: --orphans takes no ids and no --project")
     if not hl.load() or not hl.has_archived():
-        sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions (agent-hiccups listed --archived FILE): nothing changed")
+        sys.exit("agent-clean: --orphans needs a session list from the last hour that includes archived sessions: list them all in the app (archived ones too, no filter, high limit), then run agent-hiccups listed: nothing changed")
     known, procs, entries, old = cg.agents(), cg.processes(), hl.load(), time.time() - o.days * 86400
     if not any(0 < hl.stamp(e.get("lastActivityAt")) < old for e in entries):   # else sessions past the list's end look gone
         sys.exit(f"agent-clean: the session list has no session older than {o.days} days, so it may end before the old ones: list again with a higher limit, nothing changed")

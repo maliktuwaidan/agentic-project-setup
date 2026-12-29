@@ -1,13 +1,14 @@
 """Which sessions the owner still sees in Claude Code. Shared by agent-hiccups and agent-clean (decision 47).
 
 The archived mark lives in the Desktop app, not on this server, so the agent hands over the app's own session list
-(session tool list_sessions, include_archived) with `agent-hiccups listed`, from its transcript or a FILE. Terminal and editor sessions have no
+(session tool list_sessions, include_archived) with `agent-hiccups listed`, from its own transcript or a FILE. Terminal and editor sessions have no
 archive: they are in the list while the transcript exists. No safe match: "unknown", never audited and never deleted.
 """
-import collections, datetime, json, os, time
+import collections, datetime, json, math, os, time
 
 LIST = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "desktop-sessions.json")
 FRESH_S, NEAR_S = 3600, 120
+LIST_TOOL = "mcp__ccd_session_mgmt__list_sessions"   # the full name: another server can have a tool of the same last part
 VISIBLE = ("visible", "unmarked")   # unmarked: written by a Claude Code that did not name the app; audited, not deleted
 WHY = {"archived": "archived in the Desktop app", "headless": "not in your session list (claude -p or SDK)",
        "unknown": "Desktop session: no match in a session list from the last hour", "unmarked": "cannot tell which app it is from"}
@@ -26,23 +27,6 @@ def repo_root(cwd):
             return d
         d = os.path.dirname(d)
     return cwd
-
-
-def inside(path, root):
-    path, root = os.path.realpath(path), os.path.realpath(root)
-    return path == root or path.startswith(root.rstrip("/") + "/")
-
-
-def peek_cwd(path):
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            try:
-                cwd = json.loads(line).get("cwd")
-            except (ValueError, AttributeError):
-                continue
-            if cwd:
-                return cwd
-    return ""
 
 
 def facts(path):
@@ -87,40 +71,40 @@ def save(text, archived=False, at=None):
     return d
 
 
-def newest(files):
-    """(time, rows) of the newest list the app's list_sessions tool gave in these transcripts, (0, []) when there is none.
-    Only that tool's results: an old list printed by another tool has a new time. A result without a time is skipped: its age is unknown."""
+def listed(files, archived):
+    """`listed` without a file: what the app answered to the newest list call in the running session's own transcript.
+    agent-clean deletes what is missing from it: a list that is old or may be partial is refused, an older call is never taken instead."""
     from hiccup_rules import text   # here, not at the top: agent-clean imports this module too
-    best, asked = (0, []), set()
+    asked, inp, cid, answers = 0, {}, None, {}
     for f in files:
         for d in records(f):
-            c = (d.get("message") or {}).get("content")
-            for b in c if isinstance(c, list) else []:
+            m, at = d.get("message"), stamp(d.get("timestamp"))
+            if d.get("type") not in ("assistant", "user") or not isinstance(m, dict):   # other records repeat old calls without a time
+                continue
+            for b in m["content"] if isinstance(m.get("content"), list) else []:
                 if not isinstance(b, dict):
                     continue
-                if b.get("type") == "tool_use" and str(b.get("name")).endswith("list_sessions"):
-                    asked.add(b.get("id"))
-                if b.get("type") != "tool_result" or b.get("tool_use_id") not in asked:
-                    continue
-                try:
-                    rows = json.JSONDecoder().raw_decode(text(b.get("content")).lstrip())[0]   # plain text can follow the array
-                except ValueError:
-                    continue
-                if isinstance(rows, list) and rows and all(isinstance(e, dict) and "sessionId" in e and "isArchived" in e for e in rows):
-                    best = max(best, (stamp(d.get("timestamp")), rows), key=lambda x: x[0])
-    return best
-
-
-def listed(files, project, archived):
-    """`listed` without a file: the newest list in the transcripts of this project, valid for 1 hour from when the app gave it."""
-    here, now = repo_root(os.path.realpath(project or os.getcwd())), time.time()
-    files = [f for f in files if now - os.path.getmtime(f) < FRESH_S]
-    at, rows = newest(f for f in files if (cwd := peek_cwd(f)) and inside(here, repo_root(cwd)))
-    has = any(e["isArchived"] is True for e in rows)
-    if now - at >= FRESH_S or archived and not has:
-        raise ValueError(f"no session list {'with archived sessions ' if archived else ''}from the last hour in this project's transcripts: "
-                         "ask the app for it, archived sessions included, or give FILE")
-    return save(json.dumps(rows), has, at), at
+                if b.get("type") == "tool_use" and b.get("name") == LIST_TOOL and (at or math.inf) >= asked:   # no time: it may be the newest
+                    asked, inp, cid = at or math.inf, b.get("input"), str(b.get("id"))
+                elif b.get("type") == "tool_result":
+                    answers[str(b.get("tool_use_id"))] = at, b.get("content")
+    at, answer = answers.get(cid, (0, ""))
+    inp, now = inp if isinstance(inp, dict) else {"input": inp}, time.time()
+    try:
+        rows = json.JSONDecoder().raw_decode(text(answer).lstrip())[0]   # plain text can follow the array
+    except ValueError:
+        rows = None
+    limit, whole = inp.get("limit", 20), inp.get("include_archived") is True   # 20: the app's default
+    why = ("no transcript of the running session" if not files else
+           "no session list call in this session" if cid is None else
+           "the newest list is filtered" if any(v is not None for k, v in inp.items() if k not in ("limit", "include_archived")) else
+           "the newest list call has no readable answer" if not isinstance(rows, list) or not rows else
+           "the newest list may be cut at its limit" if type(limit) is not int or len(rows) >= limit else
+           "the newest list is not from the last hour" if not all(-60 <= now - t < FRESH_S for t in (asked, at)) else
+           "the newest list was asked without archived sessions" if archived and not whole else "")
+    if why:
+        raise ValueError(f"{why}: list all sessions again in this session (archived ones too, no filter, a high limit), or pass the whole list as FILE")
+    return save(json.dumps(rows), whole, at), at
 
 
 def load():
