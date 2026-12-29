@@ -1,9 +1,33 @@
 """hiccup_gaps: detections added from the 2026-12-29 retro. Imported by hiccup_more; its TRIGGERS rows join hiccup_rules.TRIGGERS."""
-import re
+import functools, os, re
 
 TRIGGERS = {"A15": (1, "G", "refused by the CPU gate"), "A16": (2, "G", "calls with no verdict, to send again")}
 # A15: from the start of the result, after the hook prefix at most: another hook that quotes the text, or a file that holds it, does not count
 GATE = re.compile(r"\s*(<\w+>\s*)?(PreToolUse:\S+ hook error: )?CPU gate: (waited \d+ s in the queue|not started, memory is low)")
+
+# A8: the CPU gate's log of waits (cpu-gate.sh, hold), one line each: <epoch of the end> <seconds> <tool> <program> started|held
+HOLDS = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local/state"), "agent-stack", "cpu-holds.log")
+HOLD = re.compile(r"(\d{1,11}) (\d{1,7}) (\S+) (\S+) (?:started|held)")
+PROGRAM = re.compile(r"(?:rtk\s+)?(?:[\w./~-]*/)?([a-z][a-z0-9_.-]{0,30})(?:\s|$)")   # the gate's own pattern; it logs "-" when none fits
+
+
+@functools.cache
+def holds():
+    """(end, seconds, tool, program) of each logged wait, read once per run; a missing log or a damaged line gives none."""
+    try:
+        with open(HOLDS, encoding="utf-8", errors="replace") as fh:
+            return [(int(m[1]), int(m[2]), m[3], m[4]) for m in map(HOLD.fullmatch, map(str.strip, fh)) if m]
+    except OSError:
+        return []
+
+
+def queued(c):
+    """A8: how much of a slow call was a wait in the start queue, as text; "" when no logged wait fits it."""
+    m, start = PROGRAM.match(str(c["input"].get("command", "")).strip()), c.get("sts") or max(c["ts"], c.get("prev") or 0)
+    s = max((min(end, c["rts"]) - max(end - n, start) for end, n, tool, word in holds() if tool == c["name"] and word == (m[1] if m else "-")
+             and end <= c["rts"] + 1 and min(abs(end - n - c["ts"]), abs(end - n - start)) <= 5), default=0)   # + 1: the log has whole seconds
+    return f", {int(s)} s of it in the start queue:" if s >= 1 else ""
+
 
 # first edit: a shell command that writes a file, by a short list of clear shapes, each at the start of a command (after its runner)
 RUN = r"\s*(?:(?:then|do|else|sudo|env|time|rtk(?: bypass)?|timeout\s+\S+|xargs(?:\s+-\S+)*|\w+=\S*)\s+)*"

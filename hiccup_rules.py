@@ -170,7 +170,7 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
     for tid in ("A5", "A6", "A10", "A11", "A12"):
         hit(out, tid, [ER(c) for c in errs if R[tid].search(c["res"]) and not (tid == "A11" and hm.guard_test(c, th["prompts"]))])
     hit(out, "A7", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "api_error"])
-    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s {c['cmd'][:80]}") for c in cs if hm.slow(c, SLOW_S, asks)])
+    hit(out, "A8", [E(c, f"{int(hm.ran(c))} s{hg.queued(c)} {c['cmd'][:80]}") for c in cs if hm.slow(c, SLOW_S, asks)])
     bash = {}
     for c in cs:   # repeated checks: C1, C2; a background run wakes on its notice, it does not poll
         if c["name"] == "Bash" and c["cmd"] and c["ts"] and not CHECK.search(c["cmd"]) and not c["input"].get("run_in_background"):

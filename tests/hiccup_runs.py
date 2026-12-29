@@ -99,6 +99,22 @@ def false_hits():
         want("C12", r, what, [(*a, False), (*b, False)])
 
 
+def queue_wait():
+    base, log = int(time.time()) - 9000, os.path.join(os.environ["XDG_STATE_HOME"], "agent-stack", "cpu-holds.log")
+    cmd, lines = "cd /srv/x && make", ["", "no log line", "12 x Bash cd started", "\x00\xff 1 Bash cd started", "9" * 30 + " 1 Bash cd started"]
+    plain, told = "218 s ", "218 s, 215 s of it in the start queue: "
+    cases = (("a wait that fits", cmd, "Bash cd", 1, 215, told), ("a wait of a command with no program word", "F=1 make", "Bash -", 1, 215, told), ("another tool", cmd, "Agent cd", 1, 215, plain),
+             ("another program", cmd, "Bash make", 1, 215, plain), ("a wait that began a minute later", cmd, "Bash cd", 60, 100, plain), ("a wait that ended after the result", cmd, "Bash cd", 1, 300, plain))
+    for i, (_, _, who, began, secs, _) in enumerate(cases):   # the call starts 20 s after t0
+        lines.append(f"{base + 1000 * i + 20 + began + secs} {secs} {who} started")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "w", encoding="latin-1") as fh:
+        fh.write("\n".join(lines) + "\n")
+    for i, (what, cmd, _, _, _, text) in enumerate(cases):
+        got = found([(cmd, "ok", False, "", {"wait": 218})], t0=base + 1000 * i)["A8"]["evidence"][0]["text"]
+        same(got == text + cmd, got, f"A8 evidence: {what}")
+
+
 def cost():
     """The new patterns on 20,000 characters of the shapes that make a pattern quadratic."""
     import hiccup_gaps as hg
@@ -110,5 +126,5 @@ def cost():
 
 
 if __name__ == "__main__":
-    for cases in (false_hits, cost):
+    for cases in (false_hits, queue_wait, cost):
         cases()
