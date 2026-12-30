@@ -25,6 +25,7 @@ The measured reason for a step of `SKILL.md` (and MAIN-3.2), by step ID. Not nee
 - **TOK-2.15**: 44 main calls (14.2M) before one local browser run found the cause.
 - **TOK-2.16**, **TOK-2.17**: 2026-12-27, 55 more text-only status turns in 2 sessions, 15.8M tokens; one parent still relayed results after its handover. 2026-12-29, two sessions edited one shared notes file: an edit was refused twice.
 - **TOK-2.18**, **TOK-2.19**: 2026-12-27, one guard was blocked four times, and the design changed only after the second: 16.1M of 25.8M tokens came after the first.
+- **TOK-2.18**: 2026-12-30, of 61 reviewed tasks in two projects 45 needed a fix round (11 two or more); 9 times the brief itself ordered the fault, and three briefs that named only the danger got the fault anyway.
 - **TOK-2.20**: a 72 KB diff that the reviewer read too stayed in the main context for a whole session.
 - **TOK-2.21**: 2026-12-21, the same four fixes went to two sessions 11 minutes apart. 2026-12-29, one open item had two owners three times: 1.5M tokens for a second session started 6 s after the first, about 399k for a second review of the same head after a hand-over, and one extra owner decision.
 - **TOK-3.1**: 4 gate runs and 2 revalidate passes for one feature; 2026-12-24, 75 min killed for a late piece. 2026-12-27, gates started beside the review: one doc finding forced a second run of all of them, about 33 min extra (three gates of about 11 min each).
