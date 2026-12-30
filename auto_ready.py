@@ -1,5 +1,6 @@
 """auto_ready: the conditions of a ship that agent-auto checks at the offer and again right before the land (decision 71): state,
 switches, review, risk of the change, pull request, checks, security gate."""
+import hashlib
 import json
 import re
 import subprocess
@@ -56,6 +57,8 @@ def stored(diff):
     files, lines, old, name, before = [], [], "", "", ""
     for line in diff.splitlines():
         head, before = before.startswith("--- ") and line.startswith("+++ "), line   # a file header is this pair, not a line that looks like one
+        if line.startswith("diff --git "):   # no changed line starts so
+            name = ""
         if line.startswith("--- "):
             old = line[6:].rstrip("\t")
         if head:
@@ -106,10 +109,13 @@ def facts(st, branch):
     sha, rv = git("rev-parse", f"refs/remotes/origin/{branch}"), st.get("review") or {}
     if rv.get("sha") != sha or rv.get("verdict") != "pass" or rv.get("by") in builders(st):
         die(f"no passed review of {sha[:12]}, the head of {branch}, by a session that built nothing")
-    tree = git("rev-parse", f"{sha}^{{tree}}")   # the content: an empty commit on a stopped version is the same version
-    files, lines = stored(git(*DIFF, f"{base}...{sha}"))
+    diff = git(*DIFF, f"{base}...{sha}")
+    files, lines = stored(diff)
+    # one version = the same content, or the same change on another base: an empty commit or a rebase makes no new one
+    change = "\n".join(x for x in diff.splitlines() if x[:1] in ("+", "-"))
+    keys = [git("rev-parse", f"{sha}^{{tree}}"), *([hashlib.sha256(change.encode()).hexdigest()] if change else [])]
     risk = max(rv["risk"], "data" if lines else "high" if files else "normal", key=RANK)
-    return {"sha": sha, "tree": tree, "base": head[1], "ref": base, "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
+    return {"sha": sha, "keys": keys, "base": head[1], "ref": base, "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
 
 
 def pull(pr):

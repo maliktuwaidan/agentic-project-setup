@@ -4,7 +4,7 @@
 
 S() { A shipper ship shop 7; }
 # fresh: as if no offer was ever made; the notice is printed, not shown yet
-fresh() { : > "$T/calls"; rm -f "$T/prstate"; for f in "$P"/*.jsonl; do : > "$f"; done; J="$(find "$T/state" -name shop.json)"; jq 'del(.offer, .stopped)' "$J" > "$J.t" && mv "$J.t" "$J"; O "$@"; NOTE="$(sed -n '/^SHIP PR/,/^It ships/p' <<<"$out")"; }
+fresh() { : > "$T/calls"; rm -f "$T/prstate"; for f in "$P"/*.jsonl; do : > "$f"; done; J="$(find "$T/state" -name shop.json)"; rm -f "${J%/*}/stopped"; jq 'del(.offer)' "$J" > "$J.t" && mv "$J.t" "$J"; O "$@"; NOTE="$(sed -n '/^SHIP PR/,/^It ships/p' <<<"$out")"; }
 open_() { fresh "$@"; says "$NOTE" >> "$P/shipper.jsonl"; }   # the notice is shown
 stops() { S; [ "$rc" = 4 ] && ! landed && grep -q 'Not shipped' <<<"$out" && ok "holds: $1" || no "holds: $1: ($rc) $out"; }
 into() { cat >> "$P/$1.jsonl"; }
@@ -38,6 +38,16 @@ N="$(git -C "$T/wt" commit-tree "$SHA^{tree}" -p "$SHA" -m empty)"; git push -q 
 git push -qf origin "$SHA:feat"; N="$(new z)"; R normal pass "$N"; again; want 0 'It ships' "a real change has a window"
 git push -qf origin "$SHA:feat"; R normal; again; want 0 'You stopped this version' "back to the stopped version after another offer: still stopped"
 types "ship 7" | into shipper; A spare ship shop 7; want 0 'owner typed ship' "after ship N another session can finish"
+main_() { (cd "$T/wt" && git fetch -q origin main && git switch -q --detach origin/main && git commit -q --allow-empty -m "$1" && git push -q origin HEAD:main); }
+open_; types "stop" | into shipper; stops "before a rebase"; main_ moved; git fetch -q origin main; git branch -qf main origin/main; N="$(cd "$T/wt" && git switch -q --detach origin/main && git cherry-pick "$SHA" >/dev/null 2>&1; git -C "$T/wt" rev-parse HEAD)"; git push -qf origin "$N:feat"; R normal pass "$N"; again; want 0 'You stopped this version' "a rebase makes no new version"
+git push -qf origin "$SHA:feat"; R normal
+open_; types "stop" | into shipper; stops "in one build"; A source init shop2 --plan x --sessions 1 a; A source claim shop2 a; A source "done" shop2 a x; A rev join shop2 --extra; A rev review shop2 "$SHA" pass --risk normal; A source offer shop2 7 --branch feat; want 0 'You stopped this version' "another build of the repo knows the stop"
+open_; rec '{type:"queue-operation",operation:"enqueue"}' | into s1; again; want 0 'You stopped this version: a message that was not read' "a new offer counts a message that still waits as a stop"
+S; want 4 'waits for the owner' "and does not ship on silence"
+open_; rec '{type:"queue-operation",operation:"enqueue"}' | into s2; A shipper leave shop s2; want 4 'the owner wrote there' "a session with an unread message cannot be taken off"
+open_; N="$(new y)"; R normal pass "$N"; types "wrong price" > "$T/say"; O; git push -qf origin "$SHA:feat"; R normal; again; want 0 'You stopped this version: the owner wrote: wrong price' "words about the old notice, written while the new one is checked, stop the old version"
+open_; types "ship 7" | into shipper; O; want 4 'typed ship' "ship N of this pull request"; A shipper offer shop 8 --branch feat; want 0 '^SHIP PR 8' "the same commit as another pull request is offered anew"
+fresh; types "ship 7" | into spare; A spare ship shop 7; want 4 'offer again from here' "the shipper went before it showed the notice"; NOTE=; A spare offer shop 7 --branch feat; want 0 'It ships' "an early ship N is no stop"
 open_; types "stop" | into s2; A shipper leave shop s2; want 4 'the owner wrote there' "a session with the owner's no cannot be taken off"
 for x in source spare rev s1 s3 old; do open_; types "stop" | into "$x"; stops "typed in session $x"; done
 open_; A rev2 join shop --extra; types "stop" | into rev2; stops "typed in a session that joined during the window"
@@ -123,6 +133,7 @@ high|db/changelog/1.xml|<addColumn/>
 data|db/changelog/1.xml|<dropColumn/>
 EOL
 put db/b.sql 'DROP TABLE a;'; echo '*.sql binary' > .gitattributes; git add -A; git commit -qm x; git push -q origin feat; R normal pass "$(git rev-parse HEAD)"; fresh "${B[@]}"; want 0 '^Risk data' "a file marked binary is read too"
+put prisma/schema.prisma "model A {}"; echo x > z.txt; git add -A; git commit -qm z; git push -qf origin feat; R normal pass "$(git rev-parse HEAD)"; fresh; want 0 '^Risk high' "a file after a new schema file is no drop"
 git switch -q main; mkdir -p db prisma; printf 'model A {\n  id Int\n  name String\n}\n' > prisma/schema.prisma; mkdir -p "$(dirname "$M")"; echo 'drop table(:a)' > "$M"; git add -A; git commit -qm base; git push -q origin main
 git switch -qC feat; sed -i '/name/d' prisma/schema.prisma; git commit -qam "less"; git push -qf origin feat; R normal pass "$(git rev-parse HEAD)"; fresh "${B[@]}"; want 0 '^Risk data: prisma/schema.prisma: name String' "a line that leaves the schema file is a drop"
 git reset -q --hard main; git mv "$M" lib.exs; git commit -qm mv; git push -qf origin feat; R normal pass "$(git rev-parse HEAD)"; fresh "${B[@]}"; want 0 '^Risk high' "a migration moved out of its folder"

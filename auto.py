@@ -25,7 +25,7 @@ import re
 import subprocess
 import time
 
-from auto_proof import Watch   # installed beside this command
+from auto_proof import Watch, stopped   # installed beside this command
 from auto_ready import RANK, WINDOWS, builders, die, facts, git, green, held, pull
 
 TRIES = 3
@@ -159,8 +159,9 @@ def leave(a):
         if a.session:
             if a.session not in st["sessions"] or a.session == me():
                 die(f"no other joined session {a.session}")
-            if o and not o.get("landed") and (said := Watch(o["at"]).read([a.session]).said):
-                die(f"the owner wrote there since the offer, it stays: {said[-1][1][:200]}", 4)
+            w = Watch(o["at"] if o and not o.get("landed") else time.time()).read([a.session])
+            if w.said or w.waiting():
+                die("the owner wrote there since the offer, it stays: agent-auto offer again records it", 4)
             st["sessions"].remove(a.session)
         elif len(st["sessions"]) >= st["count"]:
             die("no session is missing")
@@ -218,12 +219,6 @@ def hold(a):
 
 
 # ---------- ship ----------
-def stop(feature, o, said):
-    """The owner's no belongs to the content, not to the offer: it outlives new offers and empty commits."""
-    with Change(feature) as st:
-        st.setdefault("stopped", {})[o["tree"]] = said
-
-
 def offer(a):
     now, st = time.time(), load(a.feature)   # before all checks: no word falls between two offers
     me_ = member(st)
@@ -233,13 +228,13 @@ def offer(a):
     if old and not old.get("landed"):
         w = Watch(old["at"]).read(st["sessions"])
         said = w.answer(old["pr"], w.shown(old["by"], old["notice"]))
-        if said == "ship" and old["sha"] == f["sha"] and RANK(f["risk"]) <= RANK(old["risk"]):
+        if said == "ship" and [old[k] for k in ("sha", "pr", "branch")] == [f["sha"], a.pr, a.branch] and RANK(f["risk"]) <= RANK(old["risk"]):
             die(f"the owner typed ship: agent-auto ship {a.feature} {old['pr']}", 4)
-        if said and said != "ship":
-            stop(a.feature, old, said)
-            before = said
-    st = load(a.feature)
-    no = st.get("stopped", {}).get(f["tree"])
+        # one that waits unread was meant for the old offer: this one would no longer count it
+        before = w.no or ("a message that was not read yet" if w.waiting() else None)
+        if before:
+            stopped(folder(), old["keys"], before)
+    no = stopped(folder(), f["keys"])
     if f["risk"] == "data" and not a.backup:
         die("it deletes or rewrites stored data (" + "; ".join(f["why"][:5]) + "): make a backup, restore it once as a test, then --backup '<where, when, restore result>'")
     green(a.pr, a.branch, f)
@@ -251,8 +246,14 @@ def offer(a):
               f"It waits for you: type `ship {a.pr}` to ship it." if no else
               f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another "
               f"session of this build. `ship {a.pr}` ships it now."]
+    if old and not old.get("landed"):   # again: words written about the old notice while the checks of this one ran
+        w.read(st["sessions"]).answer(old["pr"], None)
+        if w.no:
+            stopped(folder(), old["keys"], w.no)
+            if not no and set(old["keys"]) & set(f["keys"]):
+                die("the owner stopped this version just now: offer again", 4)
     with Change(a.feature) as st:
-        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "tree": f["tree"], "notice": notice, "at": now, "by": me_, "risk": f["risk"],
+        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "keys": f["keys"], "notice": notice, "at": now, "by": me_, "risk": f["risk"],
                        "window": f["window"], "ask": bool(no)}
     print("Show the owner these lines, word for word, in one message:\n\n" + "\n".join(notice))
     print(f"\nWhen the owner typed it: agent-auto ship {a.feature} {a.pr}" if no else f"\nStart before it, in the background: agent-auto ship {a.feature} {a.pr}")
@@ -281,9 +282,10 @@ def ship(a):
         seen = w.read(st["sessions"]).shown(o["by"], o["notice"])
         said = w.answer(a.pr, seen)
         if said and said != "ship":
-            if w.said:   # his words, not a transcript that cannot be read
-                stop(a.feature, o, said)
-            die(f"{said}. Not shipped. " + (f"The owner ships it with `ship {a.pr}`" if seen else unseen), 4)
+            if w.no:
+                stopped(folder(), o["keys"], w.no)
+            die(f"{said}. Not shipped. " + (f"The owner ships it with `ship {a.pr}`" if seen else unseen if o["by"] == sid else
+                "The session that offered it showed no notice: agent-auto offer again from here"), 4)
         return seen, said, st
 
     while True:

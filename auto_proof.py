@@ -1,6 +1,7 @@
 """auto_proof: what agent-auto takes as proof before a ship (decision 71): the notice stood in the conversation, what the owner
 wrote, clicked or refused after it. Both come from the session transcripts."""
 import datetime
+import fcntl
 import glob
 import json
 import os
@@ -13,6 +14,24 @@ OTHERS = ("task-notification", "peer")   # marks of records that are not the own
 BRIEF = re.compile(r"(Background|Task) \(from the session that started this")   # the first record of a session another one started
 NO = re.compile(r"(?i)the user said:|user doesn't want to proceed|user rejected")
 WANTED = (b'"user"', b'"assistant"', b'"human"', b"queued_command", b"queue-operation")
+
+
+def stopped(folder, keys, no=None):
+    """The owner's no to a version, kept for the whole repo: it outlives offers, builds, empty commits and rebases. no: adds one."""
+    path = os.path.join(folder, "stopped")
+    with open(path + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path) as f:
+                known = json.load(f)
+        except FileNotFoundError:
+            known = {}
+        if no:
+            known.update((k, no) for k in keys)
+            with open(path + ".tmp", "w") as f:
+                json.dump(known, f, indent=1)
+            os.replace(path + ".tmp", path)
+    return next((known[k] for k in keys if k in known), None)
 
 
 def words(c):
@@ -125,11 +144,16 @@ class Watch:
         return any(new for _, new in self.queue.values())
 
     def answer(self, pr, seen):
-        """'ship', the reason to hold, or None for silence. The last word counts; `ship N` only after the notice was seen."""
+        """'ship', the reason to hold, or None for silence. The last word counts; `ship N` only after the notice was seen.
+        self.no: the reason when it is a no to this version, not only an early `ship N` or a transcript that cannot be read."""
+        self.no = None
         yes = [(at, bool(sure and re.fullmatch(rf"(?i)ship\s+#?{pr}[.!]?", text)), text) for at, text, sure in self.said]
         if yes:
             at, ship, text = max(yes, key=lambda x: (x[0], not x[1]))   # at the same time: the no
             if ship and seen and at >= seen:
                 return "ship"
-            return f"the owner wrote: {text[:200]}" + (" (before the notice was shown)" if ship else "")
+            if ship:
+                return f"the owner wrote: {text} (before the notice was shown)"
+            self.no = f"the owner wrote: {text[:200]}"
+            return self.no
         return f"cannot read the transcript of session {self.blind[0]}" if self.blind else None
