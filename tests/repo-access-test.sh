@@ -82,6 +82,7 @@ agent-repo-access setup --access ssh --yes >"$T/out" 2>&1
 jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github.com__acme__gh.json" >/dev/null && ok "github.com: gh login, no token" || no "github state"
 [ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
 : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
+: > "$T/calls"; AGENT_FORGE_HEAD=abc123 agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch --match-head-commit abc123$' "$T/calls" && ok "github merge of one commit only" || no "merge head: $(cat "$T/calls")"
 echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
 grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
 echo 2 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"; ! grep -q 'no review' <<<"$out" && ok "land: reviewed PR, no warning" || no "reviewed: $out"

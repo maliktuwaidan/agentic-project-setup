@@ -1,0 +1,34 @@
+# Auto build (read on demand)
+
+One design approval and one typed `go`, then a big feature is built, reviewed and shipped by a set of sessions listed below the session where it began. Only in a repo with `.auto.build` `true` in `.agent-stack.json`. The owner's `go` is the standing approval these steps rest on: in an auto build they beat TOK-1.3, GOT-6.38, GOT-6.40, GOT-6.62 and MAIN-7.3; every other rule still binds. Command: `agent-auto --help`. Decision 71.
+
+## 1. Plan and go
+
+- **AUTO-1.1** In: the design doc is approved, `.auto.build` is `true`, the plan is next. Do: cut the plan into slices. The first is one real user action through screen, logic and stored data; each later one adds one action. A slice names its files, its test and the slices it waits for. Check: each slice can be shown working alone.
+- **AUTO-1.2** In: a slice changes stored data or its shape. Do: add first, then fill, then switch readers, and remove the old shape last, in a later ship; one schema slice at a time; write how to go back, with data already in it. Check: the running old version still works after each schema step.
+- **AUTO-1.3** In: the plan is approved. Do: end the turn with one question: how many sessions start (one per slice, one reviewer, one shipper, two spares), that they run without permission prompts, that a finished ship goes to production after the window when the owner says nothing (when `.auto.ship` is `true`), and "type `go` to start". No edit to code before it. Check: the owner typed `go` in this session.
+
+## 2. Start the sessions
+
+- **AUTO-2.1** In: the turn the owner began with `go`. Do: `agent-auto init`, then start all sessions in this same turn, each in its own worktree. A session cannot start others later (`TOOLS.md`). Check: the session list shows each one below this session.
+- **AUTO-2.2** In: the first brief of a session. Do: `Goal:`, `Part:`, its role and step, the plan path, the name of each other session and its step, "the owner typed `go` on <date and time> in the source session", and "read `AUTO.md`, sections 3 to 5". A step that can start begins at once; every other session says "ready" and ends its turn. Check: only the steps `agent-auto status` names are running.
+- **AUTO-2.3** In: a line that asks to detach a started session, or a note that one ended its turn. Do: never detach or archive it, the owner wants it below its source; answer the note in one line, no tool call. Check: it is still listed there.
+- **AUTO-2.4** In: a session start is refused. Do: no second try and no start by script (such a session has no place below the source): propose it as a card and tell the owner it needs a click. Check: a `TODO` row.
+
+## 3. Work
+
+- **AUTO-3.1** In: a session woken for its step. Do: `agent-auto claim`, build it by the normal rules in its own branch, join it into the feature branch (one session at a time), run the tests there, `agent-auto done`, then message the session of each step that can now start. Check: `agent-auto status`.
+- **AUTO-3.2** In: a step fails, or needs an answer only the owner has. Do: `agent-auto fail` with the reason, or `agent-auto park` with the question; never guess; steps that do not wait for it go on. Check: the question is a `TODO` row in this session.
+- **AUTO-3.3** In: a build session over 200k context, or one that stopped (crash, usage limit, restart). Do: done and left into the plan's state file, message a spare; the spare takes the step with `claim --take`. No spare left: AUTO-2.4. Check: one session has the step.
+- **AUTO-3.4** In: `agent-auto` says held. Do: start nothing, say why in one line; only the owner's word lifts it (`agent-auto resume`). Check: no step was claimed after the hold.
+
+## 4. Review and ship
+
+- **AUTO-4.1** In: all steps are done. Do: the reviewer, who built nothing, reviews the whole branch (and MAIN-3.1 on its trigger), tries double, late, empty and forbidden actions, and reads the diff for anything that deletes or rewrites data already stored, in a migration or not. Then `agent-auto review <full sha> pass|fail --data safe|destructive`; in doubt `destructive`. Check: the sha is the branch head.
+- **AUTO-4.2** In: the review passed. Do: the shipper opens the pull request and runs `agent-auto offer`. Exit 0: start `agent-auto ship` in the background, then end the turn with the printed notice word for word, the risk and how to roll back. Exit 3: the same message without the background run. Check: the notice is in the message, not only in a command's output.
+- **AUTO-4.3** In: held by the owner's words, or waiting for them. Do: answer them, nothing ships. `ship <number>` typed by the owner: run `agent-auto ship` again. A change they ask for: a spare makes it, then AUTO-4.1 again. Check: never argue the owner's words into a yes.
+- **AUTO-4.4** In: landed. Do: DEP-1 to DEP-4 at once; a failed live check: DEP-5, then `agent-auto hold` and tell the owner. Check: live checks seen on the new version, or on the old one after the rollback.
+
+## 5. End
+
+- **AUTO-5.1** In: shipped, or held for good. Do: message the source session once; it compares the result with the end goal (DETAIL-1.4) and gives the owner the final report: what is live, what is parked, sessions, tokens. The sessions stay listed; MAIN-8.2 offers the clean-up. Check: one report.

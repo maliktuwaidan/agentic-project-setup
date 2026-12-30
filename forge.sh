@@ -10,6 +10,7 @@
 #   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s; for the
 #                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s, github.com only), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
+#                            AGENT_FORGE_HEAD=<sha>: merge only that commit (github.com only; agent-auto sets it)
 #   agent-forge ci           CI runs
 set -euo pipefail
 
@@ -17,7 +18,7 @@ die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,13p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,14p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
 SLUG="$("$SECRETS" slug)"; STATE="$STATE_DIR/$SLUG.json"
@@ -58,7 +59,7 @@ merge() {
     *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
   esac
   if [ -n "$CUSTOM" ]; then sh -c "$CUSTOM" agent-forge "$n"; return; fi
-  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch || refused "$n"
+  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch ${AGENT_FORGE_HEAD:+--match-head-commit "$AGENT_FORGE_HEAD"} || refused "$n"
   else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
 }
 

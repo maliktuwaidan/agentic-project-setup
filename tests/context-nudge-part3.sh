@@ -12,6 +12,7 @@ rpre "$T/g251.jsonl" Agent '{"prompt":"x"}'; denied && ok "gate: Agent over 250k
 rpre "$T/g251.jsonl" Workflow '{"script":"x"}'; denied && ok "gate: Workflow over 250k refused" || no "gate Workflow: $out"
 rpre "$T/g251.jsonl" Bash "$LAND"; denied && ok "gate: ship tail over 250k refused" || no "gate land: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"cd /x && rtk agent-forge  pr land 7 --wait"}'; denied && ok "gate: ship tail inside a chain refused" || no "gate land chain: $out"
+rpre "$T/g251.jsonl" Bash '{"command":"agent-auto ship shop 7"}'; denied && ok "gate: auto ship refused" || no "gate auto ship: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"agent-forge pr checks 12; git status"}'; quiet && ok "gate: other Bash passes" || no "gate other Bash: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"grep -rn \"agent-forge pr land\" docs/; echo agent-forge pr land"}'; quiet && ok "gate: a command that only mentions the ship tail passes" || no "gate mention: $out"
 rpre "$T/g251.jsonl" Bash '{"command":"git push\nagent-forge pr land 3"}'; denied && ok "gate: ship tail on its own line refused" || no "gate newline land: $out"
