@@ -488,3 +488,4 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-29 | hiccup | in-place `sed` refused outside `lean-worker` | the brief of a reviewer or a general agent also names the edit forms a guard refuses. | GOT-6.2 (kit PR 193) |
 | 2026-12-30 | cost | fix rounds after a review | the first brief names the wanted result for each bad case, not a list of dangers. | TOK-2.18 (kit PR 193) |
 | 2026-12-30 | gotcha | secrets in the output of a failing command or test | try the failing path with a made-up value and search its output for it. | WORK-12 (kit PR 193) |
+| 2026-12-30 | gotcha | retro clean up, a delete the app only reports | "Deleted" is not proof: list the sessions again after it; one that is still there is deleted once more. | CLEAN-1.7 |
