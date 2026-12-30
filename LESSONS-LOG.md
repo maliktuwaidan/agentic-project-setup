@@ -476,3 +476,15 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-29 | cost | `agent-cpu-gate` holds read-only shell calls | a compound of listed read-only parts passes at once; A8 names a queue wait when exactly one line of the hold log fits. | `cpu-gate.sh` allow list (kit PR 189); `hiccup_gaps.py` `queued` (kit PR 191) |
 | 2026-12-29 | hiccup | agents and sessions that share one file or folder | the dispatch text itself names a scratch subfolder and a report file per agent; one writer per shared notes file. | TOK-2.4, TOK-2.16 (kit PR 190) |
 | 2026-12-29 | detector-gap | agent-hiccups, a failure inside a call that exits 0 | "command not found" and a printed 126 or 127 count; another printed exit code counts when it is a check's and a commit or release passes over it. | `hiccup_gaps.py`, A17 (kit PR 191) |
+| 2026-12-28 | gotcha | a leak test that steps by the window size | compare every window of N characters at each offset; prove it with a planted leak at an odd offset. | GOT-6.65 (kit PR 193) |
+| 2026-12-28 | gotcha | a builder's report file refused at the call cap | covered: small items committed early, and the cap lets one report file and one commit pass after the 40th call. | WORK-9, `call-cap.py` (kit PR 183) |
+| 2026-12-29 | gotcha | rate limited log lines in tests | every test file that asserts one clears the limiter in its setup; run the files together with two seeds. | GOT-6.66 (kit PR 193) |
+| 2026-12-29 | gotcha | error count in the log of a throwaway PostgreSQL cluster | start it with `-c logging_collector=off`; force one error first to prove the count sees it. | GOT-6.67 (kit PR 193) |
+| 2026-12-29 | gotcha | a merge clean-up removes git-ignored notes | copy out what git ignores and a later step needs, or keep it outside the worktree. | GOT-6.64 (kit PR 193) |
+| 2026-12-30 | cost | finished sessions of a chain stay open | the successor's first step archives its predecessor. | GOT-6.62 (kit PR 193) |
+| 2026-12-29 | hiccup | a message to a running agent cancels its batch of calls | send it only when it changes what the agent does now. | GOT-6.63 (kit PR 193) |
+| 2026-12-29 | hiccup | a session card refused because it names a folder | leave the folder out of the card and put it in the brief. | TOOL-16 (kit PR 193) |
+| 2026-12-29 | hiccup | a standing yes to start sessions | say at the start that each session needs a click; never ask for a standing yes. | TOOL-17 (kit PR 193) |
+| 2026-12-29 | hiccup | in-place `sed` refused outside `lean-worker` | the brief of a reviewer or a general agent also names the edit forms a guard refuses. | GOT-6.2 (kit PR 193) |
+| 2026-12-30 | cost | fix rounds after a review | the first brief names the wanted result for each bad case, not a list of dangers. | TOK-2.18 (kit PR 193) |
+| 2026-12-30 | gotcha | secrets in the output of a failing command or test | try the failing path with a made-up value and search its output for it. | WORK-12 (kit PR 193) |
