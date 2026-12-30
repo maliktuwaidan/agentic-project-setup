@@ -6,7 +6,7 @@ One design approval and one typed `go`, then a big feature is built, reviewed an
 
 - **AUTO-1.1** In: the design doc is approved, `.auto.build` is `true`, the plan is next. Do: cut the plan into slices. The first is one real user action through screen, logic and stored data; each later one adds one action. A slice names its files, its test and the slices it waits for. Check: each slice can be shown working alone.
 - **AUTO-1.2** In: a slice changes stored data or its shape. Do: add first, then fill, then switch readers, and remove the old shape last, in a later ship; one schema slice at a time; write how to go back, with data already in it. Check: the running old version still works after each schema step.
-- **AUTO-1.3** In: the plan is approved. Do: end the turn with one question: how many sessions start (one per slice, one reviewer, one shipper, two spares), that they run without permission prompts, that a finished ship goes to production after the window when the owner says nothing (when `.auto.ship` is `true`), and "type `go` to start". No edit to code before it. Check: the owner typed `go` in this session.
+- **AUTO-1.3** In: the plan is approved. Do: end the turn with one question: how many sessions start (one per slice, one reviewer, one shipper, two spares), that they run without permission prompts, that with `.auto.ship` `true` a finished ship goes to production when the owner says nothing: after 5 minutes, 15 at risk `high`, 1 hour at risk `data`, and "type `go` to start". No edit to code before it. Check: the owner typed `go` in this session.
 
 ## 2. Start the sessions
 
@@ -24,9 +24,9 @@ One design approval and one typed `go`, then a big feature is built, reviewed an
 
 ## 4. Review and ship
 
-- **AUTO-4.1** In: all steps are done. Do: the reviewer, who built nothing, reviews the whole branch (and MAIN-3.1 on its trigger), tries double, late, empty and forbidden actions, and reads the diff for anything that deletes or rewrites data already stored, in a migration or not. Then `agent-auto review <full sha> pass|fail --data safe|destructive`; in doubt `destructive`. Check: the sha is the branch head.
-- **AUTO-4.2** In: the review passed. Do: the shipper opens the pull request and runs `agent-auto offer`. Exit 0: start `agent-auto ship` in the background, then end the turn with the printed notice word for word, the risk and how to roll back. Exit 3: the same message without the background run. Check: the notice is in the message, not only in a command's output.
-- **AUTO-4.3** In: held by the owner's words, or waiting for them. Do: answer them, nothing ships. `ship <number>` typed by the owner: run `agent-auto ship` again. A change they ask for: a spare makes it, then AUTO-4.1 again. Check: never argue the owner's words into a yes.
+- **AUTO-4.1** In: all steps are done. Do: the reviewer, who built nothing, reviews the whole branch (and MAIN-3.1 on its trigger), tries double, late, empty and forbidden actions, and names the risk: `data` when anything in the diff deletes or rewrites data already stored, in a migration or not; `high` when it changes the shape of stored data, login, permissions, payments or secrets; else `normal`; in doubt the higher one. Then `agent-auto review <full sha> pass|fail --risk <risk>`. Check: the sha is the branch head.
+- **AUTO-4.2** In: the review passed. Do: the shipper opens the pull request and runs `agent-auto offer`; risk `data` needs a backup first, restored once as a test (`--backup`). Then start `agent-auto ship` in the background and end the turn with the printed notice word for word and how to roll back. Check: the notice is in the message, not only in a command's output.
+- **AUTO-4.3** In: held by the owner's words. Do: answer them, nothing ships. `ship <number>` typed by the owner: run `agent-auto ship` again. A change they ask for: a spare makes it, then AUTO-4.1 again. Check: never argue the owner's words into a yes.
 - **AUTO-4.4** In: landed. Do: DEP-1 to DEP-4 at once; a failed live check: DEP-5, then `agent-auto hold` and tell the owner. Check: live checks seen on the new version, or on the old one after the rollback.
 
 ## 5. End

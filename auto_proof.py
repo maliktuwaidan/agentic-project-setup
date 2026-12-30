@@ -13,9 +13,15 @@ RISKY = re.compile(r"(?i)drop|truncat|delet|remov|renam|\bupdate\b|modify|execut
 TAGGED = re.compile(r"\s*<[a-z][\w-]*[\s>/]")   # <task-notification>, <cross-session-message ...>: app text
 
 
+def migrations(diff):
+    """Migration files the diff touches, a deleted or renamed one too."""
+    names = re.findall(r"(?m)^diff --git a/.* b/(.*)$", diff)
+    return [n for n in dict.fromkeys(names) if MIGRATION.search(n)]
+
+
 def risky(diff):
     """Lines a migration adds that can delete or rewrite stored data. shortcut: words, not a parser, so a harmless one can wait
-    for the owner; a data change outside a migration is the reviewer's to name (agent-auto review --data)."""
+    an hour; a data change outside a migration is the reviewer's to name (agent-auto review --risk data)."""
     out, name = [], ""
     for line in diff.splitlines():
         if line.startswith("+++ "):

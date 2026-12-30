@@ -4,14 +4,15 @@
   agent-auto status [FEATURE]                   steps, who has them, what can start, why it is held
   agent-auto claim FEATURE STEP [--take]        this session starts a step (--take: over from a session that ended)
   agent-auto done|fail|park FEATURE STEP TEXT   result, reason or open question; the 3rd fail of a step holds the build
-  agent-auto review FEATURE SHA pass|fail --data safe|destructive   by a session that built no step
+  agent-auto review FEATURE SHA pass|fail --risk normal|high|data   by a session that built no step
   agent-auto hold FEATURE TEXT | resume FEATURE
-  agent-auto offer FEATURE PR --branch B        checks all, prints the notice to show the owner
+  agent-auto offer FEATURE PR --branch B [--backup TEXT]   checks all, prints the notice to show the owner
   agent-auto ship FEATURE PR                    in the background: waits until the notice was shown, then the window, then lands
-Switches, read from the default branch only: .agent-stack.json .auto.ship (true) and .auto.window (seconds, 300).
+Switches, read from the default branch only: .agent-stack.json .auto.ship (true) and .auto.windows (seconds per risk).
+Risk: normal 300 s; high (stored data's shape, login, payments, secrets) 900 s; data (deletes or rewrites stored data) 3600 s and
+only with a tested backup. The reviewer names it; a migration in the change makes it at least high, a risky line in one data.
 The owner's words are read from the session transcripts: any message after the notice, in any session of the build, holds the ship; `ship N` lands it.
-A change that deletes or rewrites stored data has no window: it waits for `ship N`. What cannot be read never ships.
-Exit: 0 done, 1 refused, 3 waits for the owner's `ship N`, 4 held."""
+What cannot be read never ships. Exit: 0 done, 1 refused, 4 held."""
 import argparse
 import fcntl
 import glob
@@ -23,9 +24,10 @@ import subprocess
 import sys
 import time
 
-from auto_proof import risky, shown, typed   # installed beside this command
+from auto_proof import migrations, risky, shown, typed   # installed beside this command
 
 TRIES = 3
+WINDOWS = {"normal": 300, "high": 900, "data": 3600}   # seconds of silence before a ship; the order is the rank
 
 
 def die(msg, code=1):
@@ -175,8 +177,8 @@ def review(a):
             die("this session built a step: another session reviews")
         if not re.fullmatch(r"[0-9a-f]{40}", a.sha):
             die("SHA: the full 40 characters of the reviewed commit")
-        st["review"] = {"sha": a.sha, "verdict": a.verdict, "data": a.data, "by": sid}
-    print(f"review of {a.sha[:12]}: {a.verdict}, data {a.data}")
+        st["review"] = {"sha": a.sha, "verdict": a.verdict, "risk": a.risk, "by": sid}
+    print(f"review of {a.sha[:12]}: {a.verdict}, risk {a.risk}")
 
 
 def hold(a):
@@ -229,11 +231,13 @@ def facts(st, branch):
     sha, rv = git("rev-parse", f"refs/remotes/{remote}/{branch}"), st.get("review") or {}
     if rv.get("sha") != sha or rv.get("verdict") != "pass":
         die(f"no passed review of {sha[:12]}, the head of {branch}")
-    window = auto.get("window", 300)
-    if not isinstance(window, int) or isinstance(window, bool) or window < 1:
-        die(".auto.window must be a number of seconds")
-    data = (["the reviewer says so"] if rv.get("data") != "safe" else []) + risky(git("diff", "--unified=0", "--no-color", "--no-ext-diff", f"{base}...{sha}"))
-    return {"sha": sha, "base": head[1], "window": window, "data": data}
+    windows = {**WINDOWS, **(auto.get("windows") or {})}
+    if set(windows) != set(WINDOWS) or any(type(v) is not int or v < 1 for v in windows.values()):
+        die(".auto.windows: seconds for normal, high and data")
+    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", f"{base}...{sha}")
+    lines, files = risky(diff), migrations(diff)
+    risk = max(rv.get("risk", "data"), "data" if lines else "high" if files else "normal", key=list(WINDOWS).index)
+    return {"sha": sha, "base": head[1], "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
 
 
 def green(pr):
@@ -250,15 +254,18 @@ def green(pr):
 def offer(a):
     st = load(a.feature)
     f = facts(st, a.branch)
+    if f["risk"] == "data" and not a.backup:
+        die("it deletes or rewrites stored data (" + "; ".join(f["why"][:5]) + "): make a backup, restore it once as a test, then --backup '<where, when, restore result>'")
     green(a.pr)
     mark = f"SHIP PR {a.pr} {f['sha'][:12]}"
     with Change(a.feature) as st:
-        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "mark": mark, "at": time.time(), "by": me(), "ask": bool(f["data"])}
+        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "mark": mark, "at": time.time(), "by": me(), "risk": f["risk"]}
     print(f"Show the owner this text, word for word:\n\n{mark}: {a.feature} goes to {f['base']} and to production.")
-    if f["data"]:
-        print("It deletes or rewrites stored data: " + "; ".join(f["data"][:5]) + f"\nIt waits for you. Type `ship {a.pr}` to ship it.")
-        sys.exit(3)
-    print(f"It ships {f['window'] // 60} min {f['window'] % 60} s after this message, unless you write anything here or in another session of this build. `ship {a.pr}` ships it now.")
+    if f["risk"] != "normal":
+        print(f"Risk {f['risk']}: " + "; ".join(f["why"][:5]) + (f"\nBackup: {a.backup}" if a.backup else ""))
+    mins, secs = divmod(f["window"], 60)
+    print(f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another session "
+          f"of this build. `ship {a.pr}` ships it now.")
     print(f"\nThen start in the background: agent-auto ship {a.feature} {a.pr}")
 
 
@@ -275,7 +282,7 @@ def ship(a):
             die("the notice was not shown in this session within 10 minutes: nothing shipped")
         time.sleep(1)
     end = seen + facts(load(a.feature), o["branch"])["window"]
-    while not (said := answer(st)) and not o["ask"] and (left := end - time.time()) > 0:
+    while not (said := answer(st)) and (left := end - time.time()) > 0:
         if why := held(load(a.feature)):
             die(f"held: {why}", 4)
         time.sleep(min(5, left))
@@ -288,8 +295,8 @@ def ship(a):
     said = answer(st)   # again: words typed while the checks ran
     if said and said != "ship":
         die(f"{said}. Not shipped. The owner ships it with `ship {a.pr}`", 4)
-    if not said and (o["ask"] or f["data"]):
-        die(f"waits for the owner: `ship {a.pr}`", 3)
+    if not said and list(WINDOWS).index(f["risk"]) > list(WINDOWS).index(o["risk"]):
+        die("the risk is higher than in the notice: offer again")
     if rc := subprocess.run(["agent-forge", "pr", "land", str(a.pr)], env={**os.environ, "AGENT_FORGE_HEAD": o["sha"]}).returncode:
         die(f"land failed ({rc}): nothing is assumed, read the text above")
     with Change(a.feature) as st:
@@ -320,12 +327,13 @@ def main():
         add(name, close, "feature", "step", "text")
     s = add("review", review, "feature", "sha")
     s.add_argument("verdict", choices=["pass", "fail"])
-    s.add_argument("--data", choices=["safe", "destructive"], required=True)
+    s.add_argument("--risk", choices=list(WINDOWS), required=True)
     add("hold", hold, "feature", "text")
     add("resume", hold, "feature")
     for name, run in (("offer", offer), ("ship", ship)):
         add(name, run, "feature").add_argument("pr", type=int)
     sub.choices["offer"].add_argument("--branch", required=True)
+    sub.choices["offer"].add_argument("--backup")
     a = p.parse_args()
     a.run(a)
 

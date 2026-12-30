@@ -30,7 +30,7 @@ landed() { grep -q '^pr land' "$T/calls"; }
 git init -q --bare "$T/r.git"; git init -q "$T/w"; cd "$T/w" || exit 1
 git remote add origin "$T/r.git"
 cfg() { git switch -q main 2>/dev/null; printf '%s\n' "$1" > .agent-stack.json; git add -A; git commit -qm cfg; git push -q origin main; git switch -q feat 2>/dev/null; true; }
-cfg '{"auto":{"ship":true,"window":2}}'
+cfg '{"auto":{"ship":true,"windows":{"normal":2,"high":4,"data":6}}}'
 git switch -qc feat; echo a > a; git add a; git commit -qm a; git push -q origin feat
 SHA="$(git rev-parse HEAD)"
 
@@ -58,18 +58,18 @@ A source init old --plan x --hours 0.0000001 a; A s1 claim old a; want 4 'time b
 
 # ---------- offer ----------
 A shipper offer shop 7 --branch feat; want 1 'no passed review' "no offer without a review"
-A s1 review shop "$SHA" pass --data safe; want 1 'another session reviews' "a builder cannot review"
-A s2 review shop "$SHA" pass --data safe; want 1 'another session reviews' "a builder whose step was taken over cannot review"
-A rev review shop "${SHA:0:12}" pass --data safe; want 1 'full 40' "review names the full commit"
-A rev review shop "$SHA" fail --data safe; A shipper offer shop 7 --branch feat; want 1 'no passed review' "a failed review blocks"
-A rev review shop "$SHA" pass --data safe
+A s1 review shop "$SHA" pass --risk normal; want 1 'another session reviews' "a builder cannot review"
+A s2 review shop "$SHA" pass --risk normal; want 1 'another session reviews' "a builder whose step was taken over cannot review"
+A rev review shop "${SHA:0:12}" pass --risk normal; want 1 'full 40' "review names the full commit"
+A rev review shop "$SHA" fail --risk normal; A shipper offer shop 7 --branch feat; want 1 'no passed review' "a failed review blocks"
+A rev review shop "$SHA" pass --risk normal
 echo 1 > "$T/checks"; A shipper offer shop 7 --branch feat; want 1 'not green' "red checks block"; echo 0 > "$T/checks"
-cfg '{"auto":{"window":2}}'; A shipper offer shop 7 --branch feat; want 1 'auto ship is off' "off by default"
+cfg '{"auto":{"windows":{"normal":2,"high":4,"data":6}}}'; A shipper offer shop 7 --branch feat; want 1 'auto ship is off' "off by default"
 echo '{"auto":{"ship":true}}' > .agent-stack.json; git add -A; git commit -qm on; git push -q origin feat; ON="$(git rev-parse HEAD)"
-A rev review shop "$ON" pass --data safe; A shipper offer shop 7 --branch feat; want 1 'auto ship is off' "a branch cannot turn its own ship on"
-git reset -q --hard "$SHA"; git push -qf origin feat; A rev review shop "$SHA" pass --data safe
-cfg '{"auto":{"ship":true,"window":2},"merge":{"policy":"ask"}}'; A shipper offer shop 7 --branch feat; want 1 'merge policy' "merge policy ask: the owner merges"
-cfg '{"auto":{"ship":true,"window":2}}'
+A rev review shop "$ON" pass --risk normal; A shipper offer shop 7 --branch feat; want 1 'auto ship is off' "a branch cannot turn its own ship on"
+git reset -q --hard "$SHA"; git push -qf origin feat; A rev review shop "$SHA" pass --risk normal
+cfg '{"auto":{"ship":true,"windows":{"normal":2,"high":4,"data":6}},"merge":{"policy":"ask"}}'; A shipper offer shop 7 --branch feat; want 1 'merge policy' "merge policy ask: the owner merges"
+cfg '{"auto":{"ship":true,"windows":{"normal":2,"high":4,"data":6}}}'
 mkdir scripts; echo 'exit 1' > scripts/security-gate.sh; A shipper offer shop 7 --branch feat; want 1 'security gate' "the security gate blocks"; rm -r scripts
 
 # ---------- window ----------
@@ -111,21 +111,31 @@ landed && no "landed with no transcript" || ok "no transcript: never lands"
 ln -s "$T/ship.jsonl" "$T/cfg/projects/p/shipper.jsonl"
 fresh; says "$NOTE" >> "$T/ship.jsonl"; echo 1 > "$T/land"; A shipper ship shop 7; want 1 'land failed' "a failed land is said as failed"; echo 0 > "$T/land"
 
-# ---------- stored data ----------
-A rev review shop "$SHA" pass --data destructive; fresh; want 3 'waits for you. Type .ship 7' "the reviewer names a data change: no window"
-says "$NOTE" >> "$T/ship.jsonl"; A shipper ship shop 7; want 3 'waits for the owner' "silence never ships it"; landed && no "landed on silence" || ok "nothing landed on silence"
-types "ship 7" >> "$T/ship.jsonl"; A shipper ship shop 7; want 0 'owner typed ship' "ship N lands it"
-mig() { git reset -q --hard "$SHA"; mkdir -p priv/repo/migrations; printf '%s\n' "$1" > priv/repo/migrations/1.exs; git add -A; git commit -qm m; git push -qf origin feat; A rev review shop "$(git rev-parse HEAD)" pass --data safe; A shipper offer shop 7 --branch feat; }
-while IFS='|' read -r code line; do mig "$line"; [ "$rc" = "$code" ] && ok "migration ($code): $line" || no "migration, want $code: $line ($rc) $out"; done <<'EOF'
-0|create table(:orders) do
-0|add :deleted_at, :utc_datetime
-0|add :user_id, references(:users, on_delete: :delete_all)
-0|timestamps() # inserted_at, updated_at
-3|remove :name
-3|drop table(:orders)
-3|execute "UPDATE users SET plan = 1"
-3|DELETE, FROM users;
-3|ALTER TABLE a ALTER COLUMN b TYPE int;
-3|migrations.RunPython(fill)
+# ---------- risk: 2, 4 and 6 s here (5 min, 15 min, 1 h) ----------
+mig() { git reset -q --hard "$SHA"; mkdir -p priv/repo/migrations; printf '%s\n' "$1" > priv/repo/migrations/1.exs; git add -A; git commit -qm m; git push -qf origin feat; A rev review shop "$(git rev-parse HEAD)" pass --risk normal; A shipper offer shop 7 --branch feat --backup "b1, restored"; }
+while IFS='|' read -r risk line; do mig "$line"; [ "$rc" = 0 ] && grep -q "^Risk $risk: " <<<"$out" && ok "migration, $risk: $line" || no "migration, want $risk: $line ($rc) $out"; done <<'EOF'
+high|create table(:orders) do
+high|add :deleted_at, :utc_datetime
+high|add :user_id, references(:users, on_delete: :delete_all)
+high|timestamps() # inserted_at, updated_at
+data|remove :name
+data|drop table(:orders)
+data|execute "UPDATE users SET plan = 1"
+data|DELETE, FROM users;
+data|ALTER TABLE a ALTER COLUMN b TYPE int;
+data|migrations.RunPython(fill)
 EOF
+A shipper offer shop 7 --branch feat; want 1 'restore it once as a test' "a data change without a tested backup is not offered"
+git reset -q --hard "$SHA"; git push -qf origin feat
+waits() { # waits <risk> <ms>: silence ships after at least that long
+  A rev review shop "$SHA" pass --risk "$1"; : > "$T/calls"; : > "$T/ship.jsonl"; A shipper offer shop 7 --branch feat --backup "b1, restored"; NOTE="$(grep '^SHIP PR' <<<"$out")"; said="$out"
+  says "$NOTE" >> "$T/ship.jsonl"; s=$(date +%s%3N); A shipper ship shop 7; e=$(( $(date +%s%3N) - s ))
+  [ "$rc" = 0 ] && landed && [ "$e" -ge "$2" ] && ok "risk $1 waits its own time ($e ms)" || no "risk $1: ($rc) $e ms $out"
+}
+waits normal 1900; waits high 3900; waits data 5900; grep -q 'Backup: b1, restored' <<<"$said" && ok "the notice names the backup" || no "backup: $said"
+A rev review shop "$SHA" pass --risk high; fresh; says "$NOTE" >> "$T/ship.jsonl"; A rev review shop "$SHA" pass --risk data; A shipper ship shop 7; want 1 'higher than in the notice' "a risk raised after the notice: offer again"
+cfg '{"auto":{"ship":true,"windows":{"high":0}}}'; A shipper offer shop 7 --branch feat; want 1 'auto.windows' "a window of 0 is refused"
+cfg '{"auto":{"ship":true}}'; A rev review shop "$SHA" pass --risk normal; A shipper offer shop 7 --branch feat; want 0 'ships 5 min after' "default 5 min"
+A rev review shop "$SHA" pass --risk high; A shipper offer shop 7 --branch feat; want 0 'ships 15 min after' "default 15 min"
+A rev review shop "$SHA" pass --risk data; A shipper offer shop 7 --branch feat --backup x; want 0 'ships 60 min after' "default 1 hour"
 echo "$pass passed, $fail failed"; [ "$fail" = 0 ]
