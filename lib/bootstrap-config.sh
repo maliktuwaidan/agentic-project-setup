@@ -248,6 +248,7 @@ install_config() {
     chmod 755 "$BIN_DIR/agent-$f"
   done
   link_rtk_hook   # bootstrap.sh
+  install -m 644 "$HERE/lib/cpu-gate.jq" "$BIN_DIR/agent-cpu-gate.jq"   # before the script that reads it
   install -m 755 "$HERE/cpu-gate.sh" "$BIN_DIR/agent-cpu-gate"
   install -m 755 "$HERE/lessons.sh" "$BIN_DIR/agent-lessons"
   install -m 755 "$HERE/update.sh" "$BIN_DIR/agent-stack-update"

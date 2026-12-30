@@ -112,6 +112,8 @@ setup 70; echo "900000005000 900000009000" > "$T/ticks"; echo "cpu  900000005000
 denied && grep -q "CPU 70% " <<<"$out" && ok "long uptime: large counters stay exact" || no "large counters: $out"
 # shellcheck source=cpu-gate-part2.sh
 . "$KIT/tests/cpu-gate-part2.sh"
+# shellcheck source=cpu-gate-part3.sh
+. "$KIT/tests/cpu-gate-part3.sh"
 unset AGENT_CPU_STAT AGENT_MEMINFO; out="$(sh "$KIT/cpu-gate.sh" status)"
 grep -Eq '^cpu: [0-9]+% .*memory: [0-9]+% ' <<<"$out" && ok "real /proc: $out" || no "real: $out"
 
