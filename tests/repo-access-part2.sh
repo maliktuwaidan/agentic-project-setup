@@ -41,3 +41,24 @@ helper_leave_cases() {   # last: it changes and removes the setup of $R
   agent-repo-access remove >/dev/null 2>&1
   [ "$(own)" = store ] && [ "$(own "$K")" = store ] && ok "remove keeps the user's own helpers" || no "after remove: $(own) / $(own "$K")"
 }
+
+forge_head_cases() { # pr head: one form for gh and forge, and an error when the forge says nothing useful
+  local d="$T/headbin" out; mkdir -p "$d"
+  cat > "$d/gh" <<'EOS'
+#!/bin/sh
+echo '{"headRefName":"feat/x","headRefOid":"abc","baseRefName":"main","state":"OPEN","isCrossRepository":false}'
+EOS
+  cat > "$d/forge" <<'EOS'
+#!/bin/sh
+case "$*" in
+  *"--output json pr view 7") echo '{"state":"closed","merged":true,"head":{"ref":"refs/heads/feat/x","sha":"abc","fork":{"owner":"o"}},"base":{"ref":"main"}}' ;;
+  *) echo "bad call: $*" >&2; exit 1 ;;
+esac
+EOS
+  chmod +x "$d/gh" "$d/forge"
+  out="$(PATH="$d:$PATH" agent-forge pr head 7 2>&1)"
+  if [ "$1" = gh ]; then [ "$out" = '{"branch":"feat/x","sha":"abc","base":"main","state":"open","fork":false}' ] && ok "pr head on github.com" || no "pr head gh: $out"
+  else [ "$out" = '{"branch":"feat/x","sha":"abc","base":"main","state":"merged","fork":true}' ] && ok "pr head on another forge" || no "pr head forge: $out"; fi
+  printf '#!/bin/sh\nexit 1\n' | tee "$d/gh" > "$d/forge"
+  PATH="$d:$PATH" agent-forge pr head 7 >/dev/null 2>&1 && no "pr head with no answer: exit 0" || ok "pr head with no answer fails ($1)"
+}

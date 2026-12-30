@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """agent-auto: state and ship window of an auto build (decision 71). Rules: 03e-AUTO.md (AUTO.md in the kit folder).
-  agent-auto init FEATURE --plan PATH [--hours N] STEP[:AFTER,AFTER]...   one state file per feature, shared by all worktrees
+  agent-auto init FEATURE --plan PATH --sessions N [--hours N] STEP[:AFTER,AFTER]...   N: sessions of this build, this one included
+  agent-auto join FEATURE                       each other session, first of all: the owner's words are read in joined sessions
   agent-auto status [FEATURE]                   steps, who has them, what can start, why it is held
-  agent-auto claim FEATURE STEP [--take]        this session starts a step (--take: over from a session that ended)
+  agent-auto claim FEATURE STEP [--take SESSION | --reopen]   start a step; take it from an ended session; open a done one for a fix
   agent-auto done|fail|park FEATURE STEP TEXT   result, reason or open question; the 3rd fail of a step holds the build
   agent-auto review FEATURE SHA pass|fail --risk normal|high|data   by a session that built no step
   agent-auto hold FEATURE TEXT | resume FEATURE
@@ -11,8 +12,8 @@
 Switches, read from the default branch only: .agent-stack.json .auto.ship (true) and .auto.windows (seconds per risk).
 Risk: normal 300 s; high (stored data's shape, login, payments, secrets) 900 s; data (deletes or rewrites stored data) 3600 s and
 only with a tested backup. The reviewer names it; a migration in the change makes it at least high, a risky line in one data.
-The owner's words are read from the session transcripts: any message after the notice, in any session of the build, holds the ship; `ship N` lands it.
-What cannot be read never ships. Exit: 0 done, 1 refused, 4 held."""
+The owner's words are read from the transcripts: any word, answer or refusal after the offer holds this commit, also for a later
+offer of it; only `ship N`, typed after the notice was shown, lands it. In doubt nothing ships. Exit: 0 done, 1 refused, 4 held."""
 import argparse
 import fcntl
 import glob
@@ -21,25 +22,12 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 
-from auto_proof import migrations, risky, shown, typed   # installed beside this command
+from auto_proof import Watch   # installed beside this command
+from auto_ready import RANK, WINDOWS, builders, die, facts, git, green, held, pull
 
 TRIES = 3
-WINDOWS = {"normal": 300, "high": 900, "data": 3600}   # seconds of silence before a ship; the order is the rank
-
-
-def die(msg, code=1):
-    print(f"agent-auto: {msg}", file=sys.stderr)
-    sys.exit(code)
-
-
-def git(*a, check=True):
-    r = subprocess.run(["git", *a], capture_output=True, text=True)
-    if check and r.returncode:
-        die(f"git {a[0]} failed: {r.stderr.strip()[:300]}")
-    return r.stdout.strip() if not r.returncode else ""
 
 
 def me():
@@ -107,14 +95,6 @@ def ready(st):
     return [k for k, s in st["steps"].items() if s["status"] in ("waiting", "failed") and set(s["after"]) <= done]
 
 
-def held(st):
-    if st.get("hold"):
-        return st["hold"]
-    if st.get("until") and time.time() > st["until"]:
-        return "the time budget is used up"
-    return None
-
-
 def show(st):
     print(f"{st['feature']}: plan {st['plan']}" + (f", HELD: {held(st)}" if held(st) else ""))
     for k, s in st["steps"].items():
@@ -124,8 +104,20 @@ def show(st):
         print("can start: " + (", ".join(ready(st)) or "none"))
 
 
+def status(a):
+    names = [a.feature] if a.feature else sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(folder(), "*.json")))
+    for x in names:
+        try:
+            show(load(x))
+        except SystemExit:   # a broken file is said, the other builds are still shown
+            if a.feature:
+                raise
+    if not names:
+        print("no auto build in this repo")
+
+
 def init(a):
-    st = {"feature": a.feature, "plan": a.plan, "source": me(), "steps": {}, "hold": None,
+    st = {"feature": a.feature, "plan": a.plan, "sessions": [me()], "count": a.sessions, "steps": {}, "hold": None,
           "until": time.time() + a.hours * 3600 if a.hours else None}
     for x in a.steps:
         name, _, after = x.partition(":")
@@ -143,15 +135,29 @@ def init(a):
     show(st)
 
 
+def enter(st):
+    """This session takes part from now on: its owner's words count."""
+    sid = me()
+    if sid not in st["sessions"]:
+        st["sessions"].append(sid)
+    return sid
+
+
+def join(a):
+    with Change(a.feature) as st:
+        enter(st)
+    print(f"{a.feature}: {len(st['sessions'])} of {st['count']} sessions joined. Plan: {st['plan']}")
+
+
 def claim(a):
     with Change(a.feature) as st:
         if why := held(st):
             die(f"held: {why}", 4)
-        s, sid = step_of(st, a.step), me()
-        if s["status"] == "running" and s["by"] != sid and not a.take:
-            die(f"{a.step} runs in session {s['by']}: it ended? claim it with --take")
-        if s["status"] != "running" and a.step not in ready(st):
-            die(f"{a.step} is {s['status']}, waits for: {', '.join(s['after']) or 'nothing'}")
+        s, sid = step_of(st, a.step), enter(st)
+        if s["status"] == "running" and s["by"] not in (sid, a.take):
+            die(f"{a.step} runs in session {s['by']}: it ended? claim it with --take {s['by']}")
+        if s["status"] != "running" and a.step not in ready(st) and not (a.reopen and s["status"] == "done"):
+            die(f"{a.step} is {s['status']}, waits for: {', '.join(s['after']) or 'nothing'}" + (" (a fix: --reopen)" if s["status"] == "done" else ""))
         s["built"] = sorted({*s.get("built", []), sid})
         s.update(status="running", by=sid)
     print(f"{a.step}: yours. Plan: {st['plan']}")
@@ -172,8 +178,8 @@ def close(a):
 
 def review(a):
     with Change(a.feature) as st:
-        sid = me()
-        if any(sid in s.get("built", []) for s in st["steps"].values()):
+        sid = enter(st)
+        if sid in builders(st):
             die("this session built a step: another session reviews")
         if not re.fullmatch(r"[0-9a-f]{40}", a.sha):
             die("SHA: the full 40 characters of the reviewed commit")
@@ -193,111 +199,85 @@ def hold(a):
 
 
 # ---------- ship ----------
-def answer(st):
-    """'ship', 'hold: <words>' or None: the owner's last words since the offer, in any session of this build."""
-    o, said = st["offer"], []
-    for sid in dict.fromkeys([o["by"], st["source"], st["review"]["by"], *(b for s in st["steps"].values() for b in s.get("built", []))]):
-        t = typed(sid, o["at"])
-        if t is None and sid == o["by"]:
-            return "hold: this session's transcript cannot be read"
-        said += t or []   # another session may be gone; its words then hold nothing
-    if not said:
-        return None
-    _, text, sure = max(said)
-    return "ship" if sure and re.fullmatch(rf"(?i)ship\s+#?{o['pr']}[.!]?", text) else f"hold: the owner wrote: {text[:200]}"
-
-
-def facts(st, branch):
-    """Every condition of a ship, checked now. Dies at the first one that is not met."""
-    if why := held(st):
-        die(f"held: {why}", 4)
-    if open_ := [f"{k} ({s['status']})" for k, s in st["steps"].items() if s["status"] != "done"]:
-        die("steps not done: " + ", ".join(open_))
-    remote = "origin"
-    head = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", git("ls-remote", "--symref", remote, "HEAD"), re.M)
-    if not head:
-        die("the remote names no default branch")
-    base = f"refs/remotes/{remote}/{head[1]}"
-    git("fetch", "-q", remote, f"+refs/heads/{head[1]}:{base}", f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}")
-    try:   # the default branch's copy: a pull request cannot turn its own ship on
-        cfg = json.loads(git("show", f"{base}:.agent-stack.json", check=False) or "{}")
-    except ValueError:
-        die(f".agent-stack.json on {head[1]} is no valid JSON")
-    auto = cfg.get("auto") or {}
-    if auto.get("ship") is not True:
-        die(f"auto ship is off here: the owner sets .auto.ship to true in .agent-stack.json on {head[1]}")
-    if (cfg.get("merge") or {}).get("policy", "auto") != "auto":
-        die("merge policy is not 'auto' (.agent-stack.json): the owner merges")
-    sha, rv = git("rev-parse", f"refs/remotes/{remote}/{branch}"), st.get("review") or {}
-    if rv.get("sha") != sha or rv.get("verdict") != "pass":
-        die(f"no passed review of {sha[:12]}, the head of {branch}")
-    windows = {**WINDOWS, **(auto.get("windows") or {})}
-    if set(windows) != set(WINDOWS) or any(type(v) is not int or v < 1 for v in windows.values()):
-        die(".auto.windows: seconds for normal, high and data")
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", f"{base}...{sha}")
-    lines, files = risky(diff), migrations(diff)
-    risk = max(rv.get("risk", "data"), "data" if lines else "high" if files else "normal", key=list(WINDOWS).index)
-    return {"sha": sha, "base": head[1], "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
-
-
-def green(pr):
-    end = time.time() + 2700
-    while (rc := subprocess.run(["agent-forge", "pr", "checks", str(pr)], capture_output=True).returncode) == 8 and time.time() < end:
-        time.sleep(20)
-    if rc:
-        die(f"checks on PR {pr} are not green (agent-forge pr checks {pr})")
-    gate = os.path.join(git("rev-parse", "--show-toplevel"), "scripts", "security-gate.sh")
-    if os.path.exists(gate) and subprocess.run(["sh", gate]).returncode:
-        die("the security gate blocks the ship")
-
-
 def offer(a):
-    st = load(a.feature)
-    f = facts(st, a.branch)
+    now, st = time.time(), load(a.feature)   # before all checks: no word falls between two offers
+    if blind := Watch(now).read(st["sessions"]).blind:
+        die(f"cannot read the transcript of session {blind[0]}: its owner's words would be missed")
+    f, old, lines = facts(st, a.branch), st.get("offer") or {}, []
+    if old and not old.get("landed"):
+        w = Watch(old["at"]).read(st["sessions"])
+        said = w.answer(old["pr"], w.shown(old["by"], old["notice"])) or old.get("no")
+        if said and old["sha"] == f["sha"]:
+            die(f"the owner typed ship: agent-auto ship {a.feature} {old['pr']}" if said == "ship" else
+                f"held: {said}. This commit ships only with `ship {old['pr']}`: agent-auto ship {a.feature} {old['pr']}", 4)
+        if said and said != "ship":
+            lines = [f"You stopped the version before this one: {said}"]
     if f["risk"] == "data" and not a.backup:
         die("it deletes or rewrites stored data (" + "; ".join(f["why"][:5]) + "): make a backup, restore it once as a test, then --backup '<where, when, restore result>'")
-    green(a.pr)
-    mark = f"SHIP PR {a.pr} {f['sha'][:12]}"
-    with Change(a.feature) as st:
-        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "mark": mark, "at": time.time(), "by": me(), "risk": f["risk"]}
-    print(f"Show the owner this text, word for word:\n\n{mark}: {a.feature} goes to {f['base']} and to production.")
-    if f["risk"] != "normal":
-        print(f"Risk {f['risk']}: " + "; ".join(f["why"][:5]) + (f"\nBackup: {a.backup}" if a.backup else ""))
+    green(a.pr, a.branch, f)
     mins, secs = divmod(f["window"], 60)
-    print(f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another session "
-          f"of this build. `ship {a.pr}` ships it now.")
-    print(f"\nThen start in the background: agent-auto ship {a.feature} {a.pr}")
+    notice = [f"SHIP PR {a.pr} {f['sha'][:12]}: {a.feature} goes to {f['base']} and to production.",
+              f"Risk {f['risk']}" + ("." if f["risk"] == "normal" else ": " + "; ".join(f["why"][:5])),
+              *([f"Backup: {a.backup}"] if a.backup else []), *lines,
+              f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another "
+              f"session of this build. `ship {a.pr}` ships it now."]
+    with Change(a.feature) as st:
+        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "notice": notice, "at": now, "by": enter(st), "risk": f["risk"], "window": f["window"]}
+    print("Show the owner these lines, word for word, in one message:\n\n" + "\n".join(notice))
+    print(f"\nStart before it, in the background: agent-auto ship {a.feature} {a.pr}")
 
 
 def ship(a):
-    st = load(a.feature)
-    o = st.get("offer") or {}
+    lock = open(path_of(a.feature) + ".ship", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        die("another ship process of this build runs: wait for its result")
+    o = load(a.feature).get("offer") or {}
     if o.get("pr") != a.pr or o.get("landed"):
         die(f"no open offer for PR {a.pr}: agent-auto offer first")
     if o["by"] != me():
         die("the session that made the offer ships it")
-    end = time.time() + 600
-    while not (seen := shown(o["by"], o["mark"], o["at"])):
-        if time.time() > end:
-            die("the notice was not shown in this session within 10 minutes: nothing shipped")
-        time.sleep(1)
-    end = seen + facts(load(a.feature), o["branch"])["window"]
-    while not (said := answer(st)) and (left := end - time.time()) > 0:
-        if why := held(load(a.feature)):
+    w, begin = Watch(o["at"]), time.time()
+
+    def look():
+        """The owner's answer up to now; dies on a no, a hold, a newer offer."""
+        st = load(a.feature)
+        if (st.get("offer") or {}).get("at") != o["at"]:
+            die("a newer offer took over: nothing shipped by this one")
+        if why := held(st):
             die(f"held: {why}", 4)
-        time.sleep(min(5, left))
-    if said and said != "ship":
-        die(f"{said}. Not shipped. The owner ships it with `ship {a.pr}`", 4)
-    green(a.pr)
-    f = facts(load(a.feature), o["branch"])   # again, last: a new commit, a hold, a switch turned off
+        seen = w.read(st["sessions"]).shown(o["by"], o["notice"])
+        said = w.answer(a.pr, seen)
+        if said and said != "ship":
+            with Change(a.feature) as st:
+                st["offer"]["no"] = said
+            die(f"{said}. Not shipped. The owner ships it with `ship {a.pr}`", 4)
+        return seen, said, st
+
+    while True:
+        seen, said, st = look()
+        left = (seen or time.time()) + o["window"] - time.time()
+        if said or seen and left <= 0 and not w.waiting():
+            break
+        if not seen and time.time() > begin + 600:
+            die("the notice was not shown, word for word in one message, within 10 minutes: nothing shipped")
+        if left < -600:
+            die("a message waits unread in a session of this build: nothing shipped")
+        time.sleep(min(5, max(0.3, left)) if seen else 1)
+    f = facts(st, o["branch"])   # again, last: a new commit, a hold, a switch turned off
     if f["sha"] != o["sha"]:
         die("the branch has a new commit: offer again")
-    said = answer(st)   # again: words typed while the checks ran
-    if said and said != "ship":
-        die(f"{said}. Not shipped. The owner ships it with `ship {a.pr}`", 4)
-    if not said and list(WINDOWS).index(f["risk"]) > list(WINDOWS).index(o["risk"]):
+    if RANK(f["risk"]) > RANK(o["risk"]):   # also after `ship N`: the owner saw another risk
         die("the risk is higher than in the notice: offer again")
-    if rc := subprocess.run(["agent-forge", "pr", "land", str(a.pr)], env={**os.environ, "AGENT_FORGE_HEAD": o["sha"]}).returncode:
+    green(a.pr, o["branch"], f)
+    _, said, _ = look()   # again: words written while the checks ran
+    if w.waiting() and not said:
+        die("a message waits unread in a session of this build: nothing shipped, run it again")
+    # no wait inside the land: words written during it would not be read
+    env = {**os.environ, "AGENT_FORGE_HEAD": o["sha"], "AGENT_FORGE_LAND_TIMEOUT": "0", "AGENT_FORGE_FIRST_CHECK": "0"}
+    rc = subprocess.run(["agent-forge", "pr", "land", str(a.pr)], env=env).returncode
+    if rc and pull(a.pr).get("state") != "merged":   # a merge can work and its clean-up fail
         die(f"land failed ({rc}): nothing is assumed, read the text above")
     with Change(a.feature) as st:
         st["offer"]["landed"] = time.time()
@@ -316,13 +296,16 @@ def main():
         return s
     s = add("init", init, "feature")
     s.add_argument("--plan", required=True)
+    s.add_argument("--sessions", type=int, required=True)
     s.add_argument("--hours", type=float)
     s.add_argument("steps", nargs="+")
     s = sub.add_parser("status")
     s.add_argument("feature", nargs="?")
-    s.set_defaults(run=lambda a: [show(load(x)) for x in ([a.feature] if a.feature else
-                   sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(folder(), "*.json"))))] or print("no auto build in this repo"))
-    add("claim", claim, "feature", "step").add_argument("--take", action="store_true")
+    s.set_defaults(run=status)
+    add("join", join, "feature")
+    s = add("claim", claim, "feature", "step")
+    s.add_argument("--take", metavar="SESSION")
+    s.add_argument("--reopen", action="store_true")
     for name in ("done", "fail", "park"):
         add(name, close, "feature", "step", "text")
     s = add("review", review, "feature", "sha")

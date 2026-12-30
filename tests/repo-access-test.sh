@@ -64,6 +64,7 @@ grep -q '^forge --forge-type gitlab --remote origin pr merge 7 --method squash -
 jq '.merge.policy = "ask"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.json
 out="$(agent-forge pr merge 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "policy ask: owner merges" || no "ask: $out"
 out="$(agent-forge pr land 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "land: policy ask stops before waiting" || no "land ask: $out"
+forge_head_cases forge
 : > "$T/calls"; agent-forge pr create --title t >/dev/null 2>&1; grep -q 'forge --forge-type gitlab --remote origin pr create --title t' "$T/calls" && ok "pr create" || no "create"
 
 # ---------- SSH deploy key (self-hosted, port 22) ----------
@@ -82,6 +83,7 @@ agent-repo-access setup --access ssh --yes >"$T/out" 2>&1
 jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github.com__acme__gh.json" >/dev/null && ok "github.com: gh login, no token" || no "github state"
 [ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
 : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
+forge_head_cases gh
 : > "$T/calls"; AGENT_FORGE_HEAD=abc123 agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch --match-head-commit abc123$' "$T/calls" && ok "github merge of one commit only" || no "merge head: $(cat "$T/calls")"
 echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
 grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
