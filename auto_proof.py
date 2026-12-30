@@ -9,6 +9,9 @@ import re
 # text the app puts around or instead of a typed message; anything else in an unmarked record counts as the owner's
 APP = re.compile(r"(?s)<(system-reminder|task-notification|cross-session-message|side-sessions-event|agent-message|artifact-view-context"
                  r"|artifact-content-authored-by-others|user-prompt-submit-hook|local-command-(?:caveat|stdout|stderr))\b[^>]*(?:/>|>.*?</\1>)")
+OTHERS = ("task-notification", "peer")   # marks of records that are not the owner's; an unknown mark counts as the owner's
+BRIEF = re.compile(r"(Background|Task) \(from the session that started this")   # the first record of a session another one started
+NO = re.compile(r"(?i)the user said:|user doesn't want to proceed|user rejected")
 WANTED = (b'"user"', b'"assistant"', b'"human"', b"queued_command", b"queue-operation")
 
 
@@ -18,7 +21,7 @@ def words(c):
 
 def plain(text):
     """Without Markdown marks and line breaks: the notice may be shown bold or quoted."""
-    return re.sub(r"[*_`>#\s]+", " ", text).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[*_`>#]+", "", text)).strip()
 
 
 def owner(d):
@@ -29,24 +32,29 @@ def owner(d):
         c, kind = a.get("prompt"), (a.get("origin") or {}).get("kind")
     elif d.get("type") != "user" or d.get("isMeta") or d.get("isCompactSummary") or d.get("isSidechain"):
         return None
-    elif isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+    blocks = [b for b in c if isinstance(b, dict)] if isinstance(c, list) else []
+    results = [b for b in blocks if b.get("type") == "tool_result"]
+    text = APP.sub("", words(c)).strip()
+    if results:
         res, pd = d.get("toolUseResult"), d.get("permissionDecision") or {}
         if isinstance(res, dict) and res.get("answers"):
             return "answered a question: " + json.dumps(res["answers"], ensure_ascii=False)[:200], False
-        if str(pd.get("source")).startswith("user") and pd.get("decision") != "accept":
-            return "refused a call", False
-        return None
-    text = APP.sub("", words(c)).strip()
+        if str(pd.get("source")).startswith("user") and pd.get("decision") != "accept" or any(
+                b.get("is_error") and NO.search(json.dumps(b.get("content"))[:2000]) for b in results):
+            return "refused a call" + (f": {text}" if text else ""), False
+        return (text, False) if text and kind not in OTHERS else None
     if kind == "human":
         return text or "(no text)", bool(text)
-    return (text, False) if not kind and text else None
+    if not text and any(b.get("type") != "text" for b in blocks):
+        text = "(a picture or a file)"
+    return (text, False) if text and kind not in OTHERS else None
 
 
 class Watch:
     """The transcripts of some sessions from a time on. read() takes only what is new since the last read()."""
 
     def __init__(self, since):
-        self.since, self.at, self.said, self.shows, self.queue, self.blind = since, {}, [], [], {}, []
+        self.since, self.at, self.said, self.shows, self.queue, self.blind, self.begun = since, {}, [], [], {}, [], set()
 
     def read(self, sids):
         root, self.blind = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), []
@@ -89,11 +97,19 @@ class Watch:
             last = (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
         except (KeyError, ValueError, AttributeError):   # no time: that of the record before it
             pass
-        if last < self.since:
+        first = d.get("type") == "user" and path not in self.begun
+        if first:
+            self.begun.add(path)
+        if d.get("type") == "queue-operation":   # a message that waits has no record of its own yet; the oldest leaves first
+            q, op, new = self.queue.setdefault(path, [0, 0]), d.get("operation"), int(last >= self.since)
+            if op == "enqueue":
+                q[new] += 1
+            elif op == "popAll":
+                q[:] = 0, 0
+            elif any(q):
+                q[0 if q[0] else 1] -= 1
+        elif last < self.since or first and not d.get("origin") and BRIEF.match(words((d.get("message") or {}).get("content"))):
             return last
-        if d.get("type") == "queue-operation":   # a message that waits has no record of its own yet
-            n = self.queue.get(path, 0)
-            self.queue[path] = n + 1 if d.get("operation") == "enqueue" else 0 if d.get("operation") == "popAll" else max(0, n - 1)
         elif d.get("type") == "assistant" and not d.get("isSidechain"):
             self.shows.append((sid, last, plain(words((d.get("message") or {}).get("content")))))
         elif o := owner(d):
@@ -106,7 +122,7 @@ class Watch:
         return next((at for s, at, text in self.shows if s == sid and all(x in text for x in want)), None)
 
     def waiting(self):
-        return any(self.queue.values())
+        return any(new for _, new in self.queue.values())
 
     def answer(self, pr, seen):
         """'ship', the reason to hold, or None for silence. The last word counts; `ship N` only after the notice was seen."""

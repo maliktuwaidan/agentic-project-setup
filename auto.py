@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """agent-auto: state and ship window of an auto build (decision 71). Rules: 03e-AUTO.md (AUTO.md in the kit folder).
   agent-auto init FEATURE --plan PATH --sessions N [--hours N] STEP[:AFTER,AFTER]...   N: sessions of this build, this one included
-  agent-auto join FEATURE                       each other session, first of all: the owner's words are read in joined sessions
+  agent-auto join FEATURE [--extra]             each other session, first of all: the owner's words are read in joined sessions
+  agent-auto leave FEATURE [SESSION]            a session that is gone, or one that never started (no SESSION): one less to wait for
   agent-auto status [FEATURE]                   steps, who has them, what can start, why it is held
   agent-auto claim FEATURE STEP [--take SESSION | --reopen]   start a step; take it from an ended session; open a done one for a fix
   agent-auto done|fail|park FEATURE STEP TEXT   result, reason or open question; the 3rd fail of a step holds the build
@@ -12,8 +13,8 @@
 Switches, read from the default branch only: .agent-stack.json .auto.ship (true) and .auto.windows (seconds per risk).
 Risk: normal 300 s; high (stored data's shape, login, payments, secrets) 900 s; data (deletes or rewrites stored data) 3600 s and
 only with a tested backup. The reviewer names it; a migration in the change makes it at least high, a risky line in one data.
-The owner's words are read from the transcripts: any word, answer or refusal after the offer holds this commit, also for a later
-offer of it; only `ship N`, typed after the notice was shown, lands it. In doubt nothing ships. Exit: 0 done, 1 refused, 4 held."""
+The owner's words are read from the transcripts: any word, answer or refusal after the offer stops this version (its content),
+in every later offer too; only `ship N`, typed after the notice was shown, lands it. In doubt nothing ships. Exit: 0 done, 1 refused, 4 held."""
 import argparse
 import fcntl
 import glob
@@ -90,9 +91,9 @@ def step_of(st, name):
     return st["steps"].get(name) or die(f"no step '{name}': {', '.join(st['steps'])}")
 
 
-def ready(st):
+def ready(st, *also):
     done = {k for k, s in st["steps"].items() if s["status"] == "done"}
-    return [k for k, s in st["steps"].items() if s["status"] in ("waiting", "failed") and set(s["after"]) <= done]
+    return [k for k, s in st["steps"].items() if s["status"] in ("waiting", "failed", *also) and set(s["after"]) <= done]
 
 
 def show(st):
@@ -135,28 +136,46 @@ def init(a):
     show(st)
 
 
-def enter(st):
-    """This session takes part from now on: its owner's words count."""
-    sid = me()
-    if sid not in st["sessions"]:
-        st["sessions"].append(sid)
+def member(st):
+    """This session, which has joined: only then its owner's words are read."""
+    if (sid := me()) not in st["sessions"]:
+        die(f"join first: agent-auto join {st['feature']}")
     return sid
 
 
 def join(a):
     with Change(a.feature) as st:
-        enter(st)
+        if (sid := me()) not in st["sessions"]:
+            if len(st["sessions"]) >= st["count"] and not a.extra:
+                die(f"all {st['count']} sessions of this build have joined: --extra for one more")
+            st["sessions"].append(sid)
+            st["count"] = max(st["count"], len(st["sessions"]))
     print(f"{a.feature}: {len(st['sessions'])} of {st['count']} sessions joined. Plan: {st['plan']}")
+
+
+def leave(a):
+    with Change(a.feature) as st:
+        o = st.get("offer") or {}
+        if a.session:
+            if a.session not in st["sessions"] or a.session == me():
+                die(f"no other joined session {a.session}")
+            if o and not o.get("landed") and (said := Watch(o["at"]).read([a.session]).said):
+                die(f"the owner wrote there since the offer, it stays: {said[-1][1][:200]}", 4)
+            st["sessions"].remove(a.session)
+        elif len(st["sessions"]) >= st["count"]:
+            die("no session is missing")
+        st["count"] -= 1
+    print(f"{a.feature}: {len(st['sessions'])} of {st['count']} sessions joined")
 
 
 def claim(a):
     with Change(a.feature) as st:
         if why := held(st):
             die(f"held: {why}", 4)
-        s, sid = step_of(st, a.step), enter(st)
+        s, sid = step_of(st, a.step), member(st)
         if s["status"] == "running" and s["by"] not in (sid, a.take):
             die(f"{a.step} runs in session {s['by']}: it ended? claim it with --take {s['by']}")
-        if s["status"] != "running" and a.step not in ready(st) and not (a.reopen and s["status"] == "done"):
+        if s["status"] != "running" and a.step not in ready(st, "parked") and not (a.reopen and s["status"] == "done"):
             die(f"{a.step} is {s['status']}, waits for: {', '.join(s['after']) or 'nothing'}" + (" (a fix: --reopen)" if s["status"] == "done" else ""))
         s["built"] = sorted({*s.get("built", []), sid})
         s.update(status="running", by=sid)
@@ -178,7 +197,7 @@ def close(a):
 
 def review(a):
     with Change(a.feature) as st:
-        sid = enter(st)
+        sid = member(st)
         if sid in builders(st):
             die("this session built a step: another session reviews")
         if not re.fullmatch(r"[0-9a-f]{40}", a.sha):
@@ -199,32 +218,44 @@ def hold(a):
 
 
 # ---------- ship ----------
+def stop(feature, o, said):
+    """The owner's no belongs to the content, not to the offer: it outlives new offers and empty commits."""
+    with Change(feature) as st:
+        st.setdefault("stopped", {})[o["tree"]] = said
+
+
 def offer(a):
     now, st = time.time(), load(a.feature)   # before all checks: no word falls between two offers
+    me_ = member(st)
     if blind := Watch(now).read(st["sessions"]).blind:
-        die(f"cannot read the transcript of session {blind[0]}: its owner's words would be missed")
-    f, old, lines = facts(st, a.branch), st.get("offer") or {}, []
+        die(f"cannot read the transcript of session {blind[0]}: its owner's words would be missed (gone for good: agent-auto leave)")
+    f, old, before = facts(st, a.branch), st.get("offer") or {}, None
     if old and not old.get("landed"):
         w = Watch(old["at"]).read(st["sessions"])
-        said = w.answer(old["pr"], w.shown(old["by"], old["notice"])) or old.get("no")
-        if said and old["sha"] == f["sha"]:
-            die(f"the owner typed ship: agent-auto ship {a.feature} {old['pr']}" if said == "ship" else
-                f"held: {said}. This commit ships only with `ship {old['pr']}`: agent-auto ship {a.feature} {old['pr']}", 4)
+        said = w.answer(old["pr"], w.shown(old["by"], old["notice"]))
+        if said == "ship" and old["sha"] == f["sha"] and RANK(f["risk"]) <= RANK(old["risk"]):
+            die(f"the owner typed ship: agent-auto ship {a.feature} {old['pr']}", 4)
         if said and said != "ship":
-            lines = [f"You stopped the version before this one: {said}"]
+            stop(a.feature, old, said)
+            before = said
+    st = load(a.feature)
+    no = st.get("stopped", {}).get(f["tree"])
     if f["risk"] == "data" and not a.backup:
         die("it deletes or rewrites stored data (" + "; ".join(f["why"][:5]) + "): make a backup, restore it once as a test, then --backup '<where, when, restore result>'")
     green(a.pr, a.branch, f)
     mins, secs = divmod(f["window"], 60)
     notice = [f"SHIP PR {a.pr} {f['sha'][:12]}: {a.feature} goes to {f['base']} and to production.",
               f"Risk {f['risk']}" + ("." if f["risk"] == "normal" else ": " + "; ".join(f["why"][:5])),
-              *([f"Backup: {a.backup}"] if a.backup else []), *lines,
+              *([f"Backup: {a.backup}"] if a.backup else []),
+              *([f"You stopped {'this version' if no else 'the version before this one'}: {no or before}"] if no or before else []),
+              f"It waits for you: type `ship {a.pr}` to ship it." if no else
               f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another "
               f"session of this build. `ship {a.pr}` ships it now."]
     with Change(a.feature) as st:
-        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "notice": notice, "at": now, "by": enter(st), "risk": f["risk"], "window": f["window"]}
+        st["offer"] = {"pr": a.pr, "branch": a.branch, "sha": f["sha"], "tree": f["tree"], "notice": notice, "at": now, "by": me_, "risk": f["risk"],
+                       "window": f["window"], "ask": bool(no)}
     print("Show the owner these lines, word for word, in one message:\n\n" + "\n".join(notice))
-    print(f"\nStart before it, in the background: agent-auto ship {a.feature} {a.pr}")
+    print(f"\nWhen the owner typed it: agent-auto ship {a.feature} {a.pr}" if no else f"\nStart before it, in the background: agent-auto ship {a.feature} {a.pr}")
 
 
 def ship(a):
@@ -233,16 +264,16 @@ def ship(a):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         die("another ship process of this build runs: wait for its result")
-    o = load(a.feature).get("offer") or {}
+    o, sid = load(a.feature).get("offer") or {}, me()
     if o.get("pr") != a.pr or o.get("landed"):
         die(f"no open offer for PR {a.pr}: agent-auto offer first")
-    if o["by"] != me():
-        die("the session that made the offer ships it")
     w, begin = Watch(o["at"]), time.time()
+    unseen = "The whole notice was not seen in one message. Show it again, word for word, then the owner answers:\n" + "\n".join(o["notice"])
 
     def look():
-        """The owner's answer up to now; dies on a no, a hold, a newer offer."""
+        """When the notice was seen and the owner's answer up to now; dies on a no, a hold, a newer offer."""
         st = load(a.feature)
+        member(st)
         if (st.get("offer") or {}).get("at") != o["at"]:
             die("a newer offer took over: nothing shipped by this one")
         if why := held(st):
@@ -250,20 +281,26 @@ def ship(a):
         seen = w.read(st["sessions"]).shown(o["by"], o["notice"])
         said = w.answer(a.pr, seen)
         if said and said != "ship":
-            with Change(a.feature) as st:
-                st["offer"]["no"] = said
-            die(f"{said}. Not shipped. The owner ships it with `ship {a.pr}`", 4)
+            if w.said:   # his words, not a transcript that cannot be read
+                stop(a.feature, o, said)
+            die(f"{said}. Not shipped. " + (f"The owner ships it with `ship {a.pr}`" if seen else unseen), 4)
         return seen, said, st
 
     while True:
         seen, said, st = look()
+        if said:
+            break
+        if o["ask"]:
+            die(f"waits for the owner: `ship {a.pr}`" + ("" if seen else f". {unseen}"), 4)
+        if o["by"] != sid:   # another session finishes only what the owner approved
+            die("the session that made the offer ships it, or offer again from here")
         left = (seen or time.time()) + o["window"] - time.time()
-        if said or seen and left <= 0 and not w.waiting():
+        if seen and left <= 0 and not w.waiting():
             break
         if not seen and time.time() > begin + 600:
-            die("the notice was not shown, word for word in one message, within 10 minutes: nothing shipped")
+            die(f"nothing shipped after 10 minutes. {unseen}")
         if left < -600:
-            die("a message waits unread in a session of this build: nothing shipped")
+            die("a message waits unread in a session of this build: nothing shipped. Read it, then agent-auto offer again")
         time.sleep(min(5, max(0.3, left)) if seen else 1)
     f = facts(st, o["branch"])   # again, last: a new commit, a hold, a switch turned off
     if f["sha"] != o["sha"]:
@@ -273,7 +310,7 @@ def ship(a):
     green(a.pr, o["branch"], f)
     _, said, _ = look()   # again: words written while the checks ran
     if w.waiting() and not said:
-        die("a message waits unread in a session of this build: nothing shipped, run it again")
+        die("a message waits unread in a session of this build: nothing shipped. Read it, then agent-auto offer again")
     # no wait inside the land: words written during it would not be read
     env = {**os.environ, "AGENT_FORGE_HEAD": o["sha"], "AGENT_FORGE_LAND_TIMEOUT": "0", "AGENT_FORGE_FIRST_CHECK": "0"}
     rc = subprocess.run(["agent-forge", "pr", "land", str(a.pr)], env=env).returncode
@@ -302,7 +339,8 @@ def main():
     s = sub.add_parser("status")
     s.add_argument("feature", nargs="?")
     s.set_defaults(run=status)
-    add("join", join, "feature")
+    add("join", join, "feature").add_argument("--extra", action="store_true")
+    add("leave", leave, "feature").add_argument("session", nargs="?")
     s = add("claim", claim, "feature", "step")
     s.add_argument("--take", metavar="SESSION")
     s.add_argument("--reopen", action="store_true")

@@ -41,12 +41,14 @@ git switch -qc feat; echo a > a; git add a; git commit -qm a; git push -q origin
 SHA="$(git rev-parse HEAD)"
 
 # ---------- steps ----------
-A source init shop --plan docs/plan.md --sessions 8 db api:db ui:db; want 0 'can start: db$' "init: only the step that waits for nothing can start"
+A source init shop --plan docs/plan.md --sessions 9 db api:db ui:db; want 0 'can start: db$' "init: only the step that waits for nothing can start"
 A source init shop --plan x --sessions 1 db; want 1 'exists' "init twice refused"
 A source init loop --plan x --sessions 1 a:b b:a; want 1 'not named before' "a loop of steps refused"
 A source init ../x --plan x --sessions 1 a; want 1 'lower case' "a feature name is no path"
 A "" claim shop db; want 1 'no session id' "no session id: refused"
-A s1 join shop; want 0 '2 of 8 sessions joined' "join"
+A s1 claim shop db; want 1 'join first' "a session that has not joined takes no step"
+A s1 join shop; want 0 '2 of 9 sessions joined' "join"; A s1 join shop; want 0 '2 of 9' "joined twice counts once"
+for x in s2 s3 s4 rev shipper; do A "$x" join shop; done
 A s1 claim shop api; want 1 'waits for: db' "a step waits for the one before it"
 A s1 claim shop db; want 0 'yours' "claim"
 A s2 claim shop db; want 1 'runs in session s1' "one owner per step"
@@ -65,19 +67,21 @@ A s4 claim shop api; A s4 "done" shop api ok; A s3 claim shop ui
 # shellcheck disable=SC2120  # part 2 passes --backup
 O() { A shipper offer shop 7 --branch feat "$@"; }
 O; want 1 'steps not done: ui' "no offer while a step is open"
-A s3 "done" shop ui ok
-A source init old --plan x --sessions 1 --hours 0.0000001 a; A s1 claim old a; want 4 'time budget' "time budget used up: held"
+A s3 park shop ui "again?"; A s3 claim shop ui; want 0 'yours' "a parked step is claimed again once answered"; A s3 "done" shop ui ok
+A source init old --plan x --sessions 1 --hours 0.0000001 a; A source claim old a; want 4 'time budget' "time budget used up: held"
 echo '{' > "$(dirname "$(find "$T/state" -name shop.json)")/broken.json"; A s1 status; want 0 'shop: plan' "a broken state file does not hide the other builds"
 
 # ---------- offer ----------
 R() { A rev review shop "${3:-$SHA}" "${2:-pass}" --risk "$1"; }
-O; want 1 '5 of 8 sessions joined' "no offer while a session has not joined"
-A spare join shop; A shipper join shop; O; want 1 '7 of 8' "one session is still missing"
+A nobody offer shop 7 --branch feat; want 1 'join first' "no offer from a session that has not joined"; O; want 1 '7 of 9 sessions joined' "no offer while a session has not joined"
+A spare join shop; O; want 1 '8 of 9' "one session is still missing"
 A s1 review shop "$SHA" pass --risk normal; want 1 'another session reviews' "a builder cannot review"
 A s2 review shop "$SHA" pass --risk normal; want 1 'another session reviews' "a builder whose step was taken over cannot review"
 R normal pass "${SHA:0:12}"; want 1 'full 40' "review names the full commit"
+A rev leave shop; want 0 '8 of 8 sessions joined' "a session that never started is taken off the count"
+A old join shop; want 1 'all 8 sessions' "one more is not counted as a missing one"; A old join shop --extra; want 0 '9 of 9' "--extra adds one"
 R normal fail; O; want 1 'no passed review' "a failed review blocks"
-A old join shop; R normal
+R normal
 echo 1 > "$T/checks"; O; want 1 'not green' "red checks block"; echo 0 > "$T/checks"
 cfg '{"auto":{'"$ON"'}}'; O; want 1 'auto ship is off' "off by default"
 echo '{"auto":{"ship":true}}' > .agent-stack.json; git add -A; git commit -qm on; git push -q origin feat

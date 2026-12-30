@@ -106,9 +106,10 @@ def facts(st, branch):
     sha, rv = git("rev-parse", f"refs/remotes/origin/{branch}"), st.get("review") or {}
     if rv.get("sha") != sha or rv.get("verdict") != "pass" or rv.get("by") in builders(st):
         die(f"no passed review of {sha[:12]}, the head of {branch}, by a session that built nothing")
+    tree = git("rev-parse", f"{sha}^{{tree}}")   # the content: an empty commit on a stopped version is the same version
     files, lines = stored(git(*DIFF, f"{base}...{sha}"))
     risk = max(rv["risk"], "data" if lines else "high" if files else "normal", key=RANK)
-    return {"sha": sha, "base": head[1], "ref": base, "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
+    return {"sha": sha, "tree": tree, "base": head[1], "ref": base, "window": windows[risk], "risk": risk, "why": lines or files or ["the reviewer named it"]}
 
 
 def pull(pr):
@@ -134,5 +135,7 @@ def green(pr, branch, f):
             die("the security gate blocks the ship")
     want = {"branch": branch, "sha": f["sha"], "base": f["base"], "state": "open", "fork": False}
     got = pull(pr)
+    if len(str(got.get("sha"))) >= 12 and f["sha"].startswith(got["sha"]):   # some forges answer with a short one
+        got["sha"] = f["sha"]
     if wrong := [f"{k} {got.get(k)} (want {v})" for k, v in want.items() if got.get(k) != v]:
         die(f"PR {pr} is not the reviewed change: " + ", ".join(wrong))
