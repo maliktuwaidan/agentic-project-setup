@@ -241,9 +241,9 @@ install_config() {
   # token audit + lessons helper; stack lessons inbox; where the kit repo lives (for stack-sync)
   local py; py="$(pick_python)" || py=""
   [ -n "$py" ] || die "no Python 3.8+ for agent-token-audit (uv python install 3.13)"
-  install -m 644 "$HERE/"{token_audit_find,hiccup_{rules,more,gaps,list},clean_{git,todo},context_gate,secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # imported by the next ones
+  install -m 644 "$HERE/"{token_audit_find,hiccup_{rules,more,gaps,list},clean_{git,todo},context_gate,auto_{proof,ready},secret_guard_{args,settings,shell},wait_guard_procs}.py "$BIN_DIR/"   # imported by the next ones
   local f
-  for f in token-audit token-usage hiccups clean context-nudge secret-guard wait-guard call-cap rtk-hook; do
+  for f in token-audit token-usage hiccups clean context-nudge secret-guard wait-guard call-cap rtk-hook auto; do
     sed "1s|.*|#!$py|" "$HERE/$f.py" > "$BIN_DIR/agent-$f"
     chmod 755 "$BIN_DIR/agent-$f"
   done

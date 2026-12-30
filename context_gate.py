@@ -1,6 +1,6 @@
 """context_gate: which tool calls the context gate refuses in a main session over AGENT_CONTEXT_GATE, and the refusal text.
 Imported by agent-context-nudge, which reads the context size. Refused: an Agent that is no review, a Workflow, `agent-forge
-pr land`, and an Edit or Write of anything but a note (state, handover, plan, memory, lessons) or a temp file."""
+pr land`, `agent-auto ship`, and an Edit or Write of anything but a note (state, handover, plan, memory, lessons) or a temp file."""
 import os
 import re
 
@@ -13,7 +13,7 @@ GATE = ("Context is {}k tokens (over {}k): no new agent, workflow, ship or edit 
         "not lift it: only AGENT_CONTEXT_GATE=0 in the settings `env` does, for the owner to set. A review "
         "still runs: an Agent call passes when its subagent_type holds a word starting \"review\" (pr-reviewer, code-reviewer, differential-review:...) or its description starts with \"Review\" or \"Re-review\" (also after Code, Spec, "
         "Security, Quality, Final or Branch); a fork never (token-cost section 4).")
-LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?agent-forge\s+pr\s+land\b")   # at a command start: a grep or echo of it passes
+LAND = re.compile(r"(?:^|[;&|(\n])\s*(?:rtk\s+)?(?:agent-forge\s+pr\s+land|agent-auto\s+ship)\b")   # at a command start: a grep or echo of it passes
 REVIEWER = re.compile(r"(?i)(?:^|[^a-z])review")   # pr-reviewer, x:code-reviewer, differential-review:...; not preview
 REVIEW_TASK = re.compile(r"(?i)\s*(?:(?:code|spec|security|quality|final|branch)\s+)?(?:re-?)?review\b")   # "Re-review Task 2"; not "Fix review findings"
 # shortcut: both rules trust the model's own label ("Review and fix ..." passes); the gate is a cost control, tighten if misused

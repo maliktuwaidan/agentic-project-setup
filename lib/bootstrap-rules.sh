@@ -13,6 +13,7 @@ install_rules() {
   install -m 644 "$HERE/03b-MAIN.md" "$d/MAIN.md"      # main session, by the SessionStart hook
   install -m 644 "$HERE/03c-ICM.md" "$d/ICM.md"        # read on demand (MAIN-2.8)
   install -m 644 "$HERE/03d-DETAIL.md" "$d/DETAIL.md"  # read on demand (DETAIL-n pointers)
+  install -m 644 "$HERE/03e-AUTO.md" "$d/AUTO.md"      # read on demand (DETAIL-2.11, auto build)
   install -m 644 "$HERE/tools/claude-code/TOOLS.md" "$d/TOOLS.md"
   # links to what lives elsewhere in the Claude folder; a real file or folder of yours with that name stays
   rules_link ../output-styles/agent-stack.md "$d/REPLY.md"
@@ -28,6 +29,6 @@ rules_link() { # rules_link <target> <link>
 verify_rules() { # uses ok, bad and chk of verify()
   local n
   chk "global CLAUDE.md v3 core" grep -q "agent-stack core v3" "$CLAUDE_DIR/CLAUDE.md"
-  for n in CORE MAIN ICM DETAIL TOOLS; do chk "$n.md installed" test -s "$CLAUDE_DIR/agent-stack/$n.md"; done
+  for n in CORE MAIN ICM DETAIL AUTO TOOLS; do chk "$n.md installed" test -s "$CLAUDE_DIR/agent-stack/$n.md"; done
   for n in REPLY.md MAIN.md skills/lesson/SKILL.md agents/lean-worker.md; do chk "rule files at ~/.agents/agent-stack: $n" test -s "$KIT_LINK/$n"; done
 }

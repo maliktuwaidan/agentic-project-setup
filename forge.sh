@@ -6,10 +6,12 @@
 #
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
+#   agent-forge pr head N    one JSON line: branch, sha, base, state (open, closed, merged), fork
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
 #   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s; for the
 #                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s, github.com only), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
+#                            AGENT_FORGE_HEAD=<sha>: merge only that commit (github.com only; agent-auto sets it)
 #   agent-forge ci           CI runs
 set -euo pipefail
 
@@ -17,7 +19,7 @@ die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,13p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,15p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
 SLUG="$("$SECRETS" slug)"; STATE="$STATE_DIR/$SLUG.json"
@@ -58,7 +60,7 @@ merge() {
     *) die "checks on PR $n failed, or none were reported: fix them first (agent-forge pr checks $n)" ;;
   esac
   if [ -n "$CUSTOM" ]; then sh -c "$CUSTOM" agent-forge "$n"; return; fi
-  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch || refused "$n"
+  if [ "$TOOL" = gh ]; then tool pr merge "$n" "--$METHOD" --delete-branch ${AGENT_FORGE_HEAD:+--match-head-commit "$AGENT_FORGE_HEAD"} || refused "$n"
   else tool pr merge "$n" --method "$METHOD" --delete-branch; fi
 }
 
@@ -73,6 +75,17 @@ refused() { # gh refused the merge of PR $1: name unresolved review threads, els
 reviews() { # reviews plus comments on PR $1; empty when unknown
   # shortcut: github.com (gh) only, the pinned forge CLI has no review count; add it there when it gets one
   [ "$TOOL" = gh ] && tool pr view "$1" --json reviews,comments --jq '(.reviews | length) + (.comments | length)' 2>/dev/null || true
+}
+
+head_of() { # what PR $1 would merge now, in one form for every forge
+  [[ "${1:-}" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr head N"
+  if [ "$TOOL" = gh ]; then
+    tool pr view "$1" --json headRefName,headRefOid,baseRefName,state,isCrossRepository \
+      | jq -ce '{branch: .headRefName, sha: .headRefOid, base: .baseRefName, state: (.state | ascii_downcase), fork: .isCrossRepository}'
+  else
+    tool --output json pr view "$1" \
+      | jq -ce '{branch: (.head.ref | sub("^refs/heads/"; "")), sha: .head.sha, base: (.base.ref | sub("^refs/heads/"; "")), state: (if .merged then "merged" else .state end), fork: (.head.fork != null)}'
+  fi
 }
 
 head_branch() { # the PR's branch as the forge says it; empty when unknown or in a fork (no cleanup report then)
@@ -149,12 +162,13 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
 
 case "$1" in
   pr)
-    sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|merge|land"
+    sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|head|merge|land"
     case "$sub" in
       create|view|list|checks) tool pr "$sub" "$@" ;;
       merge) merge "$@" ;;
       land) land "$@" ;;
-      *) die "agent-forge pr: create, view, list, checks, merge or land" ;;
+      head) head_of "$@" ;;
+      *) die "agent-forge pr: create, view, list, checks, head, merge or land" ;;
     esac ;;
   ci) shift; if [ "$TOOL" = gh ]; then tool run list "$@"; else tool ci list "$@"; fi ;;
   *) die "unknown command: $1 (agent-forge --help)" ;;

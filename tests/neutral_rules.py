@@ -5,7 +5,7 @@ from pathlib import Path
 
 KIT = Path(sys.argv[1])
 # prefix -> file: every step ID lives in the file its prefix names
-FILES = {"CORE": "03-AGENTS.md", "MAIN": "03b-MAIN.md", "ICM": "03c-ICM.md", "DETAIL": "03d-DETAIL.md",
+FILES = {"CORE": "03-AGENTS.md", "MAIN": "03b-MAIN.md", "ICM": "03c-ICM.md", "DETAIL": "03d-DETAIL.md", "AUTO": "03e-AUTO.md",
          "REPLY": "output-styles/agent-stack.md", "WORK": "agents/lean-worker.md", "TOK": "skills/token-cost/SKILL.md",
          "GOT": "skills/token-cost/gotchas.md", "LES": "skills/lesson/SKILL.md", "CLEAN": "skills/lesson/cleanup.md",
          "HIC": "skills/lesson/hiccups.md", "PRJ": "project-template/AGENTS.md", "STD": "project-template/CODING_STANDARDS.md",

@@ -18,6 +18,7 @@
 | Server, always | `Bash` allow rule, Read and Edit deny rules | always. Every Bash command runs with no prompt and no sandbox (decision 31) |
 | Server, always | fnox + `agent-secrets` | always installed; used only when a command needs a stored secret |
 | Server, always | `agent-repo-access`, `agent-forge` | always installed; used only in repos the owner set up (`~/.config/agent-stack/repos/`) |
+| Server, always | `agent-auto` | always installed; used only in a repo with `.auto.build` `true` (decision 71). No hook, no timer |
 | Server, on answer | `forge` CLI (pinned) | only when "private repos" is on (`--private-repos`, saved) |
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
@@ -122,3 +123,5 @@
 | 45 | CORE-8 (change a refused call to an allowed form) could read as "get around the guard" | Avoided | The step says never hide or reroute what is forbidden; the guards name the allowed form in their refusal, or say that nothing lifts it (context gate). No allowed form: report it | CORE-8, `tests/neutral-rules-test.sh` |
 | 46 | CORE-11 (the rules always bind you) against a user message that says otherwise | Avoided | The first lines of the core rules set the order: the user's message comes first. A step skipped for it is named with the reason | CORE-11, decision 69 |
 | 47 | CORE-12 (refocus on the end goal) could push an agent past a stop: its 40 calls, a refusal, an approval, or the edges of its brief | Avoided | DETAIL-1.3: its part only, never a wider goal. CORE-11 binds at the same time, so a stop stays a stop; what is left of the goal goes into the report (DETAIL-1.4) | CORE-11, CORE-12, decision 70 |
+| 48 | Auto build against the rules that ask for the owner at each merge and session (TOK-1.3, GOT-6.38, GOT-6.40, GOT-6.62, TOOL-17), and the detach line of `agent-context-nudge` | Avoided | `03e-AUTO.md` names the steps it beats and only there; AUTO-2.3 answers the detach line. The typed `go` is the approval and is quoted in each first brief, never relayed later | AUTO-n, decision 71 |
+| 49 | Two auto build sessions wait for each other, or a held build waits for nobody | Avoided | A step can wait only for steps named before it, so no loop exists; `agent-auto status` names what can start; a hold and a parked question are `TODO` rows. A ship ends by itself: 10 minutes without a shown notice, or the end of the window | `tests/auto-build-test.sh` |
