@@ -122,6 +122,31 @@ gap "verd1 y A16 two-in-a-session" "verd2 n A16 one-is-under-the-threshold" "ver
 has "$(GAP show verd1)" "cat notes1" "A16: the evidence names the call"
 has "$(GAP triggers)" "calls with no verdict" "triggers: A16 is listed"
 
+echo "A18 a call that waited before it started"
+PYTHONPATH="$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T/gap/.claude/projects/-a" <<'EOF'
+import sys, time
+from hiccup_fixtures import S
+P = sys.argv[1]
+def new(sid):
+    w = S(sid, "/tmp/repo-x", time.time() - 7200); w.prompt("look"); return w
+for sid, start, wait, by in (("start1", 60, 2, "config"), ("start2", 59, 2, "config"), ("start3", 90, 2, "user_temporary"), ("start4", None, 90, "config")):
+    w = new(sid); w.call("Bash", {"command": "git status"}, start=start, wait=wait); w.lines[-1]["permissionDecision"] = {"decision": "accept", "source": by}
+    w.say("ok"); w.save(f"{P}/{sid}.jsonl")
+w = new("start5")   # two calls of one message, run one after another: the second waited for the first, not in a queue
+w.rec({"type": "assistant", "message": {"id": "m", "content": [{"type": "tool_use", "id": i, "name": "Bash", "input": {"command": f"make {i}"}} for i in "ab"]}})
+for i, began, ran in (("a", 1, 100), ("b", 2, 1)):
+    w.rec({"type": "call-started", "toolUseId": i, "name": "Bash"}, began)
+    w.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}, ran)
+w.say("ok"); w.save(f"{P}/start5.jsonl")
+w = new("start6"); w.say("ok"); w.save(f"{P}/start6.jsonl")
+a = new("start6"); a.call("Read", {"file_path": "/tmp/x"}, start=300, wait=1); a.save(f"{P}/start6/subagents/agent-q.jsonl")
+EOF
+GAP scan >/dev/null
+gap "start1 y A18 60-s-before-a-2-s-call" "start1 n A8 the-command-was-short" "start2 n A18 59-s" "start3 n A18 the-owner-answered-a-card" "start4 n A18 no-start-record" \
+    "start5 n A18 ran-after-the-call-beside-it" "start6 y A18 in-an-agent"
+has "$(GAP show start1)" "waited 60 s to start: git status" "A18: the evidence has the seconds and the call"
+has "$(GAP triggers)" "waited to start" "triggers: A18 is listed"
+
 echo "first edit: a file written by a shell call"
 while IFS=$'\t' read -r r what; do [ "$r" = same ] && ok "first edit: $what" || no "first edit: $what ($r)"; done < <(
 PYTHONPATH="$KIT:$KIT/tests" PYTHONDONTWRITEBYTECODE=1 python3 - "$T/gap/.claude/projects/-a" 2>&1 <<'PY'

@@ -80,13 +80,13 @@ head_branch() { # the PR's branch as the forge says it; empty when unknown or in
   [ "$TOOL" = gh ] && tool pr view "$1" --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName' 2>/dev/null || true
 }
 
-conflicts() { # true when the forge says PR $1 conflicts with its base; such a PR gets no CI run
-  # shortcut: gh only, like reviews; still unknown after 3 asks (the forge works it out after a push) counts as no conflict
-  local state _
+conflicts() { # conflicts N [ASKS]: true when the forge says PR N conflicts with its base; such a PR gets no CI run
+  # shortcut: gh only, like reviews; still unknown after ASKS (3) asks (the forge works it out after a push) counts as no conflict
+  local state i
   [ "$TOOL" = gh ] || return 1
-  for _ in 1 2 3; do
+  for ((i = ${2:-3}; i > 0; i--)); do
     state="$(tool pr view "$1" --json mergeable --jq .mergeable 2>/dev/null)" || return 1
-    [ "$state" = UNKNOWN ] || break
+    [ "$state" = UNKNOWN ] && [ "$i" -gt 1 ] || break
     sleep "${AGENT_FORGE_ASK:-5}"
   done
   [ "$state" = CONFLICTING ]
@@ -130,7 +130,8 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
     case "$rc" in
       0) [ -n "$none" ] || break
          none=""; sleep "$step" ;;   # the first green can be a fast app check, before the CI run exists: ask once more
-      8) none=""
+      8) none=""   # another PR can land meanwhile: read the merge state each round, once, the next round asks again
+         ! conflicts "$n" 1 || die "PR $n conflicts with its base: merge the base in, push, land again"
          [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
          sleep "$step"; waited=$((waited + step)) ;;
       *) ! conflicts "$n" || die "PR $n conflicts with its base: merge the base in, push, land again"

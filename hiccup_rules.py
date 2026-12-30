@@ -20,7 +20,7 @@ TRIGGERS = {
     "D3": (1, "GP", "undo or revert"), "D8": (1, "GP", "waited on owner"), "E1": (1, "G", "two agents edited one file"),
     **hm.TRIGGERS,
 }
-RULES = 5  # raise it when a rule or a cost changes, here, in hiccup_more or hiccup_gaps: scan then analyses unchanged sessions again
+RULES = 6  # raise it when a rule or a cost changes (hiccup_*.py): scan then analyses unchanged sessions again
 SLOW_S, POLL_S, IDLE_S, CTX_CAP, AGENT_CAP = 120, 600, 300, 150_000, 40
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CHECK = re.compile(r"\b(test|tests|pytest|jest|vitest|mocha|lint|eslint|ruff|mypy|tsc|shellcheck|check|gate|make|cargo|go vet|agent-forge pr)\b")
@@ -113,7 +113,7 @@ def read(path):
                         if c:
                             body = text(b.get("content"))
                             c.update(err=bool(b.get("is_error")) and not (c["name"] == "Bash" and EXIT1.match(body) and (QUIET1.search(c["cmd"]) or body.strip() == "Exit code 1" and "grep" in c["cmd"])), rts=t, rline=n, res=body[:2000], hid=hg.hidden(c, body),
-                                     rhash=hm.res_hash(b.get("content"), body), prev=c.get("prev", last))   # a result stored twice keeps its first
+                                     rhash=hm.res_hash(b.get("content"), body), by=(d.get("permissionDecision") or {}).get("source"), prev=c.get("prev", last))   # a result stored twice keeps its first
                             last = t or last
                     tur = d.get("toolUseResult") if isinstance(d.get("toolUseResult"), dict) else {}
                     rest = text([b for b in content if isinstance(b, dict) and b.get("type") == "text"])

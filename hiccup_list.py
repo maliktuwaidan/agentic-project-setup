@@ -281,7 +281,8 @@ def pick(files, q):
 def said(files, q, full=False):
     """What the owner typed, answered in the question tool and allowed at a permission prompt, oldest first."""
     from hiccup_more import typed   # here, not at the top: agent-clean imports this module too
-    hits, name = pick(files, q), lambda f: f"{os.path.basename(f)[:-6]}  {' | '.join(facts(f)['titles']) or '(no title)'}"
+    from hiccup_rules import clean
+    hits, name = pick(files, q), lambda f: f"{os.path.basename(f)[:-6]}  {clean(' | '.join(facts(f)['titles']), 300) or '(no title)'}"
     if len(hits) != 1:
         print(f"agent-hiccups said: {len(hits) or 'no'} sessions match {q!r}" + "".join("\n  " + name(f) for f in hits))
         return 1
@@ -307,6 +308,6 @@ def said(files, q, full=False):
             out.append((at, "allowed " + str(pd.get("grantScope") or "") if pd.get("decision") == "accept" else "denied", f"{tool}: {what}"))
     print(name(hits[0]))
     for at, kind, text in sorted(out, key=lambda x: x[0]):
-        text = " ".join(str(text).split())
+        text = clean(text, None)   # whole
         print(f"{datetime.datetime.fromtimestamp(at).strftime('%Y-%m-%d %H:%M') if at else '?'}  {kind}  {text if full or len(text) <= 300 else text[:300] + '...'}")
     return 0

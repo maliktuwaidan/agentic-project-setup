@@ -94,7 +94,8 @@ for m in MERGEABLE UNKNOWN ""; do
 done
 echo UNKNOWN > "$T/mergeable"; (sleep 1; echo CONFLICTING > "$T/mergeable") & out="$(AGENT_FORGE_ASK=2 agent-forge pr land 3 2>&1)"
 grep -q 'PR 3 conflicts with its base' <<<"$out" && ok "land: asks again while the forge still works out the conflict" || no "unknown, then conflict: $out"
-rm -f "$T/mergeable"; : > "$T/calls"; agent-forge pr land 3 >/dev/null 2>&1
+land_conflict_cases; echo 1 > "$T/checks"
+: > "$T/calls"; agent-forge pr land 3 >/dev/null 2>&1
 [ "$(grep -c 'pr checks' "$T/calls")" = 1 ] && ok "land: a reported failure stops at once" || no "asked again after a failure: $(cat "$T/calls")"
 none() { echo "no checks reported on the 'feat/x' branch" > "$T/checkserr"; echo 1 > "$T/checks"; : > "$T/calls"; }
 none; out="$(AGENT_FORGE_FIRST_CHECK=1 AGENT_FORGE_ASK=1 agent-forge pr land 3 2>&1)"; rc=$?
