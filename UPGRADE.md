@@ -46,14 +46,14 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | `/retro` scope (decision 47) | Not set by the kit: every session you still see in Claude Code is audited, in every repo; archived ones are left out. `"AGENT_RETRO_SESSIONS"` and `"AGENT_RETRO_DAYS"` in `~/.claude/settings.json` `env` are yours and are kept. The first scan after the update reads every transcript once. |
 | Agent `lean-worker`, skill `token-cost` | Kit files, replaced on each update. Your own agent named `lean-worker.md` is moved to the backup folder once. |
 | Failure reports on or off | Kept. Changes only with `--report` or `--no-report`. |
-| Permission mode (`permissions.defaultMode`) | Changed on update (decision 68): new sessions start in `bypassPermissions`, with no permission prompts and no safety check of a call; the one-time warning is accepted for you. The old kit default `auto` moves to it once; every other mode stays, and so does an `auto` you set after the update. To keep `auto`: `~/agent-stack/install.sh --no-bypass` (kept; run it before a server's nightly auto-update takes this change). Root always gets `auto`. |
+| Permission mode (`permissions.defaultMode`) | Changed on update (decision 68): new sessions start in `bypassPermissions`, with no permission prompts and no safety check of a call; the one-time warning is accepted for you. The old kit default `auto` moves to it once; every other mode stays, and so does an `auto` you set after the update. To keep `auto`: `~/agent-stack/install.sh --no-bypass` (kept; run it before a server's auto-update takes this change). Root always gets `auto`. |
 | Auto-compact window (`autoCompactWindow`) | Yours kept. The kit sets `800000` when you set none (decision 53), and moves the old kit default `400000` to it once. To keep 400000, set it again after the update. |
 | Context reminder and block (decision 53) | Changed on update: reminder over 200k, block over 600k (150k and 300k before). Your `AGENT_CONTEXT_NUDGE` and `AGENT_CONTEXT_BLOCK` are kept. An update adds one `PostToolUse` hook on every tool (the reminder line on the owner's answer, and inside a long turn once per 50k past the limit); your own `PostToolUse` hooks are kept. |
 | Wait guard | Changed on update: `agent-wait-guard` now also refuses, in the main session and in subagents, commands that match a process by text: `pgrep -f` in a loop that sleeps, `pkill -f`, `killall`, and a `kill` beside `pgrep -f` unless its PID is known to be another thing (a number, `%1`, `$!`, `$$`, a PID file). `pkill` limited by `-P` (not `-P 1`), `-g`, `-s` or `-F` passes. Instead: note the PID at the start (`cmd & pid=$!`), then `kill "$pid"`. Hidden exit codes of background calls are now refused in subagents too, also with a `date` after the pipeline. `"AGENT_WAIT_GUARD": "0"` in `settings.json` `env` turns the whole guard off. |
 | RTK hook | Changed on update: a plain `rtk hook claude` entry in `settings.json` becomes the kit's `agent-rtk-hook`, once, with its env prefix kept. In auto mode it leaves compound commands as written. |
 | Context gate (decisions 59, 64) | Changed on update: one `PreToolUse` hook on `Agent`, `Workflow`, `Bash`, `Edit`, `Write`, `ExitPlanMode` and the session-start tool. Over 250k it refuses new agents, workflows and `agent-forge pr land` in the main session, and now also `Edit` and `Write` except on hand-off notes (state, plan, checklist, brief and the like), memory, lesson and temp files (full list: decision 64); over 100k it refuses a plan approval once per session when no question offered a fresh session; before a session start it lists the repo's worktrees. `AGENT_CONTEXT_GATE` and `AGENT_CONTEXT_PLAN` in `settings.json` `env` change the limits (0 = off). |
 
-Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
+Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders, and any that holds a skill of yours.
 
 ### Automatic update (opt-in)
 
@@ -92,11 +92,19 @@ When an install or update fails, the server keeps a short summary and sends it a
 
 ### Roll back
 
-1. Turn off auto-update: `agent-stack-update --disable`.
+One server:
+
+1. Turn off auto-update: `agent-stack-update --disable`. Left on, its next run installs `main` again, and the bad version with it. It stays off until you turn it on.
 2. Find the last good commit: `git -C ~/agent-stack log --oneline -10`.
 3. Run that version: `cd ~/agent-stack && git switch -q --detach <sha> && bash bootstrap.sh`.
-4. To go back to normal later: `~/agent-stack/install.sh` (it switches back to `main`).
+4. To go back to normal, when `main` is good again: `~/agent-stack/install.sh` (it switches back to `main`), then `~/agent-stack/install.sh --auto-update` if the server had it on.
 5. A single settings file: copy it back from the newest `~/.claude/backup-agent-stack-*` folder.
+
+Every server (maintainer):
+
+1. Undo the bad commit on `main` with a new commit: `git revert <sha>` on a branch, a PR, green `gate`, squash merge. Never rewrite `main`: servers only fast-forward.
+2. Servers with auto-update take the revert like any other version, by the next day. Sooner: `agent-stack-update --run --force` on the server, when no session is active.
+3. The other servers: `~/agent-stack/install.sh`. A server you rolled back by hand: step 4 above.
 
 A repo: revert the commit that `agent-project-init` made.
 
@@ -109,7 +117,7 @@ A repo: revert the commit that `agent-project-init` made.
 3. Check the release really has the files: binaries for every CPU and libc, a checksum file (fnox has none: hash the assets, check with `gh attestation verify`), Python wheels for every distro in CI.
 4. Read the changes of plugins and skills (hooks run on every session). Look for new hooks, network calls or changed flag files.
 5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
-6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
+6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (`04-verify.md` part D: `tests/distro.sh` does both).
 7. Open a PR. Wait for the `distro-install` `gate` job (it covers lint and the install jobs that run on a PR; openSUSE Tumbleweed runs only on Mondays and by hand, so start `distro-install` by hand for a change to the package or install steps; Markdown-only PRs outside the rule files skip the rest). Squash-merge.
 8. Servers with auto-update take it by the next day, once Claude is idle for 30 minutes. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
 
@@ -119,7 +127,9 @@ Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their 
 
 | Kind | How it is pinned | Who updates it |
 |---|---|---|
-| Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
+| Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox, forge) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
+| RTK | Tag + sha256 of its install script (`RTK_REF`, `RTK_INSTALL_SHA`) | You, by PR |
+| Python tools (graphify CLI, zizmor, Pillow, mcp-proxy) | Version (`GRAPHIFY_PY`, `ZIZMOR_PY`, `PILLOW_PY`; `PROXY_V` in `mcp-share.sh`) | You, by PR |
 | Plugins with tags (superpowers, ponytail, i-have-adhd) | Tag | You; bootstrap re-pins the marketplace on servers |
 | Plugins and skills without tags (diagram-design, Trail of Bits, icm-architect) | Full 40-char commit SHA | You, by hand |
 | Copied skills (mattpocock, ECC, graphify: `GRAPHIFY_REF`, same version as `GRAPHIFY_PY`) | Tag | You |

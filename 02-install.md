@@ -14,17 +14,19 @@ No prompt (an agent, a script, a terminal nobody types in): `install.sh </dev/nu
 | 3 | graphify CLI `0.9.134` on Python `>=3.11.5,<3.15` (uv fetches one if the distro has none). No plugin (decision 56): the `/graphify` skill is copied in step 7 and the 3 reminder hooks are in `settings.json` | `uv tool`, `~/.local/bin/graphify` |
 | 4 | gitleaks, osv-scanner, opengrep, lefthook, fnox `1.51.0`: release binaries, sha256 pinned per CPU (opengrep, fnox: glibc or musl build by libc) | `~/.local/bin/` |
 | 5 | zizmor `1.33.1` | `uv tool` |
+| 5b | Chromium for Playwright e2e and Playwright MCP (decisions 40 to 42); its Linux libraries only with `--install-prereqs`; not on musl, not with `--no-chromium` | `~/.cache/ms-playwright` |
 | 6 | Plugins: superpowers, ponytail, i-have-adhd, diagram-design, ToB differential-review, insecure-defaults, supply-chain-risk-auditor. Each marketplace is pinned (tag or commit SHA); when a pin changes, bootstrap removes and re-adds the marketplace and reinstalls its plugins. | `~/.claude/plugins`, `settings.json` |
 | 7 | Copied skills: grilling, domain-modeling, grill-with-docs, retro, writing-for-agents, graphify, deployment-patterns, canary-watch, icm-architect (pinned by commit SHA; skip with `WITH_ICM=0`) | `~/.claude/skills/` |
-| 8 | Core rules (all agents) + main-session rules. The kit owns only the block from `<!-- agent-stack core` to `<!-- agent-stack: end -->` in `CLAUDE.md`; your lines before or after it are kept (an older kit copy: lines after its `@RTK.md`; a CLAUDE.md from before the kit: all of it). `MAIN.md` is kit-owned; rules with a narrow trigger sit in `DETAIL.md` beside it, read when a `MAIN.md` line names a DETAIL step. `TOOLS.md`: what Claude Code calls the terms in the rules. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/` (`CORE.md`, `MAIN.md`, `DETAIL.md`, `ICM.md`, `TOOLS.md`, links `REPLY.md`, `skills`, `agents`), link `~/.agents/agent-stack` |
+| 8 | Core rules (all agents) + main-session rules. The kit owns only the block from `<!-- agent-stack core` to `<!-- agent-stack: end -->` in `CLAUDE.md`; your lines before or after it are kept (an older kit copy: lines after its `@RTK.md`; a CLAUDE.md from before the kit: all of it). `MAIN.md` is kit-owned; rules with a narrow trigger sit in `DETAIL.md` beside it, read when a `MAIN.md` line names a DETAIL step. `TOOLS.md`: what Claude Code calls the terms in the rules. | `~/.claude/CLAUDE.md`, `~/.claude/agent-stack/` (`CORE.md`, `MAIN.md`, `DETAIL.md`, `ICM.md`, `AUTO.md`, `TOOLS.md`, links `REPLY.md`, `skills`, `agents`), link `~/.agents/agent-stack` |
 | 9 | `rtk init -g --auto-patch` | 1 hook in `settings.json` (step 10b points it to `agent-rtk-hook`), `~/.claude/RTK.md` |
 | 10 | `agent-secrets` (copied with its `lib/secrets-*.sh` parts to `~/.local/share/agent-stack/secrets/`, linked; an old `agent-guard` is removed); `agent-secrets init` (ed25519 key, store, allowlist; never overwrites) | `~/.local/bin/`, `~/.config/fnox/` (700), `~/.config/agent-stack/secrets/` (700) |
 | 10b | Token env (fills only keys you have not set), MAIN.md SessionStart hook, `agent-secret-guard` Bash hook (decision 45), permissions (all Bash allowed, Read and Edit deny rules), permission mode `bypassPermissions` with its one-time warning accepted (decision 68: when you set none, once over the old kit default `auto`; `auto` as root or with `--no-bypass`). Ordered merge, keeps your rules. Once, on the update that adds the `Bash` allow (decision 31): removes the kit's old Bash deny, ask and allow rules, the `agent-guard` hook and the kit's sandbox values; a rule you add back later is kept | `settings.json` `env`, `hooks`, `permissions` |
 | 11 | Ponytail level `full` only when you have none; ADHD mode changes only when you pass `ADHD_MODE=full` or `ADHD_MODE=compact` (default for a new server: compact) | `~/.config/ponytail/config.json`, `~/.claude/.i-have-adhd-always` |
 | 12 | Template, `agent-project-init`, `agent-token-audit` (shebang set to a Python 3.8+: distro, else uv), `agent-lessons`, `/lesson` skill, stack lessons inbox, kit path | `~/.claude/templates/`, `~/.local/bin/`, `~/.claude/skills/lesson/`, `~/.claude/agent-stack/` |
-| 12a | Kit agent `lean-worker` (file marked as a kit file; an owner file of the same name is backed up) and the `token-cost` skill; `agent-token-usage` and `agent-hiccups` (shebang set like `agent-token-audit`; `hiccup_rules.py`, `hiccup_more.py`, `hiccup_gaps.py` and `hiccup_list.py` beside it); 3 async hiccup hooks in `settings.json` unless `WITH_HICCUP_HOOKS=0`; `agent-cpu-gate` and its hooks on agents, workflows, shell commands and prompts (decisions 44, 49); `agent-clean` (decision 46) | `~/.claude/agents/lean-worker.md`, `~/.claude/skills/token-cost/`, `~/.local/bin/agent-token-usage` |
+| 12a | Kit agent `lean-worker` (file marked as a kit file; an owner file of the same name is backed up) and the `token-cost` skill; `agent-token-usage` and `agent-hiccups` (shebang set like `agent-token-audit`; `hiccup_rules.py`, `hiccup_more.py`, `hiccup_gaps.py` and `hiccup_list.py` beside it); 3 async hiccup hooks in `settings.json` unless `WITH_HICCUP_HOOKS=0`; `agent-cpu-gate` and its hooks on agents, workflows, shell commands and prompts (decisions 44, 49); `agent-clean` (decision 46); the other hook commands of the hook map below (`agent-secret-guard`, `agent-wait-guard`, `agent-context-nudge`, `agent-call-cap`, `agent-rtk-hook`); `agent-auto` (decision 71). With step 12d: `agent-headless-check` and `agent-mcp-share` (off until you add a server, decision 55) | `~/.claude/agents/lean-worker.md`, `~/.claude/skills/token-cost/`, `~/.local/bin/agent-*` |
+| 12f | Output style `agent-stack`, set only when you have none (decision 60); `agent-image-fit` with Pillow in its own venv (decision 63; no Pillow: a warning, pictures keep their size) | `~/.claude/output-styles/`, `settings.json`, `~/.local/share/agent-stack/image-fit/` |
 | 12b | `agent-stack-update` (always installed). Timer only with `--auto-update` (systemd user timer, else cron: tries every hour, at most one update a day, decision 58); `--no-auto-update` removes it; without either flag the timer units or the cron line are refreshed if on, nothing else changes. See `UPGRADE.md` | `~/.local/bin/agent-stack-update`, `~/.config/systemd/user/agent-stack-update.*` or crontab, `~/.config/agent-stack/update-args` |
-| 12e | Weekly token report only with `--token-report` (systemd user timer, Monday 04:30 plus up to 1 h, else cron); `--no-token-report` removes it; no flag keeps your choice | `~/.config/systemd/user/agent-token-usage.*` or crontab, reports in `~/.local/state/agent-stack/token-usage/` |
+| 12e | Weekly token report only with `--token-report` (systemd user timer, Monday 04:30 plus up to 1 h, else cron). The systemd timer runs only while you are logged in, unless lingering is on (this flag does not turn it on: `loginctl enable-linger`); it makes up a missed run later, cron does not. Status: `agent-token-usage --status`. `--no-token-report` removes it; no flag keeps your choice | `~/.config/systemd/user/agent-token-usage.*` or crontab, reports in `~/.local/state/agent-stack/token-usage/` |
 | 12c | `agent-stack-report` (link to the kit `report.sh`). Failure reports on unless `--no-report` (kept until `--report`) | `~/.local/bin/agent-stack-report`, `~/.config/agent-stack/report`, waiting reports in `~/.local/state/agent-stack/reports/` |
 | 12d | Private repos and other forges (decision 33): `agent-repo-access` (parts in `~/.local/share/agent-stack/repo-access/`, linked) and `agent-forge` always. Question once with a terminal, saved: private repos here? (`--private-repos` / `--no-private-repos`) On: `forge` `0.11.0` (pinned, sha256). With `gh` logged in: let git use it on github.com? (`--gh-git` / `--no-gh-git`) On: `gh auth setup-git`. No terminal and no saved answer: off for that run. | `~/.local/bin/agent-repo-access`, `agent-forge`, `forge`, `~/.config/agent-stack/private-repos`, `gh-git` |
 | 13 | GitHub access: `gh` login (device code with a terminal, or `GH_TOKEN`); kit deploy key via `agent-lessons push-key` (in the store as `SSH_AGENT_STACK_KIT`, served by ssh-agent; an old plain key is moved in; added on GitHub when `gh` is repo admin, else printed); GitHub host keys from the `meta` API. Skip the key with `--no-push-key`. | `gh` config, store, `~/.ssh/agent-stack/global/SSH_AGENT_STACK_KIT.pub`, `~/.ssh/known_hosts`, kit clone push URL and `core.sshCommand` |
@@ -37,7 +39,7 @@ Backups: `~/.claude/backup-agent-stack-<timestamp>/`. Bootstrap keeps the newest
 | Type | Rules | Why |
 |---|---|---|
 | allow | `Bash` (every command, no prompt) | owner choice 2026-12-07 |
-| deny (secret files, steering files) | `Read`/`Edit` of `.env*` (not `.env.example`), `Read(**/*.pem)`, `Read(**/*.key)`; `Read` of `~/.ssh`, `~/.config/gh`, `~/.config/fnox`, the secrets folder, `~/.claude/.credentials.json`; `Edit` of those plus `~/.claude/settings.json`, `~/.local/bin`, git config, `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json` | stops the Read and Edit tools. Bash can still write these files. |
+| deny (secret files, steering files) | `Read`/`Edit` of `.env*` (not `.env.example`), `Read(**/*.pem)`, `Read(**/*.key)`; `Read` of `~/.ssh`, `~/.config/gh`, `~/.config/fnox`, `~/.config/forge`, the `secrets` and `mcp-share` folders in `~/.config/agent-stack`, `~/.claude/.credentials.json`; `Edit` of `~/.ssh`, `~/.config/gh`, `~/.config/fnox`, `~/.config/forge`, all of `~/.config/agent-stack`, `~/.config/systemd`, `~/.claude/settings.json`, `~/.local/bin`, git config, `.git/hooks`, `.git/config`, `.claude/settings*.json`, `.mcp.json` | stops the Read and Edit tools. Bash can still write these files. |
 | hook (secret reads in Bash) | `agent-secret-guard` on PreToolUse Bash denies a command that names a path any `Read()` deny rule protects (user settings, plus the project's `.claude/settings.json` and `settings.local.json`; `!` carve-outs kept), and `grep -r`, `rg`, `find -exec`, `tar`, `cp -r` and the like over a folder that holds an anchored one (`~/`, `//`). `ls`, `stat`, `test`, `mkdir`, `chmod`, `chown`, `rm`, `touch`, `ssh`, `ssh-add`, `ssh-keygen` stay allowed. It also denies a command that can print the values of the `env` block in a Claude settings file (`cat`, `jq .`, a `grep` that matches there, inline code); `jq '.hooks'` and `jq '.env \| keys'` pass | decision 45. A speed bump: a variable, a script file or an odd glob still gets through. The search text of `grep` and `rg` and a `jq` program are not read as paths |
 | deny (file size, kit copies) | `Edit` of `**/.file-size-baseline` and `~/.local/share/agent-stack/**` | the baseline only shrinks (`--shrink-baseline`); installed kit parts stay as installed |
 | retired (removed once on update) | Bash deny rules (`--no-verify`, `LEFTHOOK=0`, force push, `fnox`, owner `agent-secrets` commands, `git config`, `git -c`, `gh auth token`, `--show-token`), all asks (`rm -rf /`, `~`, `gh release`, `gh repo delete`, older git asks), the old allow list, the `agent-guard` hook, the sandbox | decision 31 |
@@ -48,18 +50,71 @@ What still stops a bad action: branch protection on the forge (PR, linear histor
 
 | Item | Where |
 |---|---|
-| Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<owner>__<repo>.toml`. Values are age-encrypted. |
-| Key | `~/.config/fnox/agent-stack-ed25519` (ed25519 from `ssh-keygen`, used by age as identity and recipient), mode 600, always unlocked (decision 32). Back it up offline: without it the values are lost. |
+| Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<host>__<owner>__<repo>.toml`. Values are age-encrypted. |
+| Key | `~/.config/fnox/agent-stack-ed25519` (ed25519 from `ssh-keygen`, used by age as identity and recipient), mode 600, always unlocked (decision 32). Without it the values are lost: [back it up](#back-up-and-restore-the-store). |
 | Allowlist | `~/.config/agent-stack/secrets/allow.json`: per secret, the commands that may get it (exact or glob) |
 | Owner (terminal) | `agent-secrets set NAME [--global]`, `rm`, `allow NAME 'CMD'`, `revoke` |
-| SSH keys | `ssh-new NAME [--global] [--replace]` (new key; `--replace` rotates and drops the old key from the agent), `ssh-import NAME FILE` (moves a plain key file in, deletes the file), `ssh-pub NAME`, `ssh-load NAME`, `ssh NAME [args]` (for `core.sshCommand`). The private key lives only in the store; one ssh-agent per user (`~/.local/state/agent-stack/ssh-agent.sock`, no time limit) serves it; on disk only `~/.ssh/agent-stack/<global or owner__repo>/NAME.pub`. |
+| SSH keys | `ssh-new NAME [--global] [--replace]` (new key; `--replace` rotates and drops the old key from the agent), `ssh-import NAME FILE` (moves a plain key file in, deletes the file), `ssh-pub NAME`, `ssh-load NAME`, `ssh NAME [args]` (for `core.sshCommand`). The private key lives only in the store; one ssh-agent per user (`~/.local/state/agent-stack/ssh-agent.sock`, no time limit) serves it; on disk only `~/.ssh/agent-stack/<global or host__owner__repo>/NAME.pub`. |
 | Kit deploy key | `SSH_AGENT_STACK_KIT` (global). `agent-lessons push-key` moves an old `~/.ssh/agent-stack-kit` into the store and sets `core.sshCommand 'agent-secrets ssh SSH_AGENT_STACK_KIT'` in the kit clone. |
 | Agent | `agent-secrets run --only NAME -- CMD`, `list`, `doctor`, `ci-check`, `scan` |
-| Exposure scan | `agent-secrets scan` (also in every verify, so every update and nightly run): looks for each stored value (its last longest line, 12+ chars) in `~/.claude` (not `plugins`), shell history, `~/.local/state/agent-stack` and `AGENT_SECRETS_SCAN_PATHS`. Prints names and files, never values. Warn only (exit 3): rotate what it finds. |
+| Exposure scan | `agent-secrets scan` (also in every verify, so at the end of each install and update): looks for each stored value (its last longest line, 12+ chars) in `~/.claude` (not `plugins`), shell history, `~/.local/state/agent-stack` and `AGENT_SECRETS_SCAN_PATHS`. Prints names and files, never values. Warn only (exit 3): rotate what it finds. |
 | MCP server with a key | `.mcp.json`: `"command": "agent-secrets", "args": ["run", "--only", "KEY", "--", "npx", "-y", "<server>@<version>"]`, plus `agent-secrets allow KEY 'npx -y <server>@<version>' --global` |
 | CI | no sync. Owner sets GitHub secrets; `.agent-stack.json` `.secrets.ci` lists the names, `agent-secrets ci-check` compares. |
 
 `run` refuses when a secret has no allowed command that matches, never loads a `fnox.toml` from the repo, and passes only the `--only` secrets. Redaction covers piped output only; a command can transform a value, so allowlist exact commands. With no sandbox (decision 31) an agent that looks for a value can find it: the store keeps values encrypted at rest and out of repos, ssh-agent keeps SSH keys usable without reading them, and `scan` warns when a value shows up.
+
+The kit repo's own CI: `mirror-sync.yml` uses the repo secret `FORGEJO_TOKEN` (Forgejo token, scope `write:repository`) and the repo variable `FORGEJO_REPO_API`. Without either it does nothing. When the request fails: [OVERVIEW](OVERVIEW.md#what-it-talks-to-over-the-network).
+
+### Back up and restore the store
+
+The kit makes no backup. After the first install, and after you add or change a secret, copy these three folders to offline storage. The copy holds the key and the values together: who has it can read every secret.
+
+| Folder | Holds |
+|---|---|
+| `~/.config/fnox` | the key, and the global values |
+| `~/.config/agent-stack/secrets` | the values per repo, and the allowlist |
+| `~/.ssh/agent-stack` | the public halves of the SSH keys; `agent-secrets ssh` needs them |
+
+Restore:
+
+1. Put the three folders back in the same places, best before the first install on that server. Later also works, but it replaces the store that is there: values added to that one are lost.
+2. Run `agent-secrets init` (the installer runs it too). It keeps a key and a store that exist, and sets the file modes.
+3. Run `agent-secrets doctor`, also once in each repo with its own secrets. It must say `all stored secrets decrypt`.
+
+Not in these three folders. Copy them too, or make them again:
+
+| File | Holds | Without a copy |
+|---|---|---|
+| `~/.claude/agent-stack/lessons-inbox.md` | kit lessons not sent yet | lost. Before a move, `agent-lessons stack-sync` puts them on a branch of the kit clone; push that branch |
+| `~/.config/agent-stack/repos/*.json` | repo access records: names of keys and tokens, no values | run `agent-repo-access setup` in each repo. A new clone needs this anyway: it sets the git settings of the clone. A repo with private dependencies: also `agent-repo-access deps`, with or without a copy; it sets the git helper in your global git config |
+| other files in `~/.config/agent-stack`, such as `bypass` and `report` | the install choices you made with flags | the defaults come back: new sessions start in bypass mode, also when your restored settings say `auto`, and failure reports are public issues again. Give your flags to the first install again, for example `--no-bypass --no-report` ([all flags](README.md#quick-start)) |
+| `servers.json` and `port` in `~/.config/agent-stack/mcp-share` | the shared MCP servers, and the port that `.mcp.json` entries name. `servers.json` can hold `env` values in plain text: keep it as safe as the store | add each server again with `agent-mcp-share add`. With a copy: put both back (mode 600), then `agent-mcp-share start`; it makes a new token |
+
+Your own Claude Code settings and skills, transcripts, git identity and `gh` login are also outside these folders.
+
+### Rotate a secret or the store key
+
+A secret: make the new value at its source, run `agent-secrets set NAME` with the same scope (`--global` or in the repo), then end the old value at the source. The allowed commands stay. An SSH key: `agent-secrets ssh-new NAME --replace`, then swap the public key on the forge.
+
+| Other key or login | How to replace it |
+|---|---|
+| Push key or push token of a repo | `agent-repo-access rotate` in the repo, then delete the old one on the forge. With push auth `ssh` it replaces only the deploy key |
+| Token for pull requests, in a repo with push auth `ssh` | `agent-secrets set FORGE_TOKEN --repo` (github.com: `GH_TOKEN`) |
+| Read token for private dependencies | `agent-secrets set GIT_TOKEN_<HOST> --global` |
+| `gh` login | `gh auth logout`, then `gh auth login`. A token you made yourself: also delete it on GitHub |
+| Login of the agent tool | `claude auth logout`, then `claude auth login`. An API key: replace it in your shell profile and at the provider |
+| `FORGEJO_TOKEN` of the kit repo's CI | a new token on the Forgejo server, `gh secret set FORGEJO_TOKEN` for the kit repo, then delete the old token |
+| Token of the shared MCP bridge | [delete its file and restart](#shared-mcp-bridge-service-and-port) |
+
+The store key has no rotate command. Do it by hand, in a terminal, when you can get or remake every value:
+
+1. Write down the names and scopes: `agent-secrets list`, in each repo too.
+2. Move `~/.config/fnox` and `~/.config/agent-stack/secrets/repos` to a safe place. Leave `allow.json`: it holds no values.
+3. Run `agent-secrets init`: it makes a new key and an empty store.
+4. Store each value again with `agent-secrets set`, and each SSH key with `ssh-new NAME --replace` (the kit's deploy key: `SSH_AGENT_STACK_KIT --global`); swap each public key on the forge.
+5. Run `agent-secrets doctor`, make a new backup, then delete the old folders.
+
+If the old key was seen by someone, the values are known too: use new values in step 4.
 
 ## Private repos and other forges (`agent-repo-access`, `agent-forge`)
 
@@ -163,13 +218,34 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 70 | Refocus on the end goal (owner choice, 2026-12-28), in every conversation and in every subagent, nested conversation or headless run it starts (CORE-12). DETAIL-1.1 to 1.4: name the goal and its proof at the start, hold each next step against it, put `Goal:` and `Part:` as the first two lines of every brief, compare the result with the goal before the end. The brief carries the goal because some subagents (the read-only search kind) do not load the core rules. A nested run does its part only, never a wider goal. `CORE` budget 700 to 780, `SUBAGENT` 2,400 to 2,480; `MAIN.md` got shorter, so a session start grows by about 13 tok. | Long and nested work drifts: side findings turn into work, and a subagent that knows only its task cannot see that the task no longer serves the goal. Cost: about 72 tok in each subagent start. Known limit: a rule text; a subprocess that is a plain command has no goal to hold. |
 | 71 | Auto build (owner choice, 2026-12-30): after one design approval the owner types `go`, and the slices, one reviewer, one shipper and two spares start at once as sessions listed below the source; each wakes the next one (`03e-AUTO.md`, AUTO-n). `agent-auto` keeps one state file per feature outside the worktrees: one owner per step, a hold after 3 failed tries or over the time budget, parked questions, a reviewer that built nothing. Ship to production on silence: `agent-auto ship` waits until the whole notice stood in one message of the session (read from the transcript), then a time by risk: 5 minutes, 15 when it changes the shape of stored data, login, payments or secrets, 1 hour when it deletes or rewrites stored data, and that one only with a backup that was restored once (owner choice, 2026-12-31; `.auto.windows`, seconds). The reviewer names the risk; a migration makes it at least `high`, a risky line in one `data`. Every session joins the build, and no ship is offered before all have. Any word, answer or refused call of the owner in one of them stops this version (its content or the same change on another base), in every later offer and build of the repo; only `ship N`, typed after the notice, lands it. In doubt it holds: an unreadable transcript, an unmarked message, one that waits unread. It checks again before the land: steps, review of exactly this commit, checks, the default branch's security gate, merge policy, and that the pull request is this commit (`agent-forge pr head`, github.com and the other forges); on github.com the merge itself names the commit too. Off by default: the owner sets `.auto.build` and `.auto.ship` to `true` in `.agent-stack.json`; `.auto.ship` and `.auto.windows` are read from the default branch, so a branch cannot turn its own ship on. The kit repo stays off. | The work waited for a click or a word at every hand-over. All sessions start in one turn because the desktop app refuses a start in a turn the owner did not begin (TOOL-10, TOOL-17), and draws only app-started sessions below their source, so no start by script. Known limits: an owner who does not look at the app does not see the notice, and it ships; the scan reads words, not SQL; a rollback brings code back, not data, so after an hour of silence only the backup does; that the backup was tested is the agent's word; after a cleared conversation a session has a new id and must join again; words typed in the last second before the merge; elsewhere than github.com a commit pushed in that second; an agent with a shell could write the state file or a transcript (decision 31); the flow in the desktop app is unproven until `04-verify.md` C39. |
 
+## Shared MCP bridge: service and port
+
+Only when you added a server with `agent-mcp-share` (decision 55).
+
+| Item | Value |
+|---|---|
+| Service | systemd user unit `agent-mcp-share.service`; with no systemd user session a cron `@reboot` line, or a plain background process |
+| Address | `127.0.0.1` only. The port is the first free one from 8930 to 8959, chosen once and kept in `~/.config/agent-stack/mcp-share/port` |
+| Status | `agent-mcp-share status`; logs: [04-verify.md](04-verify.md#logs-and-reports) |
+| Token | Made on first use, plain text, outside the secrets store: `~/.config/agent-stack/mcp-share/token` and `env.AGENT_MCP_SHARE_TOKEN` in `~/.claude/settings.json`, both mode 600. Whoever has it and can reach `127.0.0.1` on the server can use the shared servers |
+
+There is no rotate command. To rotate the token, delete its file and restart, in your own terminal:
+
+```bash
+rm ~/.config/agent-stack/mcp-share/token
+agent-mcp-share restart
+```
+
+The restart makes a new token, writes it to both places and starts the bridge with it. Then start your open agent sessions again: they can still have the old token.
+
 ## Hook map after install
 
 | Event | Hooks | Can block? |
 |---|---|---|
 | SessionStart | superpowers, ponytail, agent-stack MAIN.md, i-have-adhd (full mode only), graphify (compact only; from `settings.json`, decision 56) | no |
 | SubagentStart | ponytail (not for Explore, Plan) | no |
-| UserPromptSubmit | ponytail mode tracker, `agent-context-nudge` (also a detach line on the first app note that names a session this one started, such as a clicked proposal card) | no |
+| UserPromptSubmit | ponytail mode tracker, `agent-context-nudge` (also a detach line on the first app note that names a session this one started, such as a clicked proposal card) | only `agent-context-nudge`: over 600k one prompt per session and per compaction (`AGENT_CONTEXT_BLOCK`, 0 = off; decision 53) |
+| Notification, StopFailure, PermissionDenied | `agent-hiccups record` (async: waits for the owner, API errors, denials; decision 38) | no (`WITH_HICCUP_HOOKS=0` at install: not added) |
 | PreToolUse Agent, Workflow, Bash, Edit, Write, ExitPlanMode, session start | `agent-context-nudge`: in the main session over 250k refuses a new agent, workflow or `agent-forge pr land` (decision 59), and an `Edit` or `Write` except on hand-off notes (state, plan, checklist, brief and the like), memory, lesson and temp files (decision 64), with the hand-off to a fresh session; over 100k refuses a plan approval (`ExitPlanMode`) once per session when no question since the last compaction offered a fresh session; before a session start, one line listing the repo's worktrees with branch and last commit subject | yes, by design (`AGENT_CONTEXT_GATE`, `AGENT_CONTEXT_PLAN`, 0 = off) |
 | PostToolUse (all tools) | `agent-context-nudge`: the reminder line on the owner's answer over 200k; a detach line on a started session; in the main session one line per 50k step over 200k | no |
 | PreToolUse Bash | RTK rewrite (`agent-rtk-hook`: not for a compound command in auto mode), graphify reminder, `agent-secret-guard`: refuses a command that names a `Read()`-denied path, or searches, archives or copies recursively above one; `agent-wait-guard`: refuses, in the main session and in subagents, a command that matches a process by text (`pgrep -f` in a loop that sleeps, `pkill -f`, `killall`, a `kill` beside `pgrep -f` unless its PID is known to be another thing: a number, `%1`, `$!`, `$$`, a PID file; `pkill` limited by `-P` (not `-P 1`), `-g`, `-s` or `-F` passes; a command too long to check in 2 s of CPU time is refused too) and says to note the PID at the start (`cmd & pid=$!`), then `kill "$pid"`; and, in the main session only, for a foreground call an until/while sleep loop that polls a file or output, any loop with a sleep of 10 s or more, a sleep of 60 s or more, and a `tail --pid` or `tail -f`, also under a `timeout` of 60 s or more (a shorter one, or detached with `&`, passes), and says to send it in the background (a `tail -f` with `timeout N` or `--pid`); and, in the main session and in subagents, for a background call a command that hides its exit code (`echo $?` not sent to a file and with no `exit $rc` after it, or a last `\| tee`, `\| tail` or `\| head` without `pipefail`, also with a `date` after it); the refusal for a hidden exit code always gives the general form, and the same command ready to send only for a short, plain command (at most 1,500 characters; plain words, quoted text of plain characters only, `;`, newline, `&&`, plain redirects; no heredoc, comment, group, `$(...)`, loop or `if`) that ends in one single pipeline into `tail`, `tee`, `sort`, `uniq`, `wc` or `cat`, or has one `echo $?` right after the job and only plain reads after it | yes, by design (`AGENT_SECRET_GUARD=0`, `AGENT_WAIT_GUARD=0` off) |
@@ -178,7 +254,7 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | PostToolUse Read | `agent-image-fit`: a picture over about 1,300 tok is replaced by a smaller copy in the result (decision 63); text files pass untouched | no (`AGENT_IMAGE_MAX_TOK=0` off) |
 | PreToolUse, every tool | `agent-call-cap`: refuses a subagent's tool calls after its 40th, with a reason to report done and left, except one write of a report file (`.md` or `.txt`) and one commit, once each; at call 32 a line that 8 are left, and at calls 25 and 32 the number of uncommitted files, if any (decision 50); the report call (`SubagentHandback`) and the main session are not counted | yes, by design (`AGENT_CALL_CAP`, 0 = off) |
 | PreToolUse Agent, Workflow, Bash; UserPromptSubmit | `agent-cpu-gate hook`: new agents and commands wait in a queue while the server is over 60% CPU, on low memory alone (over 70% and under 1536 MB available, decision 54) a new agent or workflow is refused at once; still held after 10 minutes: the model is told to wait and send the call again; look, stop and cheap read commands pass; a call that another kit guard refuses comes back at once (decision 49); the first message of a conversation is let in with a busy note (decision 51) | yes, by design (`AGENT_CPU_MAX`, `AGENT_MEM_MAX`, `AGENT_CPU_WAIT`) |
-| git pre-commit / commit-msg | file size / Conventional Commits | yes, by design (rule 5 escape) |
+| git pre-commit / commit-msg / pre-push (web repos) | file size / Conventional Commits / e2e when web files changed (decision 40) | yes, by design (never bypassed: CORE-5) |
 
 ## Do not
 

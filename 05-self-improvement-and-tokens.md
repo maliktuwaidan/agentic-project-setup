@@ -46,7 +46,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 | Learning type | Goes to | Why |
 |---|---|---|
-| Mechanical rule (banned API, import shape, file location) | `.opengrep/rules/*.yml` rule, lint rule, or CI job (keep lefthook to secrets and commit message) | A check never forgets and costs 0 tokens |
+| Mechanical rule (banned API, import shape, file location) | `.opengrep/rules/*.yml` rule, lint rule, or CI job (keep lefthook to fast checks such as file size and the commit message) | A check never forgets and costs 0 tokens |
 | Judgment rule (consistency, style of the area) | `CODING_STANDARDS.md` | Read by the reviewer only, not loaded every turn |
 | "Where is X" | one pointer line in project `CLAUDE.md` | Saves search tokens next time |
 | Decision changed | new ADR that replaces the old one | domain-modeling rule: code says what, ADR says why |
@@ -211,7 +211,7 @@ agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per 
 | `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms; a unique start of the id is enough |
 | `agent-hiccups triggers` | threshold, home (G, P, GP), sessions hit, false alarms, NOISY or DEAD |
 
-Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention: newest 8 audited details per repo, live hook files 30 days. Evidence is redacted like `agent-token-usage`.
+Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention, per repo: the details of the newest 8 audited sessions, and of every session not audited yet. The index (`index.json`) keeps one row per session with its title, folder and audit mark, also after the transcript is gone; over 200 rows, the oldest audited ones with no transcript go. Live hook files: 30 days. A scan does the removing. Evidence is redacted like `agent-token-usage`.
 
 ## Reply contract eval (2026-12-07)
 
