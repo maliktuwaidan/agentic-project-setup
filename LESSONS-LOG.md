@@ -486,6 +486,12 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-29 | hiccup | a session card refused because it names a folder | leave the folder out of the card and put it in the brief. | TOOL-16 (kit PR 193) |
 | 2026-12-29 | hiccup | a standing yes to start sessions | say at the start that each session needs a click; never ask for a standing yes. | TOOL-17 (kit PR 193) |
 | 2026-12-29 | hiccup | in-place `sed` refused outside `lean-worker` | the brief of a reviewer or a general agent also names the edit forms a guard refuses. | GOT-6.2 (kit PR 193) |
+| 2026-12-31 | hiccup | an optional part holds a High security fix back | the part that only refuses more ships first in its own PR; a blocked optional part is split off; one verdict per part. | GOT-6.69 |
+| 2026-12-31 | hiccup | a blocking question while own work runs or could run | start independent work first; during an own release end the turn with the question as text. | GOT-7.15 |
+| 2026-12-31 | hiccup | a number or a check that proves nothing | a total comes from one log of the final tree; a gating check first goes red on a planted failure and fails on 0 checks. | GOT-6.70, GOT-7.8 |
+| 2026-12-31 | hiccup | an approval asked for something already done | read the state in the same turn as the approval row; a session that hands over keeps no such row. | GOT-7.16 |
+| 2026-12-31 | hiccup | two PRs that share a file landed at the same time | they land one after the other. | GOT-6.27 |
+| 2026-12-31 | gotcha | `timeout` around a step of a script that a person runs | trap INT, reset it and `kill -INT $$`; test Ctrl-C on a terminal. | GOT-6.68 |
 | 2026-12-30 | cost | fix rounds after a review | the first brief names the wanted result for each bad case, not a list of dangers. | TOK-2.18 (kit PR 193) |
 | 2026-12-30 | gotcha | secrets in the output of a failing command or test | try the failing path with a made-up value and search its output for it. | WORK-12 (kit PR 193) |
 | 2026-12-30 | gotcha | retro clean up, a delete the app only reports | "Deleted" is not proof: list the sessions again after it; one that is still there is deleted once more. | CLEAN-1.7 |
