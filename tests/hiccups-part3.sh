@@ -138,12 +138,13 @@ for i, began, ran in (("a", 1, 100), ("b", 2, 1)):
     w.rec({"type": "call-started", "toolUseId": i, "name": "Bash"}, began)
     w.rec({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}, ran)
 w.say("ok"); w.save(f"{P}/start5.jsonl")
-w = new("start6"); w.say("ok"); w.save(f"{P}/start6.jsonl")
+w = new("start6")   # a made-up shape: no real agent transcript has a call-started record yet, so A18 sees no waits there
+w.say("ok"); w.save(f"{P}/start6.jsonl")
 a = new("start6"); a.call("Read", {"file_path": "/tmp/x"}, start=300, wait=1); a.save(f"{P}/start6/subagents/agent-q.jsonl")
 EOF
 GAP scan >/dev/null
 gap "start1 y A18 60-s-before-a-2-s-call" "start1 n A8 the-command-was-short" "start2 n A18 59-s" "start3 n A18 the-owner-answered-a-card" "start4 n A18 no-start-record" \
-    "start5 n A18 ran-after-the-call-beside-it" "start6 y A18 in-an-agent"
+    "start5 n A18 ran-after-the-call-beside-it" "start6 y A18 agent-file-with-a-start-record-not-seen-in-real-ones-yet"
 has "$(GAP show start1)" "waited 60 s to start: git status" "A18: the evidence has the seconds and the call"
 has "$(GAP triggers)" "waited to start" "triggers: A18 is listed"
 

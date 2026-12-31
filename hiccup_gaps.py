@@ -266,6 +266,7 @@ def shell_write(c):
 def held(c, calls):
     """A18: seconds a call waited before its call-started record, however short it ran; 0 without the record or when the owner answered a card (D8).
 
+    No record, so not seen: calls of subagents, agent starts; the gate's own log has them.
     Calls of one message can run one after another: the clock starts at the newest result before the start.
     """
     if not (c["ts"] and c.get("sts")) or c["sts"] - c["ts"] < QUEUE_S or str(c.get("by")).startswith("user"):

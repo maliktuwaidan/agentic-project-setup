@@ -29,7 +29,7 @@ Goal: fewer tokens and less time on the next request. `agent-hiccups` reads tran
 
 ## 3. Review-only types
 
-Script triggers, thresholds and hit counts: `agent-hiccups triggers` (also a call the load gate refused, A15, calls with no verdict, A16, a failure hidden in a good call, A17, and a call that waited 60 s or more before it started, A18; "first edit" in `show` counts a file written by a shell command too). These need judgment:
+Script triggers, thresholds and hit counts: `agent-hiccups triggers` (also a call the load gate refused, A15, calls with no verdict, A16, a failure hidden in a good call, A17, and a call that waited 60 s or more before it started, A18: only calls with a `call-started` record, so not the calls of subagents and not agent starts, whose waits are in the gate's own log; "first edit" in `show` counts a file written by a shell command too). These need judgment:
 
 | ID | Hiccup | Look for |
 |---|---|---|
