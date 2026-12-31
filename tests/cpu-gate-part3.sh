@@ -39,6 +39,40 @@ flock "$T/heavy6.lock" /bin/sleep 20 & holder=$!
 command sleep 0.3; setup 90; cmd 'make x'; denied && grep -qF "$TOP Heavy run now: bash x ab Y." <<<"$out" && ok "a heavy run is named, without characters that break the answer" || no "heavy holder: $out"
 pkill -P "$holder" 2>/dev/null; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; rm -f "$T/bin/ps"
 
+# what a heavy run leaves for others to see: a short name, never an argument or NAME=value; one that waits itself is not "now"
+printf '#!/bin/sh\nexec /bin/sleep 20\n' > "$T/long.sh"; chmod +x "$T/long.sh"; echo 'MemTotal: 10000 kB
+MemAvailable: 1000 kB' > "$T/mem90"
+seen() { # seen <label> <text that names it> <first part of the text of a second run> <meminfo of the run> <cmd...>
+  l="$1"; w="$2"; q="$3"; m="$4"; shift 4
+  AGENT_MEMINFO="$m" AGENT_CPU_MAX=100 sh "$KIT/cpu-gate.sh" run -- "$@" 2>/dev/null & runner=$!
+  command sleep 1; setup 90; cmd 'make x'; all="$out"; denied && grep -qF "$w" <<<"$out" && ok "refusal, $l: $w" || no "refusal, $l: $out"
+  stat_; all+="$out"; grep -qF "$w" <<<"$out" && ok "status, $l: $w" || no "status, $l: $out"
+  out="$(AGENT_HEAVY_WAIT=1 gate run -- true 2>&1)"; all+="$out"; grep -qF "waiting for $q" <<<"$out" && ok "second run, $l: $q" || no "second run, $l: $out"
+  ! grep -q 'dummyvalue\|API_TOKEN\|--password' <<<"$all" && ! grep -rq 'dummyvalue\|API_TOKEN\|--password' "$T/state" "$T/heavy6.lock"* && ok "no argument is shown or stored, $l" || no "argument leaks, $l: $all $(cat "$T/heavy6.lock.holder")"
+  [ "$m" != "$T/mem90" ] || { ! grep -q 'Heavy run now' <<<"$all" && ok "not named as running, $l" || no "waits, but is named as running, $l: $all"; }
+  pkill -P "$runner" 2>/dev/null; kill "$runner" 2>/dev/null; wait "$runner" 2>/dev/null
+}
+setup 10
+seen 'env runs' 'Heavy run now: env.' env "$T/none" env API_TOKEN=dummyvalue "$T/long.sh"
+seen 'program runs' 'Heavy run now: long.sh.' long.sh "$T/none" "$T/long.sh" --password dummyvalue
+seen 'script runs' 'Heavy run now: sh long.sh.' 'sh long.sh' "$T/none" sh "$T/long.sh" --password dummyvalue
+seen 'sh -c runs' 'Heavy run now: sh.' sh "$T/none" sh -c '/bin/sleep 20; : --password dummyvalue'
+seen 'env waits' 'Heavy run that waits too, not started: env.' 'env (waits)' "$T/mem90" env API_TOKEN=dummyvalue "$T/long.sh"
+seen 'script waits' 'Heavy run that waits too, not started: sh long.sh.' 'sh long.sh (waits)' "$T/mem90" sh "$T/long.sh" --password dummyvalue
+for c in 'API_TOKEN=dummyvalue/dummyvalue make' 'API_TOKEN=dummy/dummyvalue' '/x/make --password dummyvalue'; do   # one quoted word: no such program
+  setup 10; gate run -- "$c" >/dev/null 2>&1; [ "$(cat "$T/heavy6.lock.holder")" = 'a command' ] && ok "one quoted word: stored without it" || no "quoted word: $(cat "$T/heavy6.lock.holder")"
+done
+
+# a missing, empty or cut filter: the hook lets the call through and says so on stderr, status says that nothing is held
+mkdir -p "$T/kit/lib"; cp "$KIT/cpu-gate.sh" "$T/kit/"; good="$KIT/lib/cpu-gate.jq"; bad="$T/kit/lib/cpu-gate.jq"
+for c in missing empty cut 'cut after the definitions'; do
+  case "$c" in empty) : > "$bad" ;; cut) head -c 3000 "$good" > "$bad" ;; cut\ *) sed '/^(\.tool_input\.command/,$d' "$good" > "$bad" ;; esac
+  setup 90; KIT="$T/kit" cmd 'make x' 2>"$T/err"; allowed && [ "$(wc -l < "$T/err")" = 1 ] && grep -q 'the hook holds nothing' "$T/err" && ok "filter $c: the call passes, one line on stderr" || no "filter $c, hook: $rc $out $(cat "$T/err")"
+  setup 90; KIT="$T/kit" stat_ 2>"$T/err"; [ "$rc" = 1 ] && [ -z "$out" ] && grep -qE "cpu-gate.jq is (missing|empty or damaged), so the hook holds nothing" "$T/err" && ok "filter $c: status says the gate holds nothing" || no "filter $c, status: $rc $out $(cat "$T/err")"
+done
+cp "$good" "$bad"; setup 90; KIT="$T/kit" cmd 'make x' 2>"$T/err"; denied && [ ! -s "$T/err" ] && ok "a whole filter: held, nothing on stderr" || no "whole filter: $out $(cat "$T/err")"
+setup 90; out="$(echo 'no json' | gate hook 2>"$T/err")"; rc=$?; allowed && [ ! -s "$T/err" ] && ok "an event that is no JSON passes: the filter is not blamed" || no "no JSON: $out $(cat "$T/err")"
+
 # run: every variable the script sets, exported by the caller, reaches the command unchanged, also after a wait
 names="$(grep -oE '(^|[^$A-Za-z0-9_{-])[A-Za-z_][A-Za-z0-9_]*=' "$KIT/cpu-gate.sh" | grep -oE '[A-Za-z0-9_]+' | cat - <(printf '%s\n' at b0 t0 p0 g L) | grep -vE '^(AGENT_.*|T|PATH|HOME|IFS)$' | sort -u)"
 grep -qx since <<<"$names" && grep -qx MAX <<<"$names" && ok "the script sets $(wc -l <<<"$names") names" || no "names: $names"

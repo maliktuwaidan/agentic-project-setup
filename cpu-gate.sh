@@ -9,7 +9,8 @@
 #       comment, /dev/, a loop, any other command or a doubt queues. Before a wait the kit's guards beside this script see
 #       the call: one refuses it = no wait. A wait is logged (cpu-holds.log); over 60 s the model hears what held it.
 #       UserPromptSubmit: the first message of a conversation is never held; over a limit one line says the server is busy
-#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit)
+#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit);
+#       1 and the reason when the filter (agent-cpu-gate.jq) is missing or damaged: the hook then lets every call through
 #   agent-cpu-gate run -- <cmd> [args...]
 #       heavy runs (full tests, preflight, release), one at a time on the machine: flock on AGENT_HEAVY_LOCK
 #       (/tmp/agent-heavy-run.lock), then the queue; waits up to AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the
@@ -87,7 +88,22 @@ top3() { # top3 <ps column> <divisor> <unit> <title>   " <title>: name N unit in
 }
 cpu_top() { # what uses the CPU (ps: mean since each process started), and the heavy run that has the turn
   top3 pcpu 1 % 'Top CPU by name (100% = one core)'
-  [ "$(waiting "$HEAVY")" = 0 ] || printf ' Heavy run now: %s.' "$(head -c 80 "$HEAVY.holder" 2>/dev/null | tr -cd 'A-Za-z0-9._ /=:-')"
+  [ "$(waiting "$HEAVY")" != 0 ] && h="$(head -c 80 "$HEAVY.holder" 2>/dev/null | tr -cd 'A-Za-z0-9._ /=:()-')" && [ -n "$h" ] || return 0
+  case "$h" in *' (waits)') printf ' Heavy run that waits too, not started: %s.' "${h% (waits)}" ;; *) printf ' Heavy run now: %s.' "$h" ;; esac
+}
+short() { # short <cmd> [args...]   what other sessions may see of a heavy run: program and script name, never an argument
+  case "$1" in *=*|*[[:space:]]*) echo 'a command'; return ;; esac
+  n="${1##*/}"
+  case "$n" in sh|bash|dash|ash|ksh|zsh|python*|node|ruby|perl|php) [ ! -f "${2:-}" ] || n="$n ${2##*/}" ;; esac
+  printf '%.60s\n' "$n"
+}
+holder() { { echo "$1" >"$HEAVY.holder"; chmod 0666 "$HEAVY.holder"; } 2>/dev/null; }
+filter_ok() { # else one line on stderr: why the hook holds nothing
+  if ! command -v jq >/dev/null 2>&1; then w='jq is not installed'
+  elif [ ! -r "$FILTER" ]; then w="$FILTER is missing"
+  elif [ "$(echo '{"tool_name":"Bash"}' | jq -r -f "$FILTER" 2>/dev/null | sed -n 2p)" = Bash ]; then return 0
+  else w="$FILTER is empty or damaged"; fi
+  echo "agent-cpu-gate: $w, so the hook holds nothing: run the installer again" >&2; return 1
 }
 holders() { ! cpu_over || cpu_top; ! mem_low || top3 rss 1024 ' MB' 'Top memory by name'; }   # of each limit that is passed
 
@@ -141,7 +157,8 @@ case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
     # 5 lines: event, tool, transcript, "1" = passes at once, program name for the hold log
-    f="$(printf '%s' "$in" | jq -r -f "$FILTER" 2>/dev/null)" || exit 0
+    f="$(printf '%s' "$in" | jq -r -f "$FILTER" 2>/dev/null)" || f='{'
+    case "$f" in '{'*|'['*) filter_ok; exit 0 ;; esac   # JSON out: the filter has lost its end; an event that is no JSON: silent
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
     if [ "$event" = UserPromptSubmit ]; then   # only a conversation with no answer yet; no path: cannot tell, say nothing
       [ -n "$log" ] || exit 0
@@ -170,7 +187,7 @@ case "${1:-}" in
     fi
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: %s CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available (floor %s MB).%s %s To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$why" "$C" "$MAX" "$M" "$MMAX" "$F" "$FREE" "$(holders)" "$way" ;;
   status)
-    [ -r "$FILTER" ] || { echo "agent-cpu-gate: $FILTER is missing, so the hook holds nothing: run the installer again" >&2; exit 1; }
+    filter_ok || exit 1
     r=0; over || r=1   # r=0: over a limit
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
     [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: agents are refused, heavy runs wait, shell commands go on
@@ -186,16 +203,16 @@ case "${1:-}" in
         echo "heavy-run queue: waiting for $(cat "$HEAVY.holder" 2>/dev/null || echo "another heavy run")" >&2
         flock -w $((stop - $(now))) 8 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
       fi
-      { echo "$*" >"$HEAVY.holder"; chmod 0666 "$HEAVY.holder"; } 2>/dev/null
+      name="$(short "$@")"; holder "$name (waits)"
       while :; do
         left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
         admit "$left"; r=$?
-        [ "$r" != 0 ] || exit 0
+        [ "$r" != 0 ] || { holder "$name"; exit 0; }
         while [ "$r" = 2 ] && [ "$(now)" -lt "$stop" ]; do   # memory alone: wait outside the gate lock, other starts go on
           sleep "$WINDOW" 8<&-; alive; mem_look; mem_low || continue 2
         done
         echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75
       done ) || exit $?
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,20s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,21s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
