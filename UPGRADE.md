@@ -53,7 +53,7 @@ After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 | RTK hook | Changed on update: a plain `rtk hook claude` entry in `settings.json` becomes the kit's `agent-rtk-hook`, once, with its env prefix kept. In auto mode it leaves compound commands as written. |
 | Context gate (decisions 59, 64) | Changed on update: one `PreToolUse` hook on `Agent`, `Workflow`, `Bash`, `Edit`, `Write`, `ExitPlanMode` and the session-start tool. Over 250k it refuses new agents, workflows and `agent-forge pr land` in the main session, and now also `Edit` and `Write` except on hand-off notes (state, plan, checklist, brief and the like), memory, lesson and temp files (full list: decision 64); over 100k it refuses a plan approval once per session when no question offered a fresh session; before a session start it lists the repo's worktrees. `AGENT_CONTEXT_GATE` and `AGENT_CONTEXT_PLAN` in `settings.json` `env` change the limits (0 = off). |
 
-Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders.
+Before it changes a file, bootstrap copies it to `~/.claude/backup-agent-stack-<time>/`. It keeps the newest 5 backup folders, and any that holds a skill of yours.
 
 ### Automatic update (opt-in)
 

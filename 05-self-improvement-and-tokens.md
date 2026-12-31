@@ -211,7 +211,7 @@ agent-hiccups scan: transcripts -> 26 script triggers, time lost and tokens per 
 | `agent-hiccups done <id>... [--fp A9,C7]` | mark audited, count false alarms; a unique start of the id is enough |
 | `agent-hiccups triggers` | threshold, home (G, P, GP), sessions hit, false alarms, NOISY or DEAD |
 
-Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention: newest 8 audited details per repo, live hook files 30 days. Evidence is redacted like `agent-token-usage`.
+Thresholds: `AGENT_HICCUP_<ID>=<n>` (0 turns a trigger off). Trigger list and sources: `hiccup_rules.py` `TRIGGERS`; review-only types: `skills/lesson/hiccups.md` part 3. Retention, per repo: the details of the newest 8 audited sessions, and of every session not audited yet. The index (`index.json`) keeps one row per session with its title, folder and audit mark, also after the transcript is gone; over 200 rows, the oldest audited ones with no transcript go. Live hook files: 30 days. A scan does the removing. Evidence is redacted like `agent-token-usage`.
 
 ## Reply contract eval (2026-12-07)
 
