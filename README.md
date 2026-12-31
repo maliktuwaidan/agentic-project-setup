@@ -4,6 +4,8 @@ One script sets up the server. One command per repo adds only the parts that rep
 
 The rules are written for any AI: each is a step with an ID, `In` (when), `Do` and `Check` (proof), and a reply names the steps it followed. The installer sets up Claude Code; another AI tool can read the same files at `~/.agents/agent-stack/` and the `AGENTS.md` of each repo.
 
+New here? Read [OVERVIEW.md](OVERVIEW.md) first: what the kit is, its parts, what runs when, network, data, and where to start.
+
 ## Quick start
 
 New server (normal user with `sudo` or `doas`, or root):
@@ -15,18 +17,18 @@ curl -fsSL https://raw.githubusercontent.com/maliktuwaidan/agentic-project-setup
 claude                             # log in once, then start a NEW session
 ```
 
-Tested on every PR and every week (`distro-install` workflow): Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04, Fedora, Rocky 9 and 10, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed (weekly only), Arch, Alpine 3.22+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
+Tested on every PR that touches the scripts or rules, and every week (`distro-install` workflow): Debian 12 and 13, Ubuntu 24.04 (x64, arm64) and 26.04, Fedora, Rocky 9 and 10, Amazon Linux 2023, openSUSE Leap 15.6 and Tumbleweed (weekly only), Arch, Alpine 3.22+ (x64; musl on arm64 is not supported: no tree-sitter wheels for graphify). Also as a normal user with `sudo` (Debian) and `doas` (Alpine). Other distros: install the base packages by hand (see `01-prereqs.md`), then run without `--install-prereqs`.
 
 Update an installed server (best way, roll back and the opt-in daily auto-update: [UPGRADE.md](UPGRADE.md)):
 
 ```bash
 ~/agent-stack/install.sh                 # fast-forward the kit, re-run bootstrap (idempotent)
-~/agent-stack/install.sh --auto-update   # same, and update by itself every night from now on
+~/agent-stack/install.sh --auto-update   # same, and update by itself from now on (at most once a day, while Claude is idle)
 ```
 
 Server still on Node 22: run `~/agent-stack/install.sh --install-prereqs` once. It moves the kit's Node to the pinned LTS. No Bash sandbox since decision 31: every Bash command runs with no prompt, and the agent can read every key and token on the server (owner choice).
 
-`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, allows every Bash command (no sandbox), sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--no-report` / `--report` (failure reports, on by default, kept until changed), `--private-repos` / `--no-private-repos` and `--gh-git` / `--no-gh-git` (asked once with a terminal, kept), `--no-chromium` / `--chromium` (Chromium for web e2e and Playwright MCP is required on glibc servers: install and verify fail without it; turn it off only on a server with no web repos; kept), `--no-bypass` / `--bypass` (new sessions start in bypass mode: no permission prompts and no safety check of a call; off: auto mode; never as root; kept, decision 68). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
+`install.sh` clones or updates `~/agent-stack`, then runs `bootstrap.sh`. Bootstrap installs the stack, allows every Bash command (no sandbox), sets up the secrets store (`agent-secrets`), logs in `gh` (device code, or `GH_TOKEN`), makes the kit deploy key and adds it on GitHub when `gh` is repo admin, then verifies the server and the kit repo. Flags: `--install-prereqs`, `--no-push-key` (server never sends stack lessons), `--verify`, `--auto-update` / `--no-auto-update` (daily `agent-stack-update`, kept until changed), `--token-report` / `--no-token-report` (weekly token report, off by default, kept), `--no-report` / `--report` (failure reports, on by default, kept until changed), `--private-repos` / `--no-private-repos` and `--gh-git` / `--no-gh-git` (asked once with a terminal, kept), `--no-chromium` / `--chromium` (Chromium for web e2e and Playwright MCP is required on glibc servers: install and verify fail without it; turn it off only on a server with no web repos; kept), `--no-bypass` / `--bypass` (new sessions start in bypass mode: no permission prompts and no safety check of a call; off: auto mode; never as root; kept, decision 68). Env: `WITH_RETRO=0`, `WITH_TOB=0`, `WITH_ICM=0` skip those skills. With no terminal (cloud-init, CI) set `GH_TOKEN`; nothing waits for input.
 
 Per repo:
 
@@ -81,6 +83,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 
 | File | What it is |
 |---|---|
+| `OVERVIEW.md` | The whole kit in plain words, for a first reader: parts, what runs when, network, data, how a change reaches a server |
 | `01-prereqs.md` | What the server needs |
 | `02-install.md` | What the script installs, and why |
 | `AGENTS.md` (`CLAUDE.md` is a link to it) | Rules for changing this kit. Mandatory: every instruction works for any AI, and is a step with an ID, `In`, `Do` and `Check` |
@@ -109,7 +112,13 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `wait-guard.py` + `wait_guard_procs.py` | Installed as `agent-wait-guard`: hook that refuses commands that match a process by text (`pkill -f`, `killall`), background calls that hide their exit code, and in the main session waits in the foreground; the second file is imported by the hook (`AGENT_WAIT_GUARD=0` off) |
 | `auto.py` + `auto_proof.py` + `auto_ready.py` | Installed as `agent-auto`: steps, limits and ship window of an auto build. Ships only the reviewed commit, after the whole notice stood in the conversation, the wait for its risk passed (5 min, 15 min, 1 hour) and the owner wrote nothing in any of its sessions |
 | `rtk-hook.py` | Installed as `agent-rtk-hook`: the hook in front of `rtk hook claude`; in auto mode a compound command (`&&`, `;`, a pipe, a new line) runs as written, all others get the RTK rewrite |
-| `cpu-gate.sh` | Installed as `agent-cpu-gate`: hooks that queue new agents and commands while the server is over 60% CPU, and refuse new agents at once on low memory (look, stop and cheap read commands pass, a call another kit guard refuses does not wait, a new conversation gets a busy note, holds are logged) (`AGENT_CPU_MAX`, `AGENT_MEM_MAX`); `status`; `run -- <cmd>` for heavy runs, one at a time |
+| `context-nudge.py` + `context_gate.py` | Installed as `agent-context-nudge`: hook that reminds you of a fresh session in a long conversation, stops one prompt in a very long one, and refuses new agents and edits in the main session over its limit (decisions 53, 59, 64) |
+| `secret-guard.py` + `secret_guard_args.py`, `secret_guard_settings.py`, `secret_guard_shell.py` | Installed as `agent-secret-guard`: hook that refuses a shell command that reads a protected secret file (decision 45) |
+| `call-cap.py` | Installed as `agent-call-cap`: hook that stops a subagent after 40 tool calls (decision 50) |
+| `image-fit.py` | Installed as `agent-image-fit`: hook that shrinks a big picture opened with `Read`; `crop` gives one part in full detail (decision 63) |
+| `headless-check.sh` | Installed as `agent-headless-check`: tells a test whether a headless run is possible here |
+| `.github/workflows/mirror-sync.yml` | Asks an optional Forgejo pull mirror to sync after a push to `main`; does nothing when its variable or secret is not set |
+| `cpu-gate.sh` + `lib/cpu-gate.jq` | Installed as `agent-cpu-gate`: hooks that queue new agents and commands while the server is over 60% CPU, and refuse new agents at once on low memory (look, stop and cheap read commands pass, a call another kit guard refuses does not wait, a new conversation gets a busy note, holds are logged) (`AGENT_CPU_MAX`, `AGENT_MEM_MAX`); `status`; `run -- <cmd>` for heavy runs, one at a time |
 | `mcp-share.sh` | Installed as `agent-mcp-share` (opt-in): one copy of each stdio MCP server per server behind a local bridge with a token, used by every session; `add`, `import FILE`, `rm`, `status` (decision 55) |
 | `clean.py` + `clean_git.py` + `clean_todo.py` | Installed as `agent-clean`: after `/retro`, deletes finished audited sessions and removes the merged branches they left (worktree, local, remote); plan only without `--yes`; procedure in `skills/lesson/cleanup.md` |
 | `secrets.sh` + `lib/secrets-keys.sh` | Installed as `agent-secrets`: secrets store (fnox, age), command allowlist, `run` with redaction, SSH keys in the store served by ssh-agent, exposure `scan` |

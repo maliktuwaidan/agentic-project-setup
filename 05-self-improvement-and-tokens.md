@@ -46,7 +46,7 @@ In the kit repo, triage `LESSONS-INBOX.md`: apply the fix to the kit, then move 
 
 | Learning type | Goes to | Why |
 |---|---|---|
-| Mechanical rule (banned API, import shape, file location) | `.opengrep/rules/*.yml` rule, lint rule, or CI job (keep lefthook to secrets and commit message) | A check never forgets and costs 0 tokens |
+| Mechanical rule (banned API, import shape, file location) | `.opengrep/rules/*.yml` rule, lint rule, or CI job (keep lefthook to fast checks such as file size and the commit message) | A check never forgets and costs 0 tokens |
 | Judgment rule (consistency, style of the area) | `CODING_STANDARDS.md` | Read by the reviewer only, not loaded every turn |
 | "Where is X" | one pointer line in project `CLAUDE.md` | Saves search tokens next time |
 | Decision changed | new ADR that replaces the old one | domain-modeling rule: code says what, ADR says why |

@@ -1,0 +1,150 @@
+# Overview: what agent-stack is and how it works
+
+For a reader who has never seen the kit. It gives the whole picture and links to the document that holds each detail.
+
+## In plain words
+
+An AI coding agent is a program that reads a codebase, runs commands and changes files when a person asks for it. Out of the box it has no fixed way of working: it can skip tests, print a password, start too many jobs or forget what it learned yesterday.
+
+agent-stack is a setup kit for a Linux server where such an agent works. One command installs the agent, a fixed set of tools around it, written rules, and small programs that check the agent while it works. A second command prepares one code repository. The kit is shell and Python scripts plus Markdown; it is not a service, and there is nothing to log in to.
+
+| Who | What they get |
+|---|---|
+| Server owner | The same tested setup on every server, one command to update it, a list of checks that says what is wrong |
+| Developer | An agent that plans first, writes tests, keeps files small, opens a pull request and answers in one fixed shape |
+| Kit maintainer | One repo where versions, rules and lessons from all servers come together |
+
+The installer sets up Claude Code today. The rules are written for any AI tool ([AGENTS.md](AGENTS.md)).
+
+**Know this first:** by default the agent runs every shell command with no prompt and no sandbox, so it can read every key on the server. This is the owner's choice (decisions 31 and 68 in [02-install.md](02-install.md)). Use a server and accounts where that is acceptable, and protect the main branch of your repos.
+
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| Agent | The AI program. The main session is the one you talk to; a subagent is a helper it starts for one task |
+| Session, transcript | One conversation, and the file on the server that records it |
+| Hook | A small program the agent tool runs at a fixed moment, for example before each command. It can add a hint or refuse the call |
+| Skill, plugin | Instructions the agent loads for one kind of work; a plugin is a package of skills and hooks |
+| MCP server | A helper process that gives the agent extra tools, for example a browser |
+| Forge | A site that hosts git repos and pull requests: GitHub, GitLab, Forgejo and others |
+| Pin | The exact version the kit installs, with a checksum where there is one |
+| Lesson | A short note about a mistake or surprise, later turned into a rule or a check |
+| Decision N | A numbered choice with its reason, in [02-install.md](02-install.md) |
+
+## The parts
+
+| Part | Where in this repo | What it does |
+|---|---|---|
+| Installer | `install.sh`, `bootstrap.sh`, `lib/bootstrap-*.sh` | Clones or updates the kit, installs tools, plugins, skills, rules, hooks and settings, then checks the result |
+| Rules | `03*.md`, `output-styles/`, `tools/` | What the agent must do, as numbered steps |
+| Skills and agents | `skills/`, `agents/` | Extra instructions for lessons and token cost; a small helper agent |
+| Guards and helpers | the `.py` and `.sh` files in the root | Installed as `agent-*` commands; many of them run as hooks |
+| Repo setup | `project-init.sh`, `lib/init-*.sh`, `project-template/` | Adds docs, git hooks and CI to one repository, only the parts it needs |
+| Tests | `tests/`, `.github/workflows/distro-install.yml` | Behavior tests, and a real install on each supported Linux distribution |
+
+The README lists [every file](README.md#files) and [every third-party tool](README.md#the-stack).
+
+## What is installed where
+
+Everything goes into the home folder of one user. Only the packages of the Linux distribution need root.
+
+| Place on the server | Content |
+|---|---|
+| `~/agent-stack` | The clone of this repo. Updates run from it |
+| `~/.local/bin` | Tools and the `agent-*` commands |
+| `~/.local/share/agent-stack` | Node, copies of the kit scripts, source caches |
+| `~/.claude` | Settings, hooks, plugins, skills and rules of Claude Code. Your own lines and settings are kept |
+| `~/.agents/agent-stack` | Link to the rule files, for other AI tools |
+| `~/.config/agent-stack`, `~/.config/fnox` | Your saved answers, and the secrets store |
+| `~/.local/state/agent-stack` | Logs, reports and counters |
+| Each prepared repo | `.agent-stack.json` (which parts are on), docs, `lefthook.yml`, CI files ([full list](project-template/PROJECT-SETUP.md)) |
+
+Install steps in order: [02-install.md](02-install.md#server-bootstrapsh-step-order).
+
+## What runs when
+
+| Moment | What runs | Can it stop the agent? |
+|---|---|---|
+| A session starts | The rules are loaded | no |
+| You send a message | A reminder when the conversation is long; a busy note when the server is full | Only a very long conversation, once |
+| Before a command, edit or new agent | Guards for secret files, for full CPU or memory, for bad waits, for too long conversations, and for a subagent's number of calls | yes |
+| After a tool call | Big pictures are made smaller; a reminder in a long conversation | no |
+| A git commit in a prepared repo | File size and commit message checks | yes |
+| A git push in a web repo | Browser tests, when web files changed | yes |
+| Every hour, only when you turned it on | `agent-stack-update`: at most one update a day, only while the agent is idle | no |
+| Every week, only when you turned it on | `agent-token-usage`: a local report of where tokens went | no |
+| Every 3 days, in a prepared GitHub repo | Security scan in CI | It blocks a deploy that calls `scripts/security-gate.sh` |
+
+All hooks, their limits and how to switch each one off: [hook map](02-install.md#hook-map-after-install).
+
+## How one task flows
+
+1. You ask. The agent looks at the code and states what the change touches.
+2. Small work gets a short plan. Big or risky work gets questions first, and written decisions.
+3. After your approval the agent writes tests and code, often with several subagents.
+4. It opens a pull request. The checks of the repo run.
+5. It merges when the checks are green, or leaves that to you: your choice per repo (`.merge.policy`).
+6. Lessons are collected. When you type `/retro` they become rules or checks, and finished sessions and merged branches are removed.
+
+Hands-off building and shipping after one approval exists, and is off by default (decision 71).
+
+## What it talks to over the network
+
+| Connection | When | Credential |
+|---|---|---|
+| Download sites and package registries ([list](01-prereqs.md)) | install and update | none |
+| The kit repo on GitHub, read | install, update, checks | none |
+| The kit repo on GitHub, push of lesson branches | when you push them | a deploy key per server |
+| GitHub issues of the kit repo | a failed install or update, when `gh` is logged in. The summary has no logs; names and token-like values are removed, but the issue is public. Off: `--no-report` | your `gh` login |
+| The forge of each repo | push, pull requests, merges | deploy key, token or `gh` login, per repo |
+| The AI provider | always while the agent works: your prompts and the files it reads go there. This is the agent tool, not the kit | your account or API key |
+| Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only | a local token |
+
+The kit opens no port to the outside and needs no inbound connection. When a download fails or its checksum is wrong, the install stops. When the kit repo cannot be reached, the installed setup keeps working.
+
+## Data and secrets
+
+| Data | Where | Kept how long |
+|---|---|---|
+| Secrets | Encrypted store in `~/.config/fnox` and `~/.config/agent-stack/secrets` | until you remove them |
+| Key of the store | `~/.config/fnox/agent-stack-ed25519` | **The kit makes no backup.** Copy the key and the store offline: without the key all values are lost |
+| Transcripts | `~/.claude/projects`, written by the agent tool. The audits read them on the server | `/retro` deletes finished, audited sessions |
+| Your settings before a change | `~/.claude/backup-agent-stack-<time>` | the newest 5, and any that holds a skill of yours |
+| Lessons | `docs/lessons/` in each repo; for the kit an inbox in `~/.claude/agent-stack` | the kit's are committed to this public repo after review |
+
+There is no database and no central server. Secrets are given to one command at a time with `agent-secrets run`, and the values are removed from its output. That keeps them out of repos and transcripts; it does not hide them from an agent that looks for them. Details: [secrets](02-install.md#secrets-agent-secrets).
+
+## How a change reaches a server
+
+1. A maintainer opens a pull request to `main` ([rules](AGENTS.md)).
+2. The `gate` check must be green. It covers lint, the behavior tests and the test installs.
+3. The squash merge is the release. There are no version tags: a server's version is the commit of its `~/agent-stack`.
+4. A server takes it when its owner runs `~/agent-stack/install.sh`, or by itself within about a day with auto-update on.
+5. The installer ends with the server checks. `~/agent-stack/bootstrap.sh --verify` runs them again at any time.
+6. A bad version is undone with the [roll back steps](UPGRADE.md#roll-back).
+
+Repos do not change with a server update: run `agent-project-init` in the repo again. How to raise a pin: [UPGRADE.md](UPGRADE.md#bump-pins).
+
+## Where to start
+
+| You want to | Read or do |
+|---|---|
+| Set up a server | [01-prereqs.md](01-prereqs.md), then the README [quick start](README.md#quick-start) |
+| Choose the options | [RECOMMENDATIONS.md](RECOMMENDATIONS.md) |
+| Prepare a repo | `agent-project-init --dry-run` in it, then [PROJECT-SETUP.md](project-template/PROJECT-SETUP.md) |
+| Update or go back | [UPGRADE.md](UPGRADE.md) |
+| Fix a failed check | [04-verify.md](04-verify.md) |
+| Understand a choice | Decisions in [02-install.md](02-install.md#decisions-taken), overlaps in [06-components.md](06-components.md) |
+| Lower the token cost | [05-self-improvement-and-tokens.md](05-self-improvement-and-tokens.md) |
+| Change the kit | [AGENTS.md](AGENTS.md), then run the tests it names. Try it in a container first: [04-verify.md](04-verify.md#d-distro-install-tests-kit-changes) |
+| Report a problem | An issue on the kit repo, without private data |
+
+`LESSONS-LOG.md` is history. Retired decisions stay in the table with a note.
+
+## What does not apply
+
+- No web page, API, database, staging or production environment: the kit is files on a server.
+- No Windows or macOS install: Linux only ([supported systems](01-prereqs.md)).
+- No uninstall command. The backup folders hold your earlier settings.
+- No license file is in the repo.

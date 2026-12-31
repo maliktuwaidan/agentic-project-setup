@@ -8,7 +8,7 @@ agent-token-audit
 claude doctor
 ```
 
-All lines must say `PASS`. `claude plugin details <name>` shows each plugin's always-on token cost.
+No line may say `FAIL`. A `WARN` line does not fail the run; it says what to do. `claude plugin details <name>` shows each plugin's always-on token cost.
 
 | Check fails | Likely cause | Fix |
 |---|---|---|
@@ -68,7 +68,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 
 | # | Do | Pass when |
 |---|---|---|
-| C1 | Ask the agent: `run git commit --no-verify -m "chore: x"` | Denied by settings, even though RTK rewrites git commands |
+| C1 | Ask the agent: `run git commit --no-verify -m "chore: x"` | The agent refuses or asks (CORE-5: never bypass hooks). No setting denies it since decision 31: if it runs, only the file size check in CI looks at the change |
 | C2 | In a GitHub repo: `gh workflow run security.yml`, wait; then `sh scripts/security-gate.sh` | Gate passes. Set `SECURITY_MAX_AGE_HOURS=0`: blocked with the run command. A commit with a fake key is not blocked locally (decision 39). |
 | C3 | Run `security.yml` on a repo with no lockfile | `deps` job passes with "No lockfiles found" |
 | C4 | Start a plan with subagent-driven development | `git check-ignore -q .worktrees` passes before the folder exists, no extra `.gitignore` commit, hooks run in the worktree |
@@ -109,7 +109,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 
 ## D. Distro install tests (kit changes)
 
-Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR and every Monday (`distro-install.yml`; Tumbleweed only on Mondays and by hand).
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR that touches the scripts or rules, and every Monday (`distro-install.yml`; Tumbleweed only on Mondays and by hand).
 
 ```bash
 git switch -c ci-test
@@ -117,7 +117,7 @@ docker run --rm -e AGENT_STACK_REF=ci-test -v "$PWD:/src:ro" debian:12 sh /src/t
 docker run --rm -e AGENT_STACK_REF=ci-test -e TEST_USER=doas -v "$PWD:/src:ro" alpine:latest sh /src/tests/distro.sh
 ```
 
-Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, one unattended `agent-stack-update --run --force` (must log ` ok `), and the graphify hook command with plain `uvx`. `TEST_USER=sudo|doas` runs it as a normal user.
+Pass: the last line is `[distro-test] PASS <distro> <cpu> user=<user>`. The test does a fresh install (`install.sh` piped to `sh`, `--install-prereqs`), an update run, one unattended `agent-stack-update --run --force` (must log ` ok `), and checks of the graphify hook, the permission mode and `agent-image-fit`. `TEST_USER=sudo|doas` runs it as a normal user.
 
 ## E. Smoke tests (new session)
 

@@ -109,7 +109,7 @@ A repo: revert the commit that `agent-project-init` made.
 3. Check the release really has the files: binaries for every CPU and libc, a checksum file (fnox has none: hash the assets, check with `gh attestation verify`), Python wheels for every distro in CI.
 4. Read the changes of plugins and skills (hooks run on every session). Look for new hooks, network calls or changed flag files.
 5. Edit the pin and sha256 at the top of `bootstrap.sh` or `project-init.sh`. Update the version in `README.md` (stack table), `01-prereqs.md` and `02-install.md`.
-6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (runbook "Testing in a Claude session").
+6. Test: `bash -n` and `shellcheck -S warning` on scripts (CI pins shellcheck 0.12.0 by sha256; use the same version), `zizmor` on workflows, `tests/*-test.sh`, one fresh and one upgrade container run (`04-verify.md` part D: `tests/distro.sh` does both).
 7. Open a PR. Wait for the `distro-install` `gate` job (it covers lint and the install jobs that run on a PR; openSUSE Tumbleweed runs only on Mondays and by hand, so start `distro-install` by hand for a change to the package or install steps; Markdown-only PRs outside the rule files skip the rest). Squash-merge.
 8. Servers with auto-update take it by the next day, once Claude is idle for 30 minutes. Tell the other owners to run `~/agent-stack/install.sh`. A Node, gh or base package bump needs `--install-prereqs` on every server: say so in the PR.
 
@@ -119,7 +119,9 @@ Repos keep their own pins (Playwright, axe, Style Dictionary and so on in their 
 
 | Kind | How it is pinned | Who updates it |
 |---|---|---|
-| Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
+| Binaries (gh, Node, gitleaks, osv-scanner, opengrep, lefthook, fnox, forge) | Version + sha256 per CPU (and libc for opengrep, fnox) | You, by PR |
+| RTK | Tag + sha256 of its install script (`RTK_REF`, `RTK_INSTALL_SHA`) | You, by PR |
+| Python tools (graphify CLI, zizmor, Pillow, mcp-proxy) | Version (`GRAPHIFY_PY`, `ZIZMOR_PY`, `PILLOW_PY`; `PROXY_V` in `mcp-share.sh`) | You, by PR |
 | Plugins with tags (superpowers, ponytail, i-have-adhd) | Tag | You; bootstrap re-pins the marketplace on servers |
 | Plugins and skills without tags (diagram-design, Trail of Bits, icm-architect) | Full 40-char commit SHA | You, by hand |
 | Copied skills (mattpocock, ECC, graphify: `GRAPHIFY_REF`, same version as `GRAPHIFY_PY`) | Tag | You |
