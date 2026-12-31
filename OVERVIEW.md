@@ -103,8 +103,9 @@ Hands-off building and shipping after one approval exists, and is off by default
 | Connection | When | Credential |
 |---|---|---|
 | Download sites and package registries ([list](01-prereqs.md)) | install and update | none |
-| The kit repo on GitHub, read | install, update, checks | none |
-| The kit repo on GitHub, push of lesson branches | when you push them | a deploy key per server |
+| The kit repo on GitHub, read | install, update, checks. The checks also read the state of its mirror job when `gh` is logged in | none; your `gh` login for the mirror job |
+| The kit repo on GitHub, deploy key | install adds this server's key, with write access, when your `gh` login is admin of the repo. Off: `--no-push-key` | your `gh` login |
+| The kit repo on GitHub, push over SSH | when you push lesson branches; on a server that has the key, each install, update and check also tests it with a dry run that sends nothing | the deploy key of this server |
 | GitHub issues of the kit repo | a failed install or update, when `gh` is logged in. The summary has no logs; names and token-like values are removed, but the issue is public. Off: `--no-report` | your `gh` login |
 | The forge of each repo | push, pull requests, merges | deploy key, token or `gh` login, per repo |
 | The AI provider | always while the agent works: your prompts and the files it reads go there. This is the agent tool, not the kit | your account or API key |

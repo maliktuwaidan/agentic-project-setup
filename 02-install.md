@@ -86,7 +86,8 @@ Not in these three folders. Copy them too, or make them again:
 | File | Holds | Without a copy |
 |---|---|---|
 | `~/.claude/agent-stack/lessons-inbox.md` | kit lessons not sent yet | lost. Before a move, `agent-lessons stack-sync` puts them on a branch of the kit clone; push that branch |
-| `~/.config/agent-stack/repos/*.json` | repo access records: names of keys and tokens, no values | run `agent-repo-access setup` in each repo. A new clone needs this anyway: it sets the git settings of the clone |
+| `~/.config/agent-stack/repos/*.json` | repo access records: names of keys and tokens, no values | run `agent-repo-access setup` in each repo. A new clone needs this anyway: it sets the git settings of the clone. A repo with private dependencies: also `agent-repo-access deps`, with or without a copy; it sets the git helper in your global git config |
+| other files in `~/.config/agent-stack`, such as `bypass` and `report` | the install choices you made with flags | the defaults come back: new sessions start in bypass mode, also when your restored settings say `auto`, and failure reports are public issues again. Give your flags to the first install again, for example `--no-bypass --no-report` ([all flags](README.md#quick-start)) |
 | `servers.json` and `port` in `~/.config/agent-stack/mcp-share` | the shared MCP servers, and the port that `.mcp.json` entries name. `servers.json` can hold `env` values in plain text: keep it as safe as the store | add each server again with `agent-mcp-share add`. With a copy: put both back (mode 600), then `agent-mcp-share start`; it makes a new token |
 
 Your own Claude Code settings and skills, transcripts, git identity and `gh` login are also outside these folders.
