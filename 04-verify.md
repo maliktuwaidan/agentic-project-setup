@@ -5,7 +5,7 @@
 In this order; stop when the cause is found.
 
 1. `~/agent-stack/bootstrap.sh --verify`: read each `FAIL` and `WARN` line, then the tables in part A.
-2. An install or update failed: read its last lines (a run by hand writes no log), then `agent-stack-report show`. Auto-update: `agent-stack-update --status`, then `update.log`.
+2. An install or update failed: read its last lines (a run by hand writes no log), then `agent-stack-report show`. It says `no waiting reports` when the report was sent: the run then printed `failure reported: <issue URL>`, and the summary is in that issue. Auto-update: `agent-stack-update --status`, then `update.log`.
 3. A call of the agent was refused: the message names the reason. Which hook, its limit and how to switch it off: [hook map](02-install.md#hook-map-after-install).
 4. One part fails: `agent-secrets doctor` (secrets), `agent-repo-access check` in the repo (push, pull requests), `agent-mcp-share status` (shared MCP servers), `claude doctor` (the agent tool).
 5. It began with an update: [roll back](UPGRADE.md#roll-back).
@@ -24,6 +24,14 @@ Paths without a folder are in `~/.local/state/agent-stack/`.
 | `hiccups/` | session audit details | [05, part D](05-self-improvement-and-tokens.md#d-hiccup-audit-decision-38) |
 | `agent-calls/` | number of calls per subagent | 7 days |
 | `clean/removed.log` | each session cleanup and removed branch, with its commit | not cut |
+| `clean/branches.json` | per repo, branches of deleted sessions that `agent-clean branches` still has to check | a repo's row goes when it has none left |
+| `desktop-sessions.json` | the desktop app's session list, as handed over in `/retro` | the last one; ignored after 1 hour |
+| `auto/<repo>-<hash>/<feature>.json`, `.lock` | state of each auto build | not removed |
+| `installed-sha` | kit commit of the last install | the last one |
+| `cpu-last` | last CPU reading of the CPU gate | the last one |
+| `update.lock`, `land/*.lock` | locks: one update, one merge per pull request at a time | not removed |
+| `ssh-agent.sock` | socket of the kit's ssh-agent, no key in it | made again when the agent is gone |
+| `~/.local/state/agent-context-nudge/` | small marker files per session: which reminders and refusals it had | not removed, except `.step` files when a conversation is short again |
 | `journalctl --user -u agent-mcp-share.service` | shared MCP bridge under systemd | as your journal is set |
 | `~/.config/agent-stack/mcp-share/bridge.log` | shared MCP bridge without systemd | not cut |
 | `~/.claude/projects/` | transcripts of the agent tool | [data table](OVERVIEW.md#data-and-secrets) |
@@ -137,7 +145,7 @@ Second run of `agent-project-init --yes` must write 0 items.
 
 ## D. Distro install tests (kit changes)
 
-Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR that touches the scripts or rules, and every Monday (`distro-install.yml`; Tumbleweed only on Mondays and by hand).
+Run after any change to `install.sh` or `bootstrap.sh`. CI runs the same on every PR and every push to `main` that touches the scripts or rules, and every Monday (`distro-install.yml`; Tumbleweed only on Mondays and by hand).
 
 ```bash
 git switch -c ci-test

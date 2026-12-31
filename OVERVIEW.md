@@ -63,7 +63,7 @@ Everything goes into the home folder of one user. Only the packages of the Linux
 | `~/.claude` | Settings, hooks, plugins, skills and rules of Claude Code. Your own lines and settings are kept |
 | `~/.agents/agent-stack` | Link to the rule files, for other AI tools |
 | `~/.config/agent-stack`, `~/.config/fnox` | Your saved answers, and the secrets store |
-| `~/.local/state/agent-stack` | Logs, reports and counters |
+| `~/.local/state/agent-stack`, `~/.local/state/agent-context-nudge` | Logs, reports and counters |
 | Each prepared repo | `.agent-stack.json` (which parts are on), docs, `lefthook.yml`, CI files ([full list](project-template/PROJECT-SETUP.md)) |
 
 Install steps in order: [02-install.md](02-install.md#server-bootstrapsh-step-order).
@@ -80,7 +80,7 @@ Install steps in order: [02-install.md](02-install.md#server-bootstrapsh-step-or
 | A git push in a web repo | Browser tests, when web files changed | yes |
 | Every hour, only when you turned it on | `agent-stack-update`: at most one update a day, only while the agent is idle | no |
 | Every week, only when you turned it on | `agent-token-usage`: a local report of where tokens went | no |
-| Every 3 days, in a prepared GitHub repo | Security scan in CI | It blocks a deploy that calls `scripts/security-gate.sh` |
+| Every 3 days, in a prepared GitHub repo | Security scan in CI, and the `ci` workflow ([when each job runs](project-template/PROJECT-SETUP.md#when-the-workflows-run)) | The scan blocks a deploy that calls `scripts/security-gate.sh` |
 
 All hooks, their limits and how to switch each one off: [hook map](02-install.md#hook-map-after-install).
 
@@ -105,7 +105,9 @@ Hands-off building and shipping after one approval exists, and is off by default
 | GitHub issues of the kit repo | a failed install or update, when `gh` is logged in. The summary has no logs; names and token-like values are removed, but the issue is public. Off: `--no-report` | your `gh` login |
 | The forge of each repo | push, pull requests, merges | deploy key, token or `gh` login, per repo |
 | The AI provider | always while the agent works: your prompts and the files it reads go there. This is the agent tool, not the kit | your account or API key |
-| Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only ([service and port](02-install.md#shared-mcp-bridge-service-and-port)) | a local token |
+| Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only ([service and port](02-install.md#shared-mcp-bridge-service-and-port)) | [a local token](02-install.md#shared-mcp-bridge-service-and-port) |
+| MCP servers in a prepared repo's `.mcp.json`: Playwright (web repos) and context7 (only with `--with context7`) | `npx` gets the pinned package from npm when the agent tool starts the server. Playwright then opens the pages the agent asks for; context7 looks up library docs online | the kit sets none |
+| Forgejo mirror of the kit repo (CI of the kit repo, not your server) | a push to `main`: `mirror-sync.yml` asks the mirror to sync | repo secret `FORGEJO_TOKEN` ([setup](02-install.md#secrets-agent-secrets)) |
 
 The kit opens no port to the outside and needs no inbound connection.
 
@@ -115,6 +117,8 @@ The kit opens no port to the outside and needs no inbound connection.
 | GitHub, for the kit repo | The installed setup keeps working. `install.sh` stops; auto-update skips and tries again an hour later; failure reports wait on the server |
 | The forge of a repo | Work and commits on the server go on. Push, pull requests and merges fail: do them again when it is back |
 | The AI provider | The agent cannot answer. The kit sets up no second provider |
+| npm or the service behind an MCP server | That server's tools do not work. The kit sets up no replacement |
+| The Forgejo mirror | The `mirror-sync` job tries again up to 3 times, then fails. The mirror still syncs on its own schedule |
 
 ## Data and secrets
 
@@ -122,6 +126,7 @@ The kit opens no port to the outside and needs no inbound connection.
 |---|---|---|---|
 | Secrets | Encrypted store in `~/.config/fnox` and `~/.config/agent-stack/secrets` | can be | until you remove them |
 | Key of the store | `~/.config/fnox/agent-stack-ed25519` | no | **The kit makes no backup:** [copy key and store offline](02-install.md#back-up-and-restore-the-store) |
+| Token of the shared MCP bridge | Plain text, not in the store: `~/.config/agent-stack/mcp-share/token` and `env` in `~/.claude/settings.json`, both mode 600 | no | until you [rotate it](02-install.md#shared-mcp-bridge-service-and-port) |
 | Transcripts | `~/.claude/projects`, written by the agent tool. The audits read them on the server | yes: all you type, and the files the agent reads | `/retro` deletes finished, audited sessions |
 | Audit details, logs, counters | `~/.local/state/agent-stack` | can be: audit details hold short pieces of transcripts. Token-like values are masked, names are not | [per file](04-verify.md#logs-and-reports) |
 | Failure reports | the same folder, then a public issue | your `gh` account is shown; user and host name are removed | on the server until sent |

@@ -44,6 +44,18 @@ Forge: detected once and kept in `.agent-stack.json` (`forge`): first by folder 
 | `mobsf` | `--with mobsf` (needs `mobile`) | `docs/security/MOBSF.md` runbook |
 | `context7` | `--with context7` | context7 MCP in `.mcp.json` |
 
+## When the workflows run
+
+GitHub only. Times are UTC; "every 3 days" is day 1, 4, 7 and so on of each month.
+
+| Workflow | Jobs | Runs |
+|---|---|---|
+| `ci.yml` | `size`, `tokens` (`brands`) | pull requests, pushes to the default branch, every 3 days at 03:41, by hand |
+| `ci.yml` | `api-contract` (`api`) | the same, but not on pull requests. It does nothing until the repo variable `STAGING_URL` is set |
+| `ci.yml` | `e2e` (`web`) | every 3 days at 03:41, by hand |
+| `security.yml` | `secrets`, `sast`, `deps`, `workflows`, `image` (`container`) | every 3 days at 02:17, by hand |
+| `release.yml` | `release-please` | pushes to the default branch |
+
 ## After the script
 
 1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.

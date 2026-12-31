@@ -63,7 +63,7 @@ What still stops a bad action: branch protection on the forge (PR, linear histor
 
 `run` refuses when a secret has no allowed command that matches, never loads a `fnox.toml` from the repo, and passes only the `--only` secrets. Redaction covers piped output only; a command can transform a value, so allowlist exact commands. With no sandbox (decision 31) an agent that looks for a value can find it: the store keeps values encrypted at rest and out of repos, ssh-agent keeps SSH keys usable without reading them, and `scan` warns when a value shows up.
 
-The kit repo's own CI: `mirror-sync.yml` uses the repo secret `FORGEJO_TOKEN` (Forgejo token, scope `write:repository`) and the repo variable `FORGEJO_REPO_API`. Without either it does nothing.
+The kit repo's own CI: `mirror-sync.yml` uses the repo secret `FORGEJO_TOKEN` (Forgejo token, scope `write:repository`) and the repo variable `FORGEJO_REPO_API`. Without either it does nothing. When the request fails: [OVERVIEW](OVERVIEW.md#what-it-talks-to-over-the-network).
 
 ### Back up and restore the store
 
@@ -80,6 +80,16 @@ Restore:
 1. Put the three folders back in the same places, best before the first install on that server. Later also works, but it replaces the store that is there: values added to that one are lost.
 2. Run `agent-secrets init` (the installer runs it too). It keeps a key and a store that exist, and sets the file modes.
 3. Run `agent-secrets doctor`, also once in each repo with its own secrets. It must say `all stored secrets decrypt`.
+
+Not in these three folders. Copy them too, or make them again:
+
+| File | Holds | Without a copy |
+|---|---|---|
+| `~/.claude/agent-stack/lessons-inbox.md` | kit lessons not sent yet | lost. Before a move, `agent-lessons stack-sync` puts them on a branch of the kit clone; push that branch |
+| `~/.config/agent-stack/repos/*.json` | repo access records: names of keys and tokens, no values | run `agent-repo-access setup` in each repo. A new clone needs this anyway: it sets the git settings of the clone |
+| `servers.json` and `port` in `~/.config/agent-stack/mcp-share` | the shared MCP servers, and the port that `.mcp.json` entries name. `servers.json` can hold `env` values in plain text: keep it as safe as the store | add each server again with `agent-mcp-share add`. With a copy: put both back (mode 600), then `agent-mcp-share start`; it makes a new token |
+
+Your own Claude Code settings and skills, transcripts, git identity and `gh` login are also outside these folders.
 
 ### Rotate a secret or the store key
 
@@ -206,6 +216,16 @@ Only when you added a server with `agent-mcp-share` (decision 55).
 | Service | systemd user unit `agent-mcp-share.service`; with no systemd user session a cron `@reboot` line, or a plain background process |
 | Address | `127.0.0.1` only. The port is the first free one from 8930 to 8959, chosen once and kept in `~/.config/agent-stack/mcp-share/port` |
 | Status | `agent-mcp-share status`; logs: [04-verify.md](04-verify.md#logs-and-reports) |
+| Token | Made on first use, plain text, outside the secrets store: `~/.config/agent-stack/mcp-share/token` and `env.AGENT_MCP_SHARE_TOKEN` in `~/.claude/settings.json`, both mode 600. Whoever has it and can reach `127.0.0.1` on the server can use the shared servers |
+
+There is no rotate command. To rotate the token, delete its file and restart, in your own terminal:
+
+```bash
+rm ~/.config/agent-stack/mcp-share/token
+agent-mcp-share restart
+```
+
+The restart makes a new token, writes it to both places and starts the bridge with it. Then start your open agent sessions again: they can still have the old token.
 
 ## Hook map after install
 
