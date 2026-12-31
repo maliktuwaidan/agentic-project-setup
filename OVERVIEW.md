@@ -80,7 +80,9 @@ Install steps in order: [02-install.md](02-install.md#server-bootstrapsh-step-or
 | A git push in a web repo | Browser tests, when web files changed | yes |
 | Every hour, only when you turned it on | `agent-stack-update`: at most one update a day, only while the agent is idle | no |
 | Every week, only when you turned it on | `agent-token-usage`: a local report of where tokens went | no |
+| The server starts, only when you shared an MCP server | The [shared MCP bridge](02-install.md#shared-mcp-bridge-service-and-port) | no |
 | Every 3 days, in a prepared GitHub repo | Security scan in CI, and the `ci` workflow ([when each job runs](project-template/PROJECT-SETUP.md#when-the-workflows-run)) | The scan blocks a deploy that calls `scripts/security-gate.sh` |
+| In the kit's own repo, not on your server | Test installs on each distro ([when](04-verify.md#d-distro-install-tests-kit-changes)); a mirror sync after each push to `main` | A red `gate` blocks the merge |
 
 All hooks, their limits and how to switch each one off: [hook map](02-install.md#hook-map-after-install).
 
@@ -107,6 +109,8 @@ Hands-off building and shipping after one approval exists, and is off by default
 | The AI provider | always while the agent works: your prompts and the files it reads go there. This is the agent tool, not the kit | your account or API key |
 | Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only ([service and port](02-install.md#shared-mcp-bridge-service-and-port)) | [a local token](02-install.md#shared-mcp-bridge-service-and-port) |
 | MCP servers in a prepared repo's `.mcp.json`: Playwright (web repos) and context7 (only with `--with context7`) | `npx` gets the pinned package from npm when the agent tool starts the server. Playwright then opens the pages the agent asks for; context7 looks up library docs online | the kit sets none |
+| Security data: osv.dev and deps.dev (known holes in dependencies), semgrep.dev (scan rules) | the security scan in a prepared GitHub repo's CI, and on the server when the agent runs `osv-scanner` or `opengrep`. Package names and versions go to osv.dev | none |
+| Renovate, a GitHub app you install on a prepared repo | on its own schedule it reads the repo and opens pull requests for updates | the app's access to that repo, given on GitHub |
 | Forgejo mirror of the kit repo (CI of the kit repo, not your server) | a push to `main`: `mirror-sync.yml` asks the mirror to sync | repo secret `FORGEJO_TOKEN` ([setup](02-install.md#secrets-agent-secrets)) |
 
 The kit opens no port to the outside and needs no inbound connection.
@@ -118,6 +122,8 @@ The kit opens no port to the outside and needs no inbound connection.
 | The forge of a repo | Work and commits on the server go on. Push, pull requests and merges fail: do them again when it is back |
 | The AI provider | The agent cannot answer. The kit sets up no second provider |
 | npm or the service behind an MCP server | That server's tools do not work. The kit sets up no replacement |
+| The security data sites | The scan job fails. A deploy that calls `scripts/security-gate.sh` is blocked until a scan passes: run `security.yml` again |
+| Renovate | No update pull requests. Nothing else stops |
 | The Forgejo mirror | The `mirror-sync` job tries again up to 3 times, then fails. The mirror still syncs on its own schedule |
 
 ## Data and secrets
@@ -127,6 +133,8 @@ The kit opens no port to the outside and needs no inbound connection.
 | Secrets | Encrypted store in `~/.config/fnox` and `~/.config/agent-stack/secrets` | can be | until you remove them |
 | Key of the store | `~/.config/fnox/agent-stack-ed25519` | no | **The kit makes no backup:** [copy key and store offline](02-install.md#back-up-and-restore-the-store) |
 | Token of the shared MCP bridge | Plain text, not in the store: `~/.config/agent-stack/mcp-share/token` and `env` in `~/.claude/settings.json`, both mode 600 | no | until you [rotate it](02-install.md#shared-mcp-bridge-service-and-port) |
+| Logins of `gh` and the agent tool | Not in the store: `gh` in `~/.config/gh` or the system keyring, the agent tool in `~/.claude/.credentials.json` | your account names | until you log out ([renew them](02-install.md#rotate-a-secret-or-the-store-key)) |
+| Command history of RTK, the tool that shortens command output | `~/.local/share/rtk`: `history.db` holds the agent's shell commands, `recall.db` the full output of shortened ones. The exposure scan does not look there | yes: all that a command or its output shows | RTK's defaults: commands 90 days; outputs 30 days, at most 200. `rtk config` shows yours |
 | Transcripts | `~/.claude/projects`, written by the agent tool. The audits read them on the server | yes: all you type, and the files the agent reads | `/retro` deletes finished, audited sessions |
 | Audit details, logs, counters | `~/.local/state/agent-stack` | can be: audit details hold short pieces of transcripts. Token-like values are masked, names are not | [per file](04-verify.md#logs-and-reports) |
 | Failure reports | the same folder, then a public issue | your `gh` account is shown; user and host name are removed | on the server until sent |

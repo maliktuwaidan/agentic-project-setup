@@ -56,6 +56,8 @@ GitHub only. Times are UTC; "every 3 days" is day 1, 4, 7 and so on of each mont
 | `security.yml` | `secrets`, `sast`, `deps`, `workflows`, `image` (`container`) | every 3 days at 02:17, by hand |
 | `release.yml` | `release-please` | pushes to the default branch |
 
+Renovate is no workflow: the app runs on its own schedule, as `renovate.json` allows. It opens a pull request per update.
+
 ## After the script
 
 1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.

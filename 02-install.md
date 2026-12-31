@@ -57,7 +57,7 @@ What still stops a bad action: branch protection on the forge (PR, linear histor
 | SSH keys | `ssh-new NAME [--global] [--replace]` (new key; `--replace` rotates and drops the old key from the agent), `ssh-import NAME FILE` (moves a plain key file in, deletes the file), `ssh-pub NAME`, `ssh-load NAME`, `ssh NAME [args]` (for `core.sshCommand`). The private key lives only in the store; one ssh-agent per user (`~/.local/state/agent-stack/ssh-agent.sock`, no time limit) serves it; on disk only `~/.ssh/agent-stack/<global or host__owner__repo>/NAME.pub`. |
 | Kit deploy key | `SSH_AGENT_STACK_KIT` (global). `agent-lessons push-key` moves an old `~/.ssh/agent-stack-kit` into the store and sets `core.sshCommand 'agent-secrets ssh SSH_AGENT_STACK_KIT'` in the kit clone. |
 | Agent | `agent-secrets run --only NAME -- CMD`, `list`, `doctor`, `ci-check`, `scan` |
-| Exposure scan | `agent-secrets scan` (also in every verify, so every update and nightly run): looks for each stored value (its last longest line, 12+ chars) in `~/.claude` (not `plugins`), shell history, `~/.local/state/agent-stack` and `AGENT_SECRETS_SCAN_PATHS`. Prints names and files, never values. Warn only (exit 3): rotate what it finds. |
+| Exposure scan | `agent-secrets scan` (also in every verify, so at the end of each install and update): looks for each stored value (its last longest line, 12+ chars) in `~/.claude` (not `plugins`), shell history, `~/.local/state/agent-stack` and `AGENT_SECRETS_SCAN_PATHS`. Prints names and files, never values. Warn only (exit 3): rotate what it finds. |
 | MCP server with a key | `.mcp.json`: `"command": "agent-secrets", "args": ["run", "--only", "KEY", "--", "npx", "-y", "<server>@<version>"]`, plus `agent-secrets allow KEY 'npx -y <server>@<version>' --global` |
 | CI | no sync. Owner sets GitHub secrets; `.agent-stack.json` `.secrets.ci` lists the names, `agent-secrets ci-check` compares. |
 
@@ -93,7 +93,17 @@ Your own Claude Code settings and skills, transcripts, git identity and `gh` log
 
 ### Rotate a secret or the store key
 
-A secret: make the new value at its source, run `agent-secrets set NAME` with the same scope (`--global` or in the repo), then end the old value at the source. The allowed commands stay. An SSH key: `agent-secrets ssh-new NAME --replace`, then swap the public key on the forge. Repo access tokens and keys: `agent-repo-access rotate`.
+A secret: make the new value at its source, run `agent-secrets set NAME` with the same scope (`--global` or in the repo), then end the old value at the source. The allowed commands stay. An SSH key: `agent-secrets ssh-new NAME --replace`, then swap the public key on the forge.
+
+| Other key or login | How to replace it |
+|---|---|
+| Push key or push token of a repo | `agent-repo-access rotate` in the repo, then delete the old one on the forge. With push auth `ssh` it replaces only the deploy key |
+| Token for pull requests, in a repo with push auth `ssh` | `agent-secrets set FORGE_TOKEN --repo` (github.com: `GH_TOKEN`) |
+| Read token for private dependencies | `agent-secrets set GIT_TOKEN_<HOST> --global` |
+| `gh` login | `gh auth logout`, then `gh auth login`. A token you made yourself: also delete it on GitHub |
+| Login of the agent tool | `claude auth logout`, then `claude auth login`. An API key: replace it in your shell profile and at the provider |
+| `FORGEJO_TOKEN` of the kit repo's CI | a new token on the Forgejo server, `gh secret set FORGEJO_TOKEN` for the kit repo, then delete the old token |
+| Token of the shared MCP bridge | [delete its file and restart](#shared-mcp-bridge-service-and-port) |
 
 The store key has no rotate command. Do it by hand, in a terminal, when you can get or remake every value:
 
