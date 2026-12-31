@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2015,SC2154
 # Part 2 of repo-access-test.sh (sourced: its T, R, K, tty, ok, no): which hosts get the token helper, and when it goes.
-# Two functions, called where their cases belong in the main run.
+# And land_conflict_cases. Functions, called where their cases belong in the main run.
 fill() { printf 'protocol=https\nhost=%s\n\n' "$1" | git credential fill 2>/dev/null | sed -n 's/^password=//p'; }
 helpers() { git config --local --name-only --get-regexp '^credential\.' | sort -u; }
 own() { git config --local --get-all "${1:-credential.helper}"; }
@@ -18,6 +18,19 @@ helper_host_cases() {   # right after the first https setup, in $R
   git remote set-url origin https://gitlab.example.com/g/app.git; rm -f "$T"/.config/agent-stack/repos/*8443*.json
   agent-repo-access setup --yes >/dev/null 2>&1
   [ "$(helpers)" = "$K" ] && ok "re-run after a host change leaves one helper" || no "stale helper: $(helpers)"
+}
+
+land_conflict_cases() {   # in the github.com repo: PR 3 has checks that stay pending
+  local out rc
+  echo 8 > "$T/checks"; echo MERGEABLE > "$T/mergeable"; : > "$T/calls"; (sleep 1; echo CONFLICTING > "$T/mergeable") &
+  out="$(AGENT_FORGE_LAND_TIMEOUT=6 AGENT_FORGE_POLL=2 agent-forge pr land 3 2>&1)"; rc=$?; wait
+  [ "$rc" != 0 ] && grep -q 'PR 3 conflicts with its base: merge the base in, push, land again' <<<"$out" && ! grep -q 'pr merge' "$T/calls" \
+    && ok "land: a conflict that comes while checks are pending stops the wait" || no "conflict while pending rc=$rc: $out"
+  echo UNKNOWN > "$T/mergeable"; : > "$T/calls"
+  out="$(AGENT_FORGE_LAND_TIMEOUT=2 AGENT_FORGE_POLL=1 AGENT_FORGE_ASK=60 timeout 30 agent-forge pr land 3 2>&1)"
+  grep -q 'still pending after 2s' <<<"$out" && [ "$(grep -c mergeable "$T/calls")" = 3 ] \
+    && ok "land: merge state unknown while pending: asked once a round, the wait goes on" || no "unknown while pending: $out"
+  rm -f "$T/mergeable"
 }
 
 helper_leave_cases() {   # last: it changes and removes the setup of $R

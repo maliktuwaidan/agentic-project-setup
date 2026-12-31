@@ -2,7 +2,8 @@
 import functools, os, re
 
 TRIGGERS = {"A15": (1, "G", "refused by the CPU gate"), "A16": (2, "G", "calls with no verdict, to send again"),
-            "A17": (1, "GP", "failure hidden in a good call")}
+            "A17": (1, "GP", "failure hidden in a good call"), "A18": (1, "G", "waited to start (60 s+)")}
+QUEUE_S = 60
 # A15: from the start of the result, after the hook prefix at most: another hook that quotes the text, or a file that holds it, does not count
 GATE = re.compile(r"\s*(<\w+>\s*)?(PreToolUse:\S+ hook error: )?CPU gate: (waited \d+ s in the queue|not started, memory is low)")
 
@@ -262,12 +263,24 @@ def shell_write(c):
     return False
 
 
+def held(c, calls):
+    """A18: seconds a call waited before its call-started record, however short it ran; 0 without the record or when the owner answered a card (D8).
+
+    No record, so not seen: calls of subagents, agent starts; the gate's own log has them.
+    Calls of one message can run one after another: the clock starts at the newest result before the start.
+    """
+    if not (c["ts"] and c.get("sts")) or c["sts"] - c["ts"] < QUEUE_S or str(c.get("by")).startswith("user"):
+        return 0
+    return int(c["sts"] - max([c["ts"]] + [d["rts"] for d in calls if d["rts"] and d["rts"] <= c["sts"]]))
+
+
 def rules(threads, hit, out):
     each = [(c, "main" if i == 0 else th["path"].rsplit("/", 1)[-1], kind) for i, th in enumerate(threads) for kind in ("calls", "unjudged") for c in th[kind]]
     hit(out, "A15", [(c["ts"], c.get("rline") or c["line"], label, c["res"]) for c, label, _ in each if c["err"] and GATE.match(c["res"])])
     hit(out, "A16", [(c["ts"], c["line"], label, c["cmd"] or c["file"] or c["name"]) for c, label, kind in each if kind == "unjudged"])   # whole session
     for i, th in enumerate(threads):
         cs, label = th["calls"], "main" if i == 0 else th["path"].rsplit("/", 1)[-1]
+        hit(out, "A18", [(c["ts"], c["line"], label, f"waited {s} s to start: {c['cmd'] or c['file'] or c['name']}") for c in cs if (s := held(c, cs)) >= QUEUE_S])
         over = lambda n: next((p for d in cs[n + 1:] if (p := passed(d, th["cwd"])) is not None), False)
         hit(out, "A17", [(c["ts"], c.get("rline") or c["line"], label, f"{c['hid'][0]} <- {c['cmd'][:80]}")
                          for n, c in enumerate(cs) if c.get("hid") and not c["err"] and real(c, th["msgs"]) and (c["hid"][1] or over(n))])

@@ -193,9 +193,9 @@ def alarms(P, A, B0):
 def said(P, A, B0):
     """agent-hiccups said: typed prompts (one behind a status note), an app-only message, a question answer, a grant."""
     s = S("e5a1d0c2-said", A, B0)
-    s.rec({"type": "custom-title", "customTitle": "Tidy the widget cache"})
+    s.rec({"type": "custom-title", "customTitle": "Tidy the widget cache\x1b[2J"})
     human = lambda text: s.rec({"type": "user", "message": {"role": "user", "content": text}, "origin": {"kind": "human"}})
-    human("rename the widget helper")
+    human("rename the widget helper \x1b]0;x\x07" + "y" * 300 + " last word")
     human("<system-reminder>status note words</system-reminder>\nmove the cache to disk")
     human("<system-reminder>only app words here</system-reminder>")
     s.rec({"type": "user", "message": {"role": "user", "content": "background job finished"}, "origin": {"kind": "task-notification"}})
