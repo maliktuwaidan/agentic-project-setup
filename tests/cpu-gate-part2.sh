@@ -51,7 +51,7 @@ for c in "git show$(rep ' a' 1990)!!(" "cat a$(rep ' ' 3990)b" "$(rep ';' 3990)a
 done
 
 # guards beside the script: asked once, just before a real wait
-G="$T/g"; mkdir -p "$G"; cp "$KIT/cpu-gate.sh" "$G/agent-cpu-gate"; chmod +x "$G/agent-cpu-gate"; HL="$T/state/agent-stack/cpu-holds.log"
+G="$T/g"; mkdir -p "$G"; cp "$KIT/cpu-gate.sh" "$G/agent-cpu-gate"; cp "$KIT/lib/cpu-gate.jq" "$G/agent-cpu-gate.jq"; chmod +x "$G/agent-cpu-gate"; HL="$T/state/agent-stack/cpu-holds.log"
 guard() { printf '#!/bin/sh\necho "%s" >> "$T/asked"\n%s\n' "$1" "$2" > "$G/$1"; chmod +x "$G/$1"; }
 ghook() { : > "$T/asked"; out="$(jq -nc --arg t "$1" --arg c "${2:-}" '{hook_event_name:"PreToolUse",tool_name:$t,tool_input:{command:$c}}' | PATH="$T/bin:$PATH" "$G/agent-cpu-gate" hook)"; rc=$?; }
 asked() { tr '\n' ' ' < "$T/asked"; }

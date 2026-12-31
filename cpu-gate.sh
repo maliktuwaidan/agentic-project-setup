@@ -3,16 +3,14 @@
 # use and under 1536 MB available, decision 54): a heavy run waits, a new agent or workflow is refused at once.
 #   agent-cpu-gate hook      Claude Code hook. PreToolUse: every new subagent, workflow and shell command waits in the queue,
 #       then starts (no output); still over a limit after AGENT_CPU_WAIT: not started, the model is told to send the
-#       call again, never to drop the task (decision 51). At once passes a command that in every part only
-#       looks or stops (agent-cpu-gate status, ps, free, top -b, kill, ...) or only reads cheaply: cat, head, tail, sed -n 5,9p,
-#       wc, stat, ss, df, which, diff, printf, grep and ls without recursion, sort, uniq and tr in a pipe, jq without a glob,
-#       git status, log, diff, show, grep, ls-files, the lists of branch, remote and worktree, gh <noun> view, list, checks,
-#       all with plain options, also after rtk bypass; a common script NAME=word alone; a plain $NAME as an argument, never
-#       in an option (but head -$N, tail -n$N). A redirect to a file, $(...), a comment, /dev/, a loop, any other command or
-#       a doubt queues. Before a wait the kit's guards beside this script see the call: one refuses it = no wait.
-#       A wait is logged (cpu-holds.log). UserPromptSubmit: the first message of a conversation is never held; over a
-#       limit one line of context says the server is busy
-#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit)
+#       call again, never to drop the task (decision 51). At once passes a command that in every part only looks, stops or
+#       reads cheaply (list and options: lib/cpu-gate.jq), fetches (git), copies files (cp, not -r) or adds a note: echo,
+#       printf or cat with a here-document, > or >> to a .md, .txt or .log file. Any other redirect to a file, $(...), a
+#       comment, /dev/, a loop, any other command or a doubt queues. Before a wait the kit's guards beside this script see
+#       the call: one refuses it = no wait. A wait is logged (cpu-holds.log); over 60 s the model hears what held it.
+#       UserPromptSubmit: the first message of a conversation is never held; over a limit one line says the server is busy
+#   agent-cpu-gate status    one line: use, limits, how many wait; exit 0 (with --exit-code: 1 while over a limit);
+#       1 and the reason when the filter (agent-cpu-gate.jq) is missing or damaged: the hook then lets every call through
 #   agent-cpu-gate run -- <cmd> [args...]
 #       heavy runs (full tests, preflight, release), one at a time on the machine: flock on AGENT_HEAVY_LOCK
 #       (/tmp/agent-heavy-run.lock), then the queue; waits up to AGENT_HEAVY_WAIT s (3600), then exit 75; otherwise the
@@ -28,16 +26,18 @@
 # AGENT_CPU_WAIT=600 (seconds in the queue; at most 3500, the hook timeout is 3600).
 # Fails open: a value that cannot be read never holds anything back.
 set -u
-WINDOW=2
-STAT="${AGENT_CPU_STAT:-/proc/stat}"; MEMINFO="${AGENT_MEMINFO:-/proc/meminfo}"   # other files only in tests
-LOCK="${AGENT_GATE_LOCK:-/tmp/agent-gate.lock}"
-LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/agent-stack/cpu-last"   # "<epoch> <busy> <total> <percent>"
-HOLDS="${LAST%/*}/cpu-holds.log"   # "<epoch> <seconds> <tool> <program> started|held", one line per wait of more than 1 s
-in=; since=   # the hook's event; when this call began to wait
-
 num() { case "$1" in ''|*[!0-9]*|0?*) echo "$2" ;; *) echo "$1" ;; esac; }
-MAX="$(num "${AGENT_CPU_MAX:-}" 60)"; MMAX="$(num "${AGENT_MEM_MAX:-}" 70)"; FREE="$(num "${AGENT_MEM_FREE_MIN:-}" 1536)"; NOMEM=
-WAIT="$(num "${AGENT_CPU_WAIT:-}" 600)"; [ "$WAIT" -le 3500 ] || WAIT=3500
+init() { # variables are set here or later, never above: run calls this in a subshell, so its command gets the caller's own
+  WINDOW=2
+  STAT="${AGENT_CPU_STAT:-/proc/stat}"; MEMINFO="${AGENT_MEMINFO:-/proc/meminfo}"   # other files only in tests
+  LOCK="${AGENT_GATE_LOCK:-/tmp/agent-gate.lock}"; HEAVY="${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"
+  LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/agent-stack/cpu-last"   # "<epoch> <busy> <total> <percent>"
+  HOLDS="${LAST%/*}/cpu-holds.log"   # "<epoch> <seconds> <tool> <program> started|held", one line per wait of more than 1 s
+  FILTER="$0.jq"; [ -r "$FILTER" ] || FILTER="$(dirname "$0")/lib/cpu-gate.jq"   # installed beside this script; in the kit: lib/
+  in=; since=; s=; who=   # the hook's event; when this call began to wait, for how long, what held it
+  MAX="$(num "${AGENT_CPU_MAX:-}" 60)"; MMAX="$(num "${AGENT_MEM_MAX:-}" 70)"; FREE="$(num "${AGENT_MEM_FREE_MIN:-}" 1536)"; NOMEM=
+  WAIT="$(num "${AGENT_CPU_WAIT:-}" 600)"; [ "$WAIT" -le 3500 ] || WAIT=3500
+}
 now() { date +%s; }
 
 # "<busy> <total>" ticks: user nice system idle iowait irq softirq steal (guest time is already inside user).
@@ -79,13 +79,33 @@ mem_free() { awk '$1 == "MemAvailable:" { printf "%d\n", $2 / 1024; f = 1 } END 
 mem_low() { # low: over the percent and under the floor of available MB; NOMEM=1 (a shell command): never
   [ -z "$NOMEM" ] && [ "$MMAX" -lt 100 ] && [ "$M" != '?' ] && [ "$M" -gt "$MMAX" ] && { [ "$F" = '?' ] || [ "$F" -lt "$FREE" ]; }
 }
-mem_top() { # " Top memory by name: name N MB in K, ..." when memory is the cause; else nothing
+top3() { # top3 <ps column> <divisor> <unit> <title>   " <title>: name N unit in K, ..."
   # summed by process name: eight left-over servers of 70 MB each outweigh one big process, and a top-3 by process hid them
-  mem_low || return 0
-  t="$(ps -eo rss=,comm= 2>/dev/null | awk '{ s[$2] += $1; n[$2]++ } END { for (c in s) printf "%d %s %d\n", s[c], c, n[c] }' \
-    | sort -rn | head -n 3 | awk '{ printf "%s %d MB in %d, ", $2, $1 / 1024, $3 }' | tr -cd 'A-Za-z0-9._ ,-')"
-  [ -z "$t" ] || printf ' Top memory by name: %s.' "${t%, }"
+  t="$(ps -eo "$1=,comm=" 2>/dev/null | awk -v d="$2" '$2 != "ps" { s[$2] += $1; n[$2]++ }
+      END { for (c in s) if (s[c] >= d) printf "%d %s %d\n", s[c] / d, c, n[c] }' \
+    | sort -rn | head -n 3 | awk -v u="$3" '{ printf "%s %d%s in %d, ", $2, $1, u, $3 }' | tr -cd 'A-Za-z0-9._ ,%-')"
+  [ -z "$t" ] || printf ' %s: %s.' "$4" "${t%, }"
 }
+cpu_top() { # what uses the CPU (ps: mean since each process started), and the heavy run that has the turn
+  top3 pcpu 1 % 'Top CPU by name (100% = one core)'
+  [ "$(waiting "$HEAVY")" != 0 ] && h="$(head -c 80 "$HEAVY.holder" 2>/dev/null | tr -cd 'A-Za-z0-9._ /=:()-')" && [ -n "$h" ] || return 0
+  case "$h" in *' (waits)') printf ' Heavy run that waits too, not started: %s.' "${h% (waits)}" ;; *) printf ' Heavy run now: %s.' "$h" ;; esac
+}
+short() { # short <cmd> [args...]   what other sessions may see of a heavy run: program and script name, never an argument
+  case "$1" in *=*|*[[:space:]]*) echo 'a command'; return ;; esac
+  n="${1##*/}"
+  case "$n" in sh|bash|dash|ash|ksh|zsh|python*|node|ruby|perl|php) [ ! -f "${2:-}" ] || n="$n ${2##*/}" ;; esac
+  printf '%.60s\n' "$n"
+}
+holder() { { echo "$1" >"$HEAVY.holder"; chmod 0666 "$HEAVY.holder"; } 2>/dev/null; }
+filter_ok() { # else one line on stderr: why the hook holds nothing
+  if ! command -v jq >/dev/null 2>&1; then w='jq is not installed'
+  elif [ ! -r "$FILTER" ]; then w="$FILTER is missing"
+  elif [ "$(echo '{"tool_name":"Bash"}' | jq -r -f "$FILTER" 2>/dev/null | sed -n 2p)" = Bash ]; then return 0
+  else w="$FILTER is empty or damaged"; fi
+  echo "agent-cpu-gate: $w, so the hook holds nothing: run the installer again" >&2; return 1
+}
+holders() { ! cpu_over || cpu_top; ! mem_low || top3 rss 1024 ' MB' 'Top memory by name'; }   # of each limit that is passed
 
 lockfile() { { [ -e "$1" ] || { : >>"$1"; chmod 0666 "$1"; }; } 2>/dev/null; }   # world-writable: every user's session shares it
 
@@ -97,6 +117,7 @@ waits() { # called when the call must wait; the first time in a hook: the kit's 
     [ -x "$d/$g" ] && o="$(printf '%s' "$in" | timeout -k 1 5 "$d/$g" 2>/dev/null 9<&-)" || continue
     case "$o" in *'"permissionDecision"'*'"deny"'*) exit 0 ;; esac   # that guard's own hook gives the refusal
   done
+  who="$(cpu_top)"   # now: when the wait ends, what held it is gone
 }
 hold() { # hold <tool> <program> started|held   logs the wait since the queue was taken or the first look was over a limit
   [ -n "$since" ] && s=$(($(now) - since)) && [ "$s" -gt 1 ] || return 0
@@ -117,6 +138,7 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
     [ $(($(now) - from)) -le 5 ] || how=   # a real wait: a fresh sample, so a full queue does not start all at once
   fi
   while over "$how"; do
+    alive
     cpu_over || { r=2; break; }   # memory alone: a wait in the queue frees none
     how=; waits
     [ "$(now)" -lt "$end" ] || { r=1; break; }
@@ -124,60 +146,19 @@ admit() { # admit <seconds> [quick]   0 = may start; 1 = still over a limit afte
   exec 9<&-
   return "$r"
 }
+alive() { kill -0 $$ 2>/dev/null || exit 75; }   # run waits in a subshell ($$ = its parent): a killed run must not keep the locks
 
-waiting() { # processes in the queue, its head included
-  i="$(stat -c %i "$LOCK" 2>/dev/null)" && awk -v i=":$i\$" '/FLOCK/ { for (k = 1; k <= NF; k++) if ($k ~ i) n++ } END { print n + 0 }' /proc/locks 2>/dev/null || echo 0
+waiting() { # waiting [lock file]   processes in the queue, its head included
+  i="$(stat -c %i "${1:-$LOCK}" 2>/dev/null)" && awk -v i=":$i\$" '/FLOCK/ { for (k = 1; k <= NF; k++) if ($k ~ i) n++ } END { print n + 0 }' /proc/locks 2>/dev/null || echo 0
 }
 
+[ "${1:-}" = run ] || init
 case "${1:-}" in
   hook)
     in="$(cat 2>/dev/null)"
-    # 4th line "1": only look, stop and cheap read commands (try: a jq with no regex says no).
-    # view: the words the shell would see: no redirects to /dev/null, no quotes (a special character in them is !), a new line
-    # as ";", a plain $NAME or ${NAME} as ^ (in no command word, so it passes only as an argument). What is left of a comment,
-    # an open quote, a quoted new line, $, a redirect or {a,b} queues. \u0027 is a single quote. (?<!x)x*: no quadratic rescan.
-    # An assigned value is one plain word: no option, blank or glob (F=-r; grep $F). 5th line: the program name for the hold log, or "-"
-    # A word that is or may become an option through a variable is unknown (grep -$A, ${D}r, an empty $X before -r): queues.
-    # name: allow list, a later command must not change with it (PATH, IFS, LD_*, GIT_*, PAGER; zsh ties path to PATH). env: read only
-    f="$(printf '%s' "$in" | jq -r '
-      def name: "(?:[A-Z]{1,2}[0-9]?|(?![a-z]*path)[a-z][a-z0-9]*|OUT|DIR|LOG|FILE|REPO|ROOT|BASE|SRC|REL|BIN|APP|PID|TMP|URL|SHA|TAG|RUN|VER)";
-      def env: "(?:HOME|PWD|OLDPWD|PATH|USER|TMPDIR|(?:CLAUDE|XDG)_\\w+)";
-      def var: "\\$(?:(?:" + name + "|" + env + ")(?!\\w)|\\{(?:" + name + "|" + env + ")\\})";
-      # over 500 quotes, $, \ and ; together: queues, each costs a regex
-      def view: (if ([explode[] | select(. == 34 or . == 36 or . == 39 or . == 59 or . == 92)] | length) > 500 then "#" else . end)
-        | gsub("[0-9&]?>>? *(?:/dev/null|&1)(?=[\\s;&|]|$)"; " ")
-        | gsub("\\\\(?<e>[^\\n])|\u0027(?<s>[^\u0027\\n]*)\u0027|\"(?<d>(?:[^\"$`\\\\\\n]|\\\\[^\\n]|" + var + ")*)\"|(?<v>" + var + ")";
-            (.v // "") + (.e // "") + (.s // "" | split("$") | join("!")) + (.d // "")
-            | gsub("(?<v>" + var + ")|[^\\w/.,:=+@%-]"; if (.v // "") != "" then "^" else "!" end))
-        | gsub("(?<![;\\s])[;\\s]*\\n\\s*"; "; ") | gsub("[ \\t]+"; " ") | gsub("^ | $"; "");
-      # allow list, options too: git grep -O runs a program, uniq a b and ss -D write, printf %n sets a name, %99999999d has no
-      # end; git grep: 3 words before -- (each may be a revision, one more scan)
-      def args: "( [^ -][^ ]*)*$";
-      def cheap: sub("^rtk (bypass )?(?!test )"; "") | (test("&|/dev(/|\\s|$)") | not)
-        and ((test(" (-[^ ]*\\^|\\^+-)") | not) or test("^(echo |(head|tail) -[nc]?\\^( [^ -][^ ]*)*$)")) and (
-        test("^(agent-cpu-gate status|ps|free|uptime|nproc|pgrep|kill|pkill|top -b[a-z0-9]*|cat|head|tail|cut|wc|date|stat|cd|true|echo|test|\\[|jq(?!.*[*?]))( |$)")   # jq reads about 90 MB per CPU second: no file glob
-        or test("^" + name + "=(?!-)[\\w/.,:=+@%~-]*$")
-        or test("^gh (pr|issue|run|release|repo|workflow|label|cache|variable|secret|gist|project|ruleset) (view|list|checks)(?!.* (-[a-zA-Z0-9]*w|--w(eb|atch)))( |$)")
-        or test("^sed -n [0-9]+(,([0-9]+|!))?p" + args)
-        or test("^grep(?!.* (-[a-zA-Z0-9]*[rRd]|--[rd]))( |$)") or test("^ls(?!.* (-[a-zA-Z0-9]*R|--rec))( |$)")
-        or test("^sort( -[bdfghkMnrsuVzt0-9,.:_!]+| [0-9,.]+)*$")
-        or test("^(tr( -[cCdst]+)*|uniq( -[cdiu]+)*$|which( -a)?|command -v|df( -[hiPT]+)*|ss( -[46aHlnpstux]+)*"
-          + "|diff( -([bBiNqsuwy]+|U ?[0-9]+))*)" + args)
-        or test("^printf (?!-)([^ %^]|%[0-9.-]{0,4}[bcdfqsuxX%])+( |$)")
-        or test("^git( -C [^ ]+| --no-pager)* ((status|rev-parse)( |$)"
-          + "|(diff|show|log(?!.* (--(stat|short|num|name|cached|staged|check)|-U)))"
-          + "( (--(stat|shortstat|numstat|name-only|name-status|cached|staged|check)|-U[0-9]+"
-          + "|-n|-n?[0-9]+|--(oneline|no-merges|decorate|no-color)?|--(format|pretty|date)=[^ ]*|[^ -][^ ]*))*$"
-          + "|branch( -a| -r| -vv?| --(all|remotes|show-current)| --(list|merged|no-merged|contains)( [^ -][^ ]*)*)*$"
-          + "|remote( -v)?$|worktree list( --porcelain| -v)*$"
-          + "|(grep( -[chHiIlLnoqvwEFP]+| -[ABCm] ?[0-9]+| -e [^ -][^ ]*)*( [^ -][^ ]*){0,3}( --|$)|ls-files( -[cdmstz]+)*( --)?"
-          + "|merge-base( --(is-ancestor|all))*|check-ignore( -[qv]+)*)" + args + ")"));
-      (.tool_input.command // "" | if type == "string" then gsub("^\\s+|(?<!\\s)\\s+$"; "") else "" end) as $c
-      | (try (($c | length) > 0 and ($c | length) <= 4000
-              and ($c | view | (test("[`$()<>{\\\\\"\u0027#]") | not) and ([splits(" *(\\|\\||&&|;|\\|) *")] | unique - [""]
-                | length <= 60 and all(cheap)))) catch false) as $p   # 60 different parts: each costs up to 12 regexes
-      | [.hook_event_name // "", .tool_name // "", .transcript_path // "", (if $p then "1" else "" end),
-         (first($c | capture("^(rtk\\s+)?([\\w./~-]*/)?(?<w>[a-z][a-z0-9_.-]{0,30})(\\s|$)").w) // "-")] | join("\n")' 2>/dev/null)" || exit 0
+    # 5 lines: event, tool, transcript, "1" = passes at once, program name for the hold log
+    f="$(printf '%s' "$in" | jq -r -f "$FILTER" 2>/dev/null)" || f='{'
+    case "$f" in '{'*|'['*) filter_ok; exit 0 ;; esac   # JSON out: the filter has lost its end; an event that is no JSON: silent
     event="$(printf '%s\n' "$f" | sed -n 1p)"; tool="$(printf '%s\n' "$f" | sed -n 2p)"; log="$(printf '%s\n' "$f" | sed -n 3p)"
     if [ "$event" = UserPromptSubmit ]; then   # only a conversation with no answer yet; no path: cannot tell, say nothing
       [ -n "$log" ] || exit 0
@@ -191,7 +172,11 @@ case "${1:-}" in
     quick=quick; case "$tool" in Agent|Workflow) quick= ;; *) NOMEM=1 ;; esac
     word="$(printf '%s\n' "$f" | sed -n 5p)"
     admit "$WAIT" "$quick"; r=$?
-    [ "$r" != 0 ] || { hold "$tool" "$word" started; exit 0; }
+    if [ "$r" = 0 ]; then
+      hold "$tool" "$word" started
+      [ "${s:-0}" -le 60 ] || printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"CPU gate: this call waited %s s in the start queue. When it began:%s"}}\n' "$s" "${who:- not known.}"
+      exit 0
+    fi
     hold "$tool" "$word" held
     if [ "$r" = 2 ]; then
       why='not started, memory is low and waiting here frees none.'
@@ -200,33 +185,34 @@ case "${1:-}" in
       why="waited $WAIT s in the queue, the server is still over a limit."
       way='This is a wait, not an error: do not drop the task and do not report it as failed. Send the same call again, it goes back in the queue; repeat until it starts. A background run or agent of yours still works: you may end the turn instead, its notice wakes you.'
     fi
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: %s CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available (floor %s MB).%s %s To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$why" "$C" "$MAX" "$M" "$MMAX" "$F" "$FREE" "$(mem_top)" "$way" ;;
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"CPU gate: %s CPU %s%% (limit %s%%), memory %s%% (limit %s%%), %s MB available (floor %s MB).%s %s To look: agent-cpu-gate status, ps, free (never held). Stop only what you started (TaskStop, kill)."}}\n' "$why" "$C" "$MAX" "$M" "$MMAX" "$F" "$FREE" "$(holders)" "$way" ;;
   status)
+    filter_ok || exit 1
     r=0; over || r=1   # r=0: over a limit
     [ "$MAX" -lt 100 ] && c="limit $MAX%" || c="gate off"; [ "$MMAX" -lt 100 ] && m="limit $MMAX%" || m="gate off"
     [ "$r" = 0 ] && s="busy, new work waits" || s=free   # memory low: agents are refused, heavy runs wait, shell commands go on
-    echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s$(mem_top)"
+    echo "cpu: $C% of total in use ($c), memory: $M% ($m), $F MB available (floor $FREE MB), in the queue: $(waiting): $s$(holders)"
     [ "$r" = 1 ] || [ "${2:-}" != --exit-code ] ;;   # it answered: 0, so a chain that ends here is no failed call
   run)
     shift; [ "${1:-}" != -- ] || shift
     [ $# -gt 0 ] || { echo "usage: agent-cpu-gate run -- <cmd> [args...]" >&2; exit 2; }
-    L="${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"; stop=$(($(now) + $(num "${AGENT_HEAVY_WAIT:-}" 3600)))
-    lockfile "$L"
-    exec 8<"$L" || exit 1
-    if ! flock -n 8; then
-      echo "heavy-run queue: waiting for $(cat "$L.holder" 2>/dev/null || echo "another heavy run")" >&2
-      flock -w $((stop - $(now))) 8 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
-    fi
-    while :; do
-      left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
-      admit "$left"; r=$?
-      [ "$r" != 0 ] || break
-      while [ "$r" = 2 ] && [ "$(now)" -lt "$stop" ]; do   # memory alone: wait outside the gate lock, other starts go on
-        sleep "$WINDOW" 8<&-; mem_look; mem_low || continue 2
-      done
-      echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75
-    done
-    { echo "$*" >"$L.holder"; chmod 0666 "$L.holder"; } 2>/dev/null
+    lockfile "${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}"
+    exec 8<"${AGENT_HEAVY_LOCK:-/tmp/agent-heavy-run.lock}" || exit 1
+    ( init; stop=$(($(now) + $(num "${AGENT_HEAVY_WAIT:-}" 3600)))   # subshell: no variable of ours reaches the command
+      if ! flock -n 8; then
+        echo "heavy-run queue: waiting for $(cat "$HEAVY.holder" 2>/dev/null || echo "another heavy run")" >&2
+        flock -w $((stop - $(now))) 8 || { echo "heavy-run queue: gave up waiting" >&2; exit 75; }
+      fi
+      name="$(short "$@")"; holder "$name (waits)"
+      while :; do
+        left=$((stop - $(now))); [ "$left" -gt 0 ] || left=0
+        admit "$left"; r=$?
+        [ "$r" != 0 ] || { holder "$name"; exit 0; }
+        while [ "$r" = 2 ] && [ "$(now)" -lt "$stop" ]; do   # memory alone: wait outside the gate lock, other starts go on
+          sleep "$WINDOW" 8<&-; alive; mem_look; mem_low || continue 2
+        done
+        echo "heavy-run queue: gave up, CPU $C% (limit $MAX%), memory $M% (limit $MMAX%)" >&2; exit 75
+      done ) || exit $?
     "$@" 8<&-; exit $? ;;   # 8<&-: a process the command leaves running must not keep the lock
-  *) sed -n '2,23s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,21s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
