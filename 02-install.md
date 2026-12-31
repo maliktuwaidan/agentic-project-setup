@@ -50,11 +50,11 @@ What still stops a bad action: branch protection on the forge (PR, linear histor
 
 | Item | Where |
 |---|---|
-| Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<owner>__<repo>.toml`. Values are age-encrypted. |
-| Key | `~/.config/fnox/agent-stack-ed25519` (ed25519 from `ssh-keygen`, used by age as identity and recipient), mode 600, always unlocked (decision 32). Back it up offline: without it the values are lost. |
+| Store | fnox `1.51.0`, age provider. Global (kit tokens, MCP keys): `~/.config/fnox/config.toml`. Per repo: `~/.config/agent-stack/secrets/repos/<host>__<owner>__<repo>.toml`. Values are age-encrypted. |
+| Key | `~/.config/fnox/agent-stack-ed25519` (ed25519 from `ssh-keygen`, used by age as identity and recipient), mode 600, always unlocked (decision 32). Without it the values are lost: [back it up](#back-up-and-restore-the-store). |
 | Allowlist | `~/.config/agent-stack/secrets/allow.json`: per secret, the commands that may get it (exact or glob) |
 | Owner (terminal) | `agent-secrets set NAME [--global]`, `rm`, `allow NAME 'CMD'`, `revoke` |
-| SSH keys | `ssh-new NAME [--global] [--replace]` (new key; `--replace` rotates and drops the old key from the agent), `ssh-import NAME FILE` (moves a plain key file in, deletes the file), `ssh-pub NAME`, `ssh-load NAME`, `ssh NAME [args]` (for `core.sshCommand`). The private key lives only in the store; one ssh-agent per user (`~/.local/state/agent-stack/ssh-agent.sock`, no time limit) serves it; on disk only `~/.ssh/agent-stack/<global or owner__repo>/NAME.pub`. |
+| SSH keys | `ssh-new NAME [--global] [--replace]` (new key; `--replace` rotates and drops the old key from the agent), `ssh-import NAME FILE` (moves a plain key file in, deletes the file), `ssh-pub NAME`, `ssh-load NAME`, `ssh NAME [args]` (for `core.sshCommand`). The private key lives only in the store; one ssh-agent per user (`~/.local/state/agent-stack/ssh-agent.sock`, no time limit) serves it; on disk only `~/.ssh/agent-stack/<global or host__owner__repo>/NAME.pub`. |
 | Kit deploy key | `SSH_AGENT_STACK_KIT` (global). `agent-lessons push-key` moves an old `~/.ssh/agent-stack-kit` into the store and sets `core.sshCommand 'agent-secrets ssh SSH_AGENT_STACK_KIT'` in the kit clone. |
 | Agent | `agent-secrets run --only NAME -- CMD`, `list`, `doctor`, `ci-check`, `scan` |
 | Exposure scan | `agent-secrets scan` (also in every verify, so every update and nightly run): looks for each stored value (its last longest line, 12+ chars) in `~/.claude` (not `plugins`), shell history, `~/.local/state/agent-stack` and `AGENT_SECRETS_SCAN_PATHS`. Prints names and files, never values. Warn only (exit 3): rotate what it finds. |
@@ -62,6 +62,38 @@ What still stops a bad action: branch protection on the forge (PR, linear histor
 | CI | no sync. Owner sets GitHub secrets; `.agent-stack.json` `.secrets.ci` lists the names, `agent-secrets ci-check` compares. |
 
 `run` refuses when a secret has no allowed command that matches, never loads a `fnox.toml` from the repo, and passes only the `--only` secrets. Redaction covers piped output only; a command can transform a value, so allowlist exact commands. With no sandbox (decision 31) an agent that looks for a value can find it: the store keeps values encrypted at rest and out of repos, ssh-agent keeps SSH keys usable without reading them, and `scan` warns when a value shows up.
+
+The kit repo's own CI: `mirror-sync.yml` uses the repo secret `FORGEJO_TOKEN` (Forgejo token, scope `write:repository`) and the repo variable `FORGEJO_REPO_API`. Without either it does nothing.
+
+### Back up and restore the store
+
+The kit makes no backup. After the first install, and after you add or change a secret, copy these three folders to offline storage. The copy holds the key and the values together: who has it can read every secret.
+
+| Folder | Holds |
+|---|---|
+| `~/.config/fnox` | the key, and the global values |
+| `~/.config/agent-stack/secrets` | the values per repo, and the allowlist |
+| `~/.ssh/agent-stack` | the public halves of the SSH keys; `agent-secrets ssh` needs them |
+
+Restore:
+
+1. Put the three folders back in the same places, best before the first install on that server. Later also works, but it replaces the store that is there: values added to that one are lost.
+2. Run `agent-secrets init` (the installer runs it too). It keeps a key and a store that exist, and sets the file modes.
+3. Run `agent-secrets doctor`, also once in each repo with its own secrets. It must say `all stored secrets decrypt`.
+
+### Rotate a secret or the store key
+
+A secret: make the new value at its source, run `agent-secrets set NAME` with the same scope (`--global` or in the repo), then end the old value at the source. The allowed commands stay. An SSH key: `agent-secrets ssh-new NAME --replace`, then swap the public key on the forge. Repo access tokens and keys: `agent-repo-access rotate`.
+
+The store key has no rotate command. Do it by hand, in a terminal, when you can get or remake every value:
+
+1. Write down the names and scopes: `agent-secrets list`, in each repo too.
+2. Move `~/.config/fnox` and `~/.config/agent-stack/secrets/repos` to a safe place. Leave `allow.json`: it holds no values.
+3. Run `agent-secrets init`: it makes a new key and an empty store.
+4. Store each value again with `agent-secrets set`, and each SSH key with `ssh-new NAME --replace` (the kit's deploy key: `SSH_AGENT_STACK_KIT --global`); swap each public key on the forge.
+5. Run `agent-secrets doctor`, make a new backup, then delete the old folders.
+
+If the old key was seen by someone, the values are known too: use new values in step 4.
 
 ## Private repos and other forges (`agent-repo-access`, `agent-forge`)
 
@@ -164,6 +196,16 @@ CI pins: `actions/checkout` `v7.0.1`, `actions/setup-node` `v7.2.0`, `googleapis
 | 69 | The set-up rules always bind (owner choice, 2026-12-28). In any task the agent finds the steps that apply, kit and project, and proceeds by them; the reply names the IDs followed, and those skipped with the reason (CORE-11, REPLY-8). The order of the core rules stays: the user's message comes first, then project rules, then the kit. Nothing else changes: questions at the design gate and before destructive, security or secrets actions stay. | Rules were loaded but nothing said they hold for every task. Known limit: this is a rule text, not a hook. The `Steps:` line is the AI's own word, not proof. |
 | 70 | Refocus on the end goal (owner choice, 2026-12-28), in every conversation and in every subagent, nested conversation or headless run it starts (CORE-12). DETAIL-1.1 to 1.4: name the goal and its proof at the start, hold each next step against it, put `Goal:` and `Part:` as the first two lines of every brief, compare the result with the goal before the end. The brief carries the goal because some subagents (the read-only search kind) do not load the core rules. A nested run does its part only, never a wider goal. `CORE` budget 700 to 780, `SUBAGENT` 2,400 to 2,480; `MAIN.md` got shorter, so a session start grows by about 13 tok. | Long and nested work drifts: side findings turn into work, and a subagent that knows only its task cannot see that the task no longer serves the goal. Cost: about 72 tok in each subagent start. Known limit: a rule text; a subprocess that is a plain command has no goal to hold. |
 | 71 | Auto build (owner choice, 2026-12-30): after one design approval the owner types `go`, and the slices, one reviewer, one shipper and two spares start at once as sessions listed below the source; each wakes the next one (`03e-AUTO.md`, AUTO-n). `agent-auto` keeps one state file per feature outside the worktrees: one owner per step, a hold after 3 failed tries or over the time budget, parked questions, a reviewer that built nothing. Ship to production on silence: `agent-auto ship` waits until the whole notice stood in one message of the session (read from the transcript), then a time by risk: 5 minutes, 15 when it changes the shape of stored data, login, payments or secrets, 1 hour when it deletes or rewrites stored data, and that one only with a backup that was restored once (owner choice, 2026-12-31; `.auto.windows`, seconds). The reviewer names the risk; a migration makes it at least `high`, a risky line in one `data`. Every session joins the build, and no ship is offered before all have. Any word, answer or refused call of the owner in one of them stops this version (its content or the same change on another base), in every later offer and build of the repo; only `ship N`, typed after the notice, lands it. In doubt it holds: an unreadable transcript, an unmarked message, one that waits unread. It checks again before the land: steps, review of exactly this commit, checks, the default branch's security gate, merge policy, and that the pull request is this commit (`agent-forge pr head`, github.com and the other forges); on github.com the merge itself names the commit too. Off by default: the owner sets `.auto.build` and `.auto.ship` to `true` in `.agent-stack.json`; `.auto.ship` and `.auto.windows` are read from the default branch, so a branch cannot turn its own ship on. The kit repo stays off. | The work waited for a click or a word at every hand-over. All sessions start in one turn because the desktop app refuses a start in a turn the owner did not begin (TOOL-10, TOOL-17), and draws only app-started sessions below their source, so no start by script. Known limits: an owner who does not look at the app does not see the notice, and it ships; the scan reads words, not SQL; a rollback brings code back, not data, so after an hour of silence only the backup does; that the backup was tested is the agent's word; after a cleared conversation a session has a new id and must join again; words typed in the last second before the merge; elsewhere than github.com a commit pushed in that second; an agent with a shell could write the state file or a transcript (decision 31); the flow in the desktop app is unproven until `04-verify.md` C39. |
+
+## Shared MCP bridge: service and port
+
+Only when you added a server with `agent-mcp-share` (decision 55).
+
+| Item | Value |
+|---|---|
+| Service | systemd user unit `agent-mcp-share.service`; with no systemd user session a cron `@reboot` line, or a plain background process |
+| Address | `127.0.0.1` only. The port is the first free one from 8930 to 8959, chosen once and kept in `~/.config/agent-stack/mcp-share/port` |
+| Status | `agent-mcp-share status`; logs: [04-verify.md](04-verify.md#logs-and-reports) |
 
 ## Hook map after install
 

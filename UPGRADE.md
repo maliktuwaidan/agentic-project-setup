@@ -92,11 +92,19 @@ When an install or update fails, the server keeps a short summary and sends it a
 
 ### Roll back
 
-1. Turn off auto-update: `agent-stack-update --disable`.
+One server:
+
+1. Turn off auto-update: `agent-stack-update --disable`. Left on, its next run installs `main` again, and the bad version with it. It stays off until you turn it on.
 2. Find the last good commit: `git -C ~/agent-stack log --oneline -10`.
 3. Run that version: `cd ~/agent-stack && git switch -q --detach <sha> && bash bootstrap.sh`.
-4. To go back to normal later: `~/agent-stack/install.sh` (it switches back to `main`).
+4. To go back to normal, when `main` is good again: `~/agent-stack/install.sh` (it switches back to `main`), then `~/agent-stack/install.sh --auto-update` if the server had it on.
 5. A single settings file: copy it back from the newest `~/.claude/backup-agent-stack-*` folder.
+
+Every server (maintainer):
+
+1. Undo the bad commit on `main` with a new commit: `git revert <sha>` on a branch, a PR, green `gate`, squash merge. Never rewrite `main`: servers only fast-forward.
+2. Servers with auto-update take the revert like any other version, by the next day. Sooner: `agent-stack-update --run --force` on the server, when no session is active.
+3. The other servers: `~/agent-stack/install.sh`. A server you rolled back by hand: step 4 above.
 
 A repo: revert the commit that `agent-project-init` made.
 

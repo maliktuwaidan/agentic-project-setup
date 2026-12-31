@@ -1,5 +1,33 @@
 # 04. Verify
 
+## Something is wrong: check first
+
+In this order; stop when the cause is found.
+
+1. `~/agent-stack/bootstrap.sh --verify`: read each `FAIL` and `WARN` line, then the tables in part A.
+2. An install or update failed: read its last lines (a run by hand writes no log), then `agent-stack-report show`. Auto-update: `agent-stack-update --status`, then `update.log`.
+3. A call of the agent was refused: the message names the reason. Which hook, its limit and how to switch it off: [hook map](02-install.md#hook-map-after-install).
+4. One part fails: `agent-secrets doctor` (secrets), `agent-repo-access check` in the repo (push, pull requests), `agent-mcp-share status` (shared MCP servers), `claude doctor` (the agent tool).
+5. It began with an update: [roll back](UPGRADE.md#roll-back).
+
+### Logs and reports
+
+Paths without a folder are in `~/.local/state/agent-stack/`.
+
+| File | What | Kept |
+|---|---|---|
+| `update.log` | runs of the automatic update | cut to 1,000 lines when over 2,000 |
+| `last-update`, `last-skip` | result of the last automatic run, and why one was skipped | the last one |
+| `reports/*.report` | failed installs and updates that wait to be sent | until sent |
+| `cpu-holds.log` | commands and agents that waited for CPU or memory | the older half goes above 200,000 bytes |
+| `token-usage/<date>.md`, `.json` | weekly token reports | the newest 8 |
+| `hiccups/` | session audit details | [05, part D](05-self-improvement-and-tokens.md#d-hiccup-audit-decision-38) |
+| `agent-calls/` | number of calls per subagent | 7 days |
+| `clean/removed.log` | each session cleanup and removed branch, with its commit | not cut |
+| `journalctl --user -u agent-mcp-share.service` | shared MCP bridge under systemd | as your journal is set |
+| `~/.config/agent-stack/mcp-share/bridge.log` | shared MCP bridge without systemd | not cut |
+| `~/.claude/projects/` | transcripts of the agent tool | [data table](OVERVIEW.md#data-and-secrets) |
+
 ## A. Server checks
 
 ```bash

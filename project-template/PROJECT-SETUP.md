@@ -31,7 +31,7 @@ agent-project-init               # write (asks first)
 
 Running `agent-project-init` again keeps your work: it never overwrites a file, never re-creates one you deleted, keeps your keys in `.agent-stack.json` and your entries in `.claude/settings.json` and `.mcp.json`, and leaves your own git hooks alone. Turn a detected component off with `--without <name>`; it stays off.
 
-Forge: detected once and kept in `.agent-stack.json` (`forge`): a `.forgejo/` folder or a `codeberg.org` origin means `forgejo`, a `github.com` origin or no origin means `github`, any other host means `other` (no forge files). Change it with `--forge github|forgejo|other`. A switch away from GitHub never deletes files; the plan lists GitHub-only files from an earlier run.
+Forge: detected once and kept in `.agent-stack.json` (`forge`): first by folder (`.forgejo/`, `.gitea/`, `.gitlab/` or `.gitlab-ci.yml`), then by the host of the remote (`github.com`, `codeberg.org` = `forgejo`, `gitlab.com`, `bitbucket.org`). No remote means `github`, any other host means `other` (no forge files). Change it with `--forge github|gitlab|forgejo|gitea|bitbucket|gerrit|other`. A switch away from GitHub never deletes files; the plan lists GitHub-only files from an earlier run.
 
 | Component | Turns on when | Adds |
 |---|---|---|

@@ -16,6 +16,8 @@ agent-stack is a setup kit for a Linux server where such an agent works. One com
 
 The installer sets up Claude Code today. The rules are written for any AI tool ([AGENTS.md](AGENTS.md)).
 
+**Owner and maintainer:** the GitHub account [maliktuwaidan](https://github.com/maliktuwaidan), which hosts this repo and approves each merge. Contact: open an [issue](https://github.com/maliktuwaidan/agentic-project-setup/issues). Issues are public: no private data in them.
+
 **Know this first:** by default the agent runs every shell command with no prompt and no sandbox, so it can read every key on the server. This is the owner's choice (decisions 31 and 68 in [02-install.md](02-install.md)). Use a server and accounts where that is acceptable, and protect the main branch of your repos.
 
 ## Words used here
@@ -31,6 +33,10 @@ The installer sets up Claude Code today. The rules are written for any AI tool (
 | Pin | The exact version the kit installs, with a checksum where there is one |
 | Lesson | A short note about a mistake or surprise, later turned into a rule or a check |
 | Decision N | A numbered choice with its reason, in [02-install.md](02-install.md) |
+| musl, glibc | Two versions of the C library that Linux programs need. Alpine uses musl, the other supported systems use glibc; some tools have no musl build |
+| fnox, age | The tool that keeps the secrets store, and the encryption it uses for each value |
+| ToB | Trail of Bits, a security company. The kit installs 3 of its review plugins |
+| ECC | A large third-party plugin for AI coding agents. The kit copies only 2 deploy skills from it |
 
 ## The parts
 
@@ -99,19 +105,29 @@ Hands-off building and shipping after one approval exists, and is off by default
 | GitHub issues of the kit repo | a failed install or update, when `gh` is logged in. The summary has no logs; names and token-like values are removed, but the issue is public. Off: `--no-report` | your `gh` login |
 | The forge of each repo | push, pull requests, merges | deploy key, token or `gh` login, per repo |
 | The AI provider | always while the agent works: your prompts and the files it reads go there. This is the agent tool, not the kit | your account or API key |
-| Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only | a local token |
+| Shared MCP bridge | only when you turned it on. It listens on `127.0.0.1` only ([service and port](02-install.md#shared-mcp-bridge-service-and-port)) | a local token |
 
-The kit opens no port to the outside and needs no inbound connection. When a download fails or its checksum is wrong, the install stops. When the kit repo cannot be reached, the installed setup keeps working.
+The kit opens no port to the outside and needs no inbound connection.
+
+| When this is down | What happens |
+|---|---|
+| A download site, or a checksum is wrong | The install stops and names the step: run it again later. Two optional parts only warn: Pillow (pictures are then not made smaller) and the upgrade of the shared MCP bridge |
+| GitHub, for the kit repo | The installed setup keeps working. `install.sh` stops; auto-update skips and tries again an hour later; failure reports wait on the server |
+| The forge of a repo | Work and commits on the server go on. Push, pull requests and merges fail: do them again when it is back |
+| The AI provider | The agent cannot answer. The kit sets up no second provider |
 
 ## Data and secrets
 
-| Data | Where | Kept how long |
-|---|---|---|
-| Secrets | Encrypted store in `~/.config/fnox` and `~/.config/agent-stack/secrets` | until you remove them |
-| Key of the store | `~/.config/fnox/agent-stack-ed25519` | **The kit makes no backup.** Copy the key and the store offline: without the key all values are lost |
-| Transcripts | `~/.claude/projects`, written by the agent tool. The audits read them on the server | `/retro` deletes finished, audited sessions |
-| Your settings before a change | `~/.claude/backup-agent-stack-<time>` | the newest 5, and any that holds a skill of yours |
-| Lessons | `docs/lessons/` in each repo; for the kit an inbox in `~/.claude/agent-stack` | the kit's are committed to this public repo after review |
+| Data | Where | Personal data? | Kept how long |
+|---|---|---|---|
+| Secrets | Encrypted store in `~/.config/fnox` and `~/.config/agent-stack/secrets` | can be | until you remove them |
+| Key of the store | `~/.config/fnox/agent-stack-ed25519` | no | **The kit makes no backup:** [copy key and store offline](02-install.md#back-up-and-restore-the-store) |
+| Transcripts | `~/.claude/projects`, written by the agent tool. The audits read them on the server | yes: all you type, and the files the agent reads | `/retro` deletes finished, audited sessions |
+| Audit details, logs, counters | `~/.local/state/agent-stack` | can be: audit details hold short pieces of transcripts. Token-like values are masked, names are not | [per file](04-verify.md#logs-and-reports) |
+| Failure reports | the same folder, then a public issue | your `gh` account is shown; user and host name are removed | on the server until sent |
+| Git identity | your git config; each commit carries it | yes: name and email. For the kit's own repo `agent-lessons identity` sets a public one | as long as the repo |
+| Your settings before a change | `~/.claude/backup-agent-stack-<time>` | what your settings hold | the newest 5, and any that holds a skill of yours |
+| Lessons | `docs/lessons/` in each repo; for the kit an inbox in `~/.claude/agent-stack` | must not be | the kit's are committed to this public repo after review |
 
 There is no database and no central server. Secrets are given to one command at a time with `agent-secrets run`, and the values are removed from its output. That keeps them out of repos and transcripts; it does not hide them from an agent that looks for them. Details: [secrets](02-install.md#secrets-agent-secrets).
 
