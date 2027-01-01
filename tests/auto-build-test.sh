@@ -18,6 +18,7 @@ want() { [ "$rc" = "$1" ] && grep -qE -- "$2" <<<"$out" && ok "$3" || no "$3: ($
 cat > "$T/bin/agent-forge" <<'EOS'
 #!/bin/sh
 echo "$* head=${AGENT_FORGE_HEAD:-} wait=${AGENT_FORGE_LAND_TIMEOUT:-}" >> "$STUB/calls"
+[ "$1" != remote ] || { cat "$STUB/remote" 2>/dev/null || echo origin; exit 0; }
 case "$2" in
   checks) [ ! -e "$STUB/say" ] || { cat "$STUB/say" >> "$STUB/cfg/projects/p/shipper.jsonl"; rm "$STUB/say"; }; exit "$(cat "$STUB/checks")" ;;
   head) if [ -e "$STUB/head" ]; then cat "$STUB/head"; else printf '{"branch":"feat","sha":"%s","base":"main","state":"%s","fork":false}\n' "$(git --git-dir="$STUB/r.git" rev-parse feat)" "$(cat "$STUB/prstate" 2>/dev/null || echo open)"; fi ;;
@@ -90,6 +91,9 @@ git reset -q --hard "$SHA"; git push -qf origin feat; R normal
 for c in '{"auto":true}' '{"auto":{"ship":true},"merge":"ask"}' '{"auto":{"ship":true,"windows":[1]}}'; do cfg "$c"; O; want 1 'is no object' "wrong type: $c"; done
 cfg '{"auto":{"ship":true,"windows":{"high":0}}}'; O; want 1 'auto.windows' "a window of 0 is refused"
 cfg '{"auto":{"ship":true},"merge":{"policy":"ask"}}'; O; want 1 'merge policy' "merge policy ask: the owner merges"
+cfg '{"auto":{"ship":true,'"$ON"'}}'; git remote rename origin gitlab; O; want 1 "origin" "a remote that is not there: refused"
+echo gitlab > "$T/remote"; O; want 0 "^Risk normal" "a remote with another name"; echo "-x" > "$T/remote"; O; want 1 "does not name this repo" "a remote name that is none"
+rm "$T/remote"; git remote rename gitlab origin
 git switch -q main; mkdir -p scripts; echo 'exit 1' > scripts/security-gate.sh; cfg '{"auto":{"ship":true}}'; O; want 1 'security gate' "the default branch's security gate blocks, also when the change has none"
 git switch -q main; git rm -q scripts/security-gate.sh
 cfg '{"auto":{"ship":true,'"$ON"'}}'

@@ -12,7 +12,7 @@ These steps beat a plugin skill's advice on agent size, briefs, resume and paral
 
 - **TOK-1.1** In: a multi-step task. Do: name in the plan the phases, one agent per phase, and the checks; pick the path with fewer calls for the same result. Check: the plan has all three.
 - **TOK-1.2** In: a new feature or ship. Do: a fresh session that reads only the plan or state file, never a whole handover. Design gate over 100k: DETAIL-2.5. Check: first context 75k to 90k.
-- **TOK-1.3** In: a ship, context over 150k. Do: fresh session first, or hand the ship to one agent. Check: the owner's word per merge still applies, except in the `/retro` clean up and an auto build (AUTO-4.2).
+- **TOK-1.3** In: a ship, context over 150k. Do: fresh session first, or hand the ship to one agent. Check: who gives the word for the merge: TOK-3.8.
 - **TOK-1.4** In: several ships ahead, or the same check in several repos. Do: one agent for all of them, or chain the checks in one background call that reports once. Each agent result or notice is one read of the parent's context. Check: one notice.
 - **TOK-1.5** In: over 200k a request is wrapped up or new work comes next; or a release or `/retro` comes next. Do: MAIN-7.3, before the next request and before asking its go-ahead, never after. Check: offered.
 - **TOK-1.6** In: a line from `agent-context-nudge`: a reminder over 200k, one per 50k step, a detach line at a session start. Do: act on it: hand the rest to a fresh agent with a done-and-left note; detach. A reminder over 200k with more than one step left: write the state file in that turn and hand over before the next edit (at 250k the edit gate refuses, and the hand-over then costs one more session). Check: done in that turn. `AGENT_CONTEXT_NUDGE`, 0 = off.
@@ -55,6 +55,7 @@ These steps beat a plugin skill's advice on agent size, briefs, resume and paral
 - **TOK-3.5** In: announcing a ship. Do: only after the main checkout's own gate: a worktree's gate used its own database. Check: that gate is green.
 - **TOK-3.6** In: a multi-repo release on a server that also runs CI. Do: every repo's local preflight before the first default-branch push, or wait for the pushed pipelines' test jobs. After a red release: check load before a re-run. Check: `agent-cpu-gate status`.
 - **TOK-3.7** In: the same check run by hand a third time. Do: one script for it (repo `scripts/`, or `~/.local/bin` for server checks) and a `cost` lesson. Check: the script exists.
+- **TOK-3.8** In: a merge, and whose word it needs. Do: `.merge.policy` written as `auto` in `.agent-stack.json` on the default branch is the owner's standing word, also where a merge ships: land on green, do not ask. Ask first when no policy is written or it is `ask`, when this repo is not set up, when the owner said wait or stop, and when the PR changes `.merge` or `.auto`, or deletes or rewrites stored data. The `/retro` clean up (CLEAN-2.2) and an auto build (AUTO-4.2) keep their own steps. Check: the reviews of TOK-3.2, 4.2 and 4.3 are done; the reply names what merged and what it shipped.
 
 ## 4. Not a cost
 

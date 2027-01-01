@@ -1,6 +1,6 @@
 # Auto build (read on demand)
 
-One design approval and one typed `go`, then a big feature is built, reviewed and shipped by a set of sessions listed below the session where it began. Only in a repo with `.auto.build` `true` in `.agent-stack.json`. The owner's `go` is the standing approval these steps rest on: in an auto build they beat TOK-1.3, TOK-1.6 (its detach line), GOT-6.38, GOT-6.40, GOT-6.62 and MAIN-7.3; every other rule still binds. Command: `agent-auto --help`. Decision 71.
+One design approval and one typed `go`, then a big feature is built, reviewed and shipped by a set of sessions listed below the session where it began. Only in a repo with `.auto.build` `true` in `.agent-stack.json`. The owner's `go` is the standing approval these steps rest on: in an auto build they beat TOK-3.8, TOK-1.6 (its detach line), GOT-6.38, GOT-6.40, GOT-6.62 and MAIN-7.3; every other rule still binds. Command: `agent-auto --help`. Decision 71.
 
 ## 1. Plan and go
 

@@ -75,3 +75,21 @@ EOS
   printf '#!/bin/sh\nexit 1\n' | tee "$d/gh" > "$d/forge"
   PATH="$d:$PATH" agent-forge pr head 7 >/dev/null 2>&1 && no "pr head with no answer: exit 0" || ok "pr head with no answer fails ($1)"
 }
+
+forge_no_checks_cases() { # on another forge a PR with no check at all is not green: the forge CLI itself exits 0 there
+  local out rc; [ "$(agent-forge remote)" = origin ] && ok "remote: the one of the setup" || no "remote"
+  jq '.merge.policy = "auto"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.json
+  : > "$T/nochecks"; echo 0 > "$T/checks"; : > "$T/calls"
+  out="$(agent-forge pr checks 7 2>&1)"; rc=$?; [ "$rc" = 1 ] && grep -q 'no checks reported on PR 7' <<<"$out" && ok "pr checks: none reported is not green" || no "none reported rc=$rc: $out"
+  out="$(agent-forge pr merge 7 2>&1)"; rc=$?; [ "$rc" != 0 ] && ! grep -q 'pr merge' "$T/calls" && ok "merge refused with no check" || no "merge with no check rc=$rc: $out"
+  out="$(AGENT_FORGE_FIRST_CHECK=1 AGENT_FORGE_ASK=1 agent-forge pr land 7 2>&1)"; rc=$?
+  [ "$rc" != 0 ] && grep -q 'no check was reported on PR 7 within 1 s' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "land: no check after the wait, refused on another forge" || no "land with no check rc=$rc: $out"
+  (sleep 1; rm "$T/nochecks") & out="$(AGENT_FORGE_ASK=1 AGENT_FORGE_POLL=1 agent-forge pr land 7 2>&1)"; rc=$?; wait
+  [ "$rc" = 0 ] && grep -q 'pr merge 7' "$T/calls" && ok "land: waits for the first check on another forge, then merges" || no "late check rc=$rc: $out"
+  out="$(agent-forge pr checks 7)" && [ "$out" = "status success ci" ] && ok "pr checks shows the checks" || no "pr checks: $out"
+  jq '.merge.policy = "ask"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.json
+}
+
+merge_one_commit_case() {   # in the github.com repo
+  : > "$T/calls"; AGENT_FORGE_HEAD=abc123 agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch --match-head-commit abc123$' "$T/calls" && ok "github merge of one commit only" || no "merge head: $(cat "$T/calls")"
+}

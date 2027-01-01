@@ -5,21 +5,22 @@
 # Gerrit and unknown hosts: push only, unless .agent-stack.json has .merge.command.
 #
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
-#   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed, 8 pending)
+#   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed or none reported, 8 pending)
 #   agent-forge pr head N    one JSON line: branch, sha, base, state (open, closed, merged), fork
 #   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
 #   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s; for the
-#                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s, github.com only), then merge N;
+#                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
 #                            AGENT_FORGE_HEAD=<sha>: merge only that commit (github.com only; agent-auto sets it)
 #   agent-forge ci           CI runs
+#   agent-forge remote       the git remote this repo was set up with (agent-auto fetches from it)
 set -euo pipefail
 
 die() { printf 'agent-forge: %s\n' "$*" >&2; exit 1; }
 SECRETS="${AGENT_SECRETS_BIN:-$(command -v agent-secrets || echo "$HOME/.local/bin/agent-secrets")}"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/agent-stack/repos"
 
-case "${1:-}" in -h|--help|help|"") sed -n 2,15p "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help|help|"") sed -n 2,16p "$0"; exit 0 ;; esac
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run it inside a git repo"
 cd "$ROOT" || exit 1
 SLUG="$("$SECRETS" slug)"; STATE="$STATE_DIR/$SLUG.json"
@@ -46,6 +47,15 @@ tool() { # tool ARGS: gh or forge, with the token from the store
   fi
 }
 
+checks() { # checks N: gh's exit codes on every forge; the forge CLI exits 0 when a PR has no check at all, which is not green
+  if [ "$TOOL" != forge ]; then tool pr checks "$@"; return; fi
+  local out rc=0
+  out="$(tool --output plain pr checks "$@")" || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out"
+  [ "$rc" = 0 ] && [ -z "$out" ] || return "$rc"
+  echo "no checks reported on PR ${1:-}" >&2; return 1
+}
+
 merge() {
   local n="${1:-}" rc=0
   [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr merge N"
@@ -53,7 +63,7 @@ merge() {
     none) die "merge policy 'none' (.agent-stack.json): push only, the owner merges PR $n by hand" ;;
     ask) die "merge policy 'ask' (.agent-stack.json): the owner merges PR $n; tell them it is ready" ;;
   esac
-  tool pr checks "$n" >/dev/null 2>&1 || rc=$?
+  checks "$n" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) ;;
     8) die "checks on PR $n are still pending: wait, then run 'agent-forge pr merge $n' again" ;;
@@ -139,7 +149,7 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
   [ "$(reviews "$n")" != 0 ] || printf 'agent-forge: warning: no review on PR %s; a hook, guard or settings change needs one before land\n' "$n" >&2
   br="$(head_branch "$n")"
   while :; do
-    rc=0; said="$(tool pr checks "$n" 2>&1 >/dev/null)" || rc=$?   # stderr only: a check's own name is on stdout
+    rc=0; said="$(checks "$n" 2>&1 >/dev/null)" || rc=$?   # stderr only: a check's own name is on stdout
     case "$rc" in
       0) [ -n "$none" ] || break
          none=""; sleep "$step" ;;   # the first green can be a fast app check, before the CI run exists: ask once more
@@ -148,7 +158,6 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
          [ "$waited" -ge "$limit" ] && die "checks on PR $n still pending after ${waited}s: run 'agent-forge pr land $n' again later"
          sleep "$step"; waited=$((waited + step)) ;;
       *) ! conflicts "$n" || die "PR $n conflicts with its base: merge the base in, push, land again"
-         # shortcut: gh's text only; the pinned forge CLI exits 0 when nothing is reported, tell it apart there when it can
          if grep -q 'no checks reported' <<<"$said"; then   # the CI run is created some seconds after a push
            none="${none:-$SECONDS}"
            [ $((SECONDS - none)) -lt "$first" ] || die "no check was reported on PR $n within $first s: see that its CI runs on this branch, then land again (agent-forge pr checks $n)"
@@ -165,12 +174,14 @@ case "$1" in
   pr)
     sub="${2:-}"; shift 2 || die "usage: agent-forge pr create|view|list|checks|head|merge|land"
     case "$sub" in
-      create|view|list|checks) tool pr "$sub" "$@" ;;
+      create|view|list) tool pr "$sub" "$@" ;;
+      checks) checks "$@" ;;
       merge) merge "$@" ;;
       land) land "$@" ;;
       head) head_of "$@" ;;
       *) die "agent-forge pr: create, view, list, checks, head, merge or land" ;;
     esac ;;
   ci) shift; if [ "$TOOL" = gh ]; then tool run list "$@"; else tool ci list "$@"; fi ;;
+  remote) printf '%s\n' "$REMOTE" ;;
   *) die "unknown command: $1 (agent-forge --help)" ;;
 esac

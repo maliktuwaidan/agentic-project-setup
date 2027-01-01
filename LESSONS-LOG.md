@@ -495,3 +495,5 @@ Promoted stack lessons. Each one now lives where it acts (script, template, rule
 | 2026-12-30 | cost | fix rounds after a review | the first brief names the wanted result for each bad case, not a list of dangers. | TOK-2.18 (kit PR 193) |
 | 2026-12-30 | gotcha | secrets in the output of a failing command or test | try the failing path with a made-up value and search its output for it. | WORK-12 (kit PR 193) |
 | 2026-12-30 | gotcha | retro clean up, a delete the app only reports | "Deleted" is not proof: list the sessions again after it; one that is still there is deleted once more. | CLEAN-1.7 |
+| 2027-01-01 | gotcha | `forge` CLI 0.11.0, `pr checks` | It exits 0 when a pull request has no check at all: an empty `--output plain` is "none reported", not green. | `forge.sh` `checks()`, `tests/repo-access-part2.sh` |
+| 2027-01-01 | gotcha | a repo whose source remote is not `origin` | Ask `agent-forge remote` for the name; the store name of a repo with no `origin` comes from the main checkout, else each worktree looks like a repo that was never set up. | `auto_ready.py`, `secrets.sh` `repo_slug` |
