@@ -81,19 +81,29 @@ def part(cfg, key):
     return v or {}
 
 
+def remote():
+    """The git remote this repo was set up with (agent-repo-access setup): not every repo calls it origin."""
+    r = subprocess.run(["agent-forge", "remote"], capture_output=True, text=True)
+    name = r.stdout.strip()
+    if r.returncode or not re.fullmatch(r"[\w][\w./-]*", name):
+        die(f"agent-forge does not name this repo's remote: {(r.stderr or r.stdout).strip()[:300]}")
+    return name
+
+
 def facts(st, branch):
-    """Every condition of a ship that needs no forge, checked now. Dies at the first one that is not met."""
+    """Every condition of a ship that the repo itself can answer, checked now. Dies at the first one that is not met."""
     if why := held(st):
         die(f"held: {why}", 4)
     if open_ := [f"{k} ({s['status']})" for k, s in st["steps"].items() if s["status"] != "done"]:
         die("steps not done: " + ", ".join(open_))
     if len(st["sessions"]) < st["count"]:
         die(f"{len(st['sessions'])} of {st['count']} sessions joined: words typed in the others would not be read (agent-auto join)")
-    head = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", git("ls-remote", "--symref", "origin", "HEAD"), re.M)
+    src = remote()
+    head = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", git("ls-remote", "--symref", src, "HEAD"), re.M)
     if not head:
-        die("the remote 'origin' names no default branch")
-    base = f"refs/remotes/origin/{head[1]}"
-    git("fetch", "-q", "origin", f"+refs/heads/{head[1]}:{base}", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+        die(f"the remote '{src}' names no default branch")
+    base = f"refs/remotes/{src}/{head[1]}"
+    git("fetch", "-q", src, f"+refs/heads/{head[1]}:{base}", f"+refs/heads/{branch}:refs/remotes/{src}/{branch}")
     try:   # the default branch's copy: a pull request cannot turn its own ship on
         cfg = json.loads(git("show", f"{base}:.agent-stack.json", check=False) or "{}")
     except ValueError:
@@ -106,7 +116,7 @@ def facts(st, branch):
     windows = {**WINDOWS, **part(auto, "windows")}
     if set(windows) != set(WINDOWS) or any(type(v) is not int or v < 1 for v in windows.values()):
         die(".auto.windows: seconds for normal, high and data")
-    sha, rv = git("rev-parse", f"refs/remotes/origin/{branch}"), st.get("review") or {}
+    sha, rv = git("rev-parse", f"refs/remotes/{src}/{branch}"), st.get("review") or {}
     if rv.get("sha") != sha or rv.get("verdict") != "pass" or rv.get("by") in builders(st):
         die(f"no passed review of {sha[:12]}, the head of {branch}, by a session that built nothing")
     diff = git(*DIFF, f"{base}...{sha}")

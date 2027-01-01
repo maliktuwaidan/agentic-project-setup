@@ -34,6 +34,7 @@ The measured reason for a step of `SKILL.md` (and MAIN-3.2), by step ID. Not nee
 - **TOK-3.4**: a background load check missed a running writer; heavy tests failed on time beside other worktrees' runs. 2026-12-26, a suite started at about 800 MB available ran the server out of memory: 895 tests failed for no code reason and a live service lost its database for a moment.
 - **TOK-3.6**: preflight plus two release pipelines pushed a 4-core box to load 82, and three repos failed on timeouts.
 - **TOK-3.7**: 228 and 127 hand runs in 30 sessions.
+- **TOK-3.8**: 2027-01-01, decision 72: the policy said `auto`, but the rule still asked at each merge, so green PRs waited for a word.
 - **TOK-4.1**: 116 review agents under 30 calls took 8% of agent tokens; test output is about 1,000 characters per run.
 - **TOK-4.2**: 2026-12-16, a guard merged unreviewed had a High bypass that the review after the merge found: 1 extra PR, 3 CI runs, about 2 h live with the hole.
 - **TOK-4.3**: a PR that wired a hook into every session merged with 0 reviews.

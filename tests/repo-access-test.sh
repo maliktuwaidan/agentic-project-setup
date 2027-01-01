@@ -12,11 +12,11 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 ln -s "$KIT/secrets.sh" "$T/bin/agent-secrets"; ln -s "$KIT/repo-access.sh" "$T/bin/agent-repo-access"; ln -s "$KIT/forge.sh" "$T/bin/agent-forge"
 fails=0; ok() { echo "PASS $*"; }; no() { echo "FAIL $*"; fails=1; }
 tty() { printf "%b" "${2:-}" | script -qec "$1" /dev/null >/dev/null 2>&1; }   # owner at a terminal
-# stubs: log their arguments; 'pr checks' says $T/checkserr on stderr and exits with the code in $T/checks; 'pr view' prints $T/reviews, $T/mergeable or its --jq on $T/head (see pr_head);
+# stubs: log their arguments; 'pr checks' prints one check unless $T/nochecks exists, says $T/checkserr on stderr and exits with the code in $T/checks; 'pr view' prints $T/reviews, $T/mergeable or its --jq on $T/head (see pr_head);
 # 'pr merge' fails when $T/mergefail exists; 'api graphql' prints $T/threads
 for s in gh forge; do
-  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) [ -f %s/checkserr ] && cat %s/checkserr >&2; exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) [ -f %s/head ] && { for q; do :; done; jq -r "$q" %s/head; } ;; *"pr view"*mergeable*) cat %s/mergeable 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
-    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n[ "$1 $2" = "auth status" ] && exit 0\ncase "$*" in *"pr checks"*) [ -f %s/nochecks ] || echo "status success ci"; [ -f %s/checkserr ] && cat %s/checkserr >&2; exit "$(cat %s/checks 2>/dev/null || echo 0)" ;; *"pr view"*reviews*) cat %s/reviews 2>/dev/null ;; *"pr view"*headRefName*) [ -f %s/head ] && { for q; do :; done; jq -r "$q" %s/head; } ;; *"pr view"*mergeable*) cat %s/mergeable 2>/dev/null ;; *"pr merge"*) [ -f %s/mergefail ] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; } ;; *"api graphql"*) cat %s/threads 2>/dev/null ;; esac\n[ "%s" = forge ] && [ -z "$FORGE_TOKEN" ] && echo "no token" >> "%s/calls"\nexit 0\n' \
+    "$s" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$T" "$s" "$T" > "$T/bin/$s"; chmod +x "$T/bin/$s"
 done
 pr_head() { jq -n --arg b "$1" --argjson x "${2:-false}" '{headRefName: $b, isCrossRepository: $x}' > "$T/head"; }   # pr_head <branch> [true: from a fork]
 agent-secrets init >/dev/null 2>&1
@@ -65,6 +65,7 @@ jq '.merge.policy = "ask"' .agent-stack.json > x.tmp && mv x.tmp .agent-stack.js
 out="$(agent-forge pr merge 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "policy ask: owner merges" || no "ask: $out"
 out="$(agent-forge pr land 7 2>&1)"; grep -q "policy 'ask'" <<<"$out" && ok "land: policy ask stops before waiting" || no "land ask: $out"
 forge_head_cases forge
+forge_no_checks_cases
 : > "$T/calls"; agent-forge pr create --title t >/dev/null 2>&1; grep -q 'forge --forge-type gitlab --remote origin pr create --title t' "$T/calls" && ok "pr create" || no "create"
 
 # ---------- SSH deploy key (self-hosted, port 22) ----------
@@ -84,7 +85,7 @@ jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github
 [ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
 : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
 forge_head_cases gh
-: > "$T/calls"; AGENT_FORGE_HEAD=abc123 agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch --match-head-commit abc123$' "$T/calls" && ok "github merge of one commit only" || no "merge head: $(cat "$T/calls")"
+merge_one_commit_case
 echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
 grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
 echo 2 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"; ! grep -q 'no review' <<<"$out" && ok "land: reviewed PR, no warning" || no "reviewed: $out"

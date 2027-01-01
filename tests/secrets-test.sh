@@ -102,6 +102,9 @@ out="$(printf 'protocol=https\n\n' | agent-secrets git-credential DB_URL --user 
 out="$(cd "$T" && printf '\n' | agent-secrets git-credential DB_URL --user u --repo-dir "$R" get 2>&1)"
 grep -q 'password=s3cr3t-db-value' <<<"$out" && ok "git-credential --repo-dir" || no "git-credential --repo-dir"
 
+N="$T/work/no-origin"; mkdir -p "$N"; (cd "$N" && git init -q && git remote add gitlab https://example.org/a/b.git && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m a && git worktree add -q "$T/work/no-origin-wt" 2>/dev/null)
+[ "$(cd "$N" && agent-secrets slug)" = local__no-origin ] && [ "$(cd "$T/work/no-origin-wt" && agent-secrets slug)" = local__no-origin ] && ok "no origin: a worktree has the name of its main checkout" || no "worktree slug: $(cd "$T/work/no-origin-wt" && agent-secrets slug)"
+
 # old store names (owner__repo, before the host was added) move once
 L="$T/work/legacy"; mkdir -p "$L"; (cd "$L" && git init -q && git remote add origin https://example.org/old/legacy.git)
 SD="$T/.config/agent-stack/secrets"

@@ -47,7 +47,7 @@ What to choose, and what to do, so a server and its repos stay safe and working.
 | 1 | High | Yes | Turns on only the parts this repo needs | `agent-project-init --dry-run`, then `agent-project-init`; commit the files |
 | 2 | High | Yes, for private repos and non-GitHub forges | Push auth, PR token and merge policy | `agent-repo-access setup` in your terminal; add the deploy key it prints (write access), or paste a one-time admin token |
 | 3 | High | Yes | `agent-forge pr merge` waits for checks; the forge must require them too | On the forge: protect `main` (PR required, required status checks, no force push) |
-| 4 | High | Yes | Pick who merges | `.agent-stack.json` `.merge.policy`: `auto` for your own repos; `ask` when a merge to `main` deploys to production; `none` for push only. `.merge.method`: `squash` |
+| 4 | High | Yes | Pick who merges | `.agent-stack.json` `.merge.policy`: `auto` for your own repos (the agent merges green PRs without asking, decision 72); `ask` when a merge to `main` deploys to production; `none` for push only. `.merge.method`: `squash` |
 | 5 | Medium | Yes, if it has private dependencies | Tools that run git need a read token per host | `agent-repo-access deps`; use read-only tokens, scoped to the repos the dependencies live in |
 | 6 | Medium | Yes, if a command needs a secret | Values stay out of the repo and the transcript | `agent-secrets set NAME`, then `agent-secrets allow NAME '<exact command>'` (no globs); CI names in `.agent-stack.json` `.secrets.ci`, then `agent-secrets ci-check` |
 | 7 | Medium | Yes | Proves fetch, push and token work | `agent-repo-access check` |

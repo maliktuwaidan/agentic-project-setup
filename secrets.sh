@@ -50,8 +50,8 @@ fx() { fnox --no-daemon --no-color "$@"; }
 
 # ---------- scope ----------
 repo_root() { git rev-parse --show-toplevel 2>/dev/null || true; }
-repo_slug() { # host__owner__repo from origin (all path parts, so GitLab subgroups fit), else local__<dir>
-  local root url host path slug
+repo_slug() { # host__owner__repo from origin (all path parts, so GitLab subgroups fit), else local__<dir of the main checkout>
+  local root url host path slug common
   root="$(repo_root)"; [ -n "$root" ] || return 1
   url="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
   if [ -n "$url" ]; then
@@ -63,6 +63,8 @@ repo_slug() { # host__owner__repo from origin (all path parts, so GitLab subgrou
     host="${host/:/_}"; path="${path%.git}"; path="${path%/}"
     slug="$host/$path"
   else
+    common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"   # a worktree has its own dir name
+    case "$common" in */.git) root="${common%/.git}" ;; esac
     slug="local/$(basename "$root")"
   fi
   slug="${slug//\//__}"
