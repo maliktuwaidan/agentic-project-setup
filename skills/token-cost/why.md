@@ -1,6 +1,6 @@
 # Token cost: why
 
-The measured reason for a step of `SKILL.md` (and MAIN-3.2), by step ID. Not needed to follow a step. Every number was measured on a real server.
+The measured reason for a step of `SKILL.md` (and MAIN-3.2, MAIN-7.6), by step ID. Not needed to follow a step. Every number was measured on a real server.
 
 - **TOK-1.2**: main context 271k per call at the median, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M. 2026-12-24: plan and build in one session: 113 of 129 calls over 200k, 35.9M tokens. The 200k reminder waits for a new prompt, so the gate asks at 100k.
 - **TOK-1.3**: 14 PRs in one session, about 3.2 ship-step calls each at about 237k context.
@@ -40,3 +40,4 @@ The measured reason for a step of `SKILL.md` (and MAIN-3.2), by step ID. Not nee
 - **TOK-4.3**: a PR that wired a hook into every session merged with 0 reviews.
 - **TOK-5.1**: a hand sum gave 39.3M where the real figure was 24.3M (each API call counts once, by message id).
 - **MAIN-3.2**: 2026-12-27, 8 holes, most of them gaps in the design, were found only after 5 built and reviewed tasks: one extra session, 28M tokens.
+- **MAIN-7.6**: 2026-12-29, one refused and resent command in each of 15 sessions, about 3M tokens.

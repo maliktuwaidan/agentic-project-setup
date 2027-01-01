@@ -60,3 +60,18 @@ End goal = what must be true when the work is done, in the user's words. It is n
 ## 8. Capturing a lesson
 
 - **DETAIL-8.1** In: a lesson to capture (MAIN-8.1). Do: fix in this repo: `docs/lessons/inbox.md`. Fix in the kit or server config: `~/.agents/agent-stack/lessons-inbox.md`, with no project names or paths (public repo). Format: parts 1 and 2 of the `lesson` skill. Check: the entry is in the file, footer `Lesson:`.
+
+## 9. Project docs (`docs/project/`)
+
+The first `>` line of each file says what belongs in it. Read only the one the task needs; none of them is loaded at the start.
+
+- **DETAIL-9.1** In: `docs/project/` is missing, or `sh scripts/check-docs.sh` fails. Do, in order:
+  1. Missing: `agent-project-init` (MAIN-1.2).
+  2. Replace each `[fill: ...]` from what the code, config, workflows and older docs show. One home per fact: link `docs/DEPLOY.md`, `PRODUCTS.md`, `GLOSSARY.md` or an ADR, never copy it.
+  3. A fact the repo does not show (a server role, a region, who the users are): ask the owner for all of them in one round, never invent one.
+  4. This repo really lacks the topic: the one line `Not applicable: <reason>`. Never in `architecture.md`, `technology-stack.md`, `product-design.md`.
+
+  Check: the script passes, and each claim has a file that shows it or an answer of the owner.
+- **DETAIL-9.2** In: writing in `docs/project/`. Do: short, tables and Mermaid, one topic per file, at most about 15 boxes per diagram (more: a second diagram). Leave out what one look at the code tells. Role names only: no IP address, private host name, account number or secret value, also in a private repo. Check: read your own diff for them; the diagram draws.
+- **DETAIL-9.3** In: a change makes a project doc untrue (a part, flow, pipeline, instance, port, integration, job, role, package or feature). Do: update that doc in the same pull request. Check: the pull request's checklist. No script sees this one.
+- **DETAIL-9.4** In: the owner asks to revalidate the project, or its docs. Do: hold each doc against the code and correct it; a topic the files do not cover (data model, test strategy, runbook, risks): add a file for it in `docs/project/`, which the check then holds to the same rule. Check: the reply lists each doc as right, corrected or added.

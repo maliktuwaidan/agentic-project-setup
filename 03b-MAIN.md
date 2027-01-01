@@ -51,9 +51,10 @@ Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8
 - **MAIN-4.2** In: a check fails. Do: never edit `lefthook.yml`, workflows, `.agent-stack.json` or `.file-size-baseline` to pass it. Check: not in the diff.
 - **MAIN-4.3** In: `agent-secrets run` refused, or an ignore to add. Do: DETAIL-4.1, 4.2. Check: as there.
 
-## 5. Diagrams
+## 5. Diagrams, project docs
 
-- **MAIN-5.1** In: a diagram. Do: no Mermaid, ASCII or PlantUML unless asked; DETAIL-5.1 first. Check: in `docs/diagrams/`.
+- **MAIN-5.1** In: a diagram. Do: `docs/project/`: Mermaid (DETAIL-9.2). Else no Mermaid, ASCII or PlantUML unless asked; DETAIL-5.1 first, in `docs/diagrams/`. Check: its folder.
+- **MAIN-5.2** In: a project doc missing, empty or made untrue; a revalidation. Do: DETAIL-9.1 to 9.4. Check: `scripts/check-docs.sh`.
 
 ## 6. Reply style
 
@@ -66,7 +67,7 @@ Steps as in the core rules, in ID order; the reply footer names the IDs (REPLY-8
 - **MAIN-7.3** In: a request is done and context is over 200k, or a release or `/retro` comes next. Do: offer a fresh session that reads only the state or plan file. Check: before the next request.
 - **MAIN-7.4** In: a plan task is finished. Do: `graphify update .`, only then. Check: exit 0.
 - **MAIN-7.5** In: writing project rules. Do: pointers, not content; never import large docs. Check: `agent-token-audit`.
-- **MAIN-7.6** In: a background command whose result you will read. Do: `set -o pipefail; <cmd> 2>&1 | tee <file>`, never a trailing `echo $?` or `| tail`. Check: the exit code is the command's. Why: 2026-12-29, one refused and resent command in each of 15 sessions, about 3M tokens.
+- **MAIN-7.6** In: a background command whose result you will read. Do: `set -o pipefail; <cmd> 2>&1 | tee <file>`, never a trailing `echo $?` or `| tail`. Check: the exit code is the command's.
 
 ## 8. Lessons
 

@@ -133,7 +133,7 @@ Servers push lessons over SSH with a per-server deploy key (`agent-lessons push-
 | `skills/token-cost/` | Token cost rules (plan, parallel runs, agent size, briefs, resume, ships, checks), loaded on demand. `why.md`: the measured reason per step ID. `gotchas.md`: tool and shell gotchas, handover to the owner |
 | `agents/lean-worker.md` | Subagent for one bounded edit task: short tool list, brief rules built in |
 | `LESSONS-INBOX.md`, `LESSONS-LOG.md` | Stack lessons from servers: to triage, and promoted |
-| `project-template/` | Docs and files the initializer copies, including `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |
+| `project-template/` | Docs and files the initializer copies, including the 11 project docs of `docs/project/` with `scripts/check-docs.sh` (a pull request is held until they are filled in, decision 74) and `scripts/check-file-size.sh` (code and script files under 5,000 tok; the kit CI runs it on the kit too) |
 
 ## The stack
 

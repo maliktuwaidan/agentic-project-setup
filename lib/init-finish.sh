@@ -95,12 +95,12 @@ if [ "$FORGE" = github ]; then
   step "Install the Renovate GitHub App on this repo (https://github.com/apps/renovate)."
 else
   gh_only=""
-  for f in .github/workflows/ci.yml .github/workflows/security.yml scripts/security-gate.sh .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS; do
+  for f in .github/workflows/ci.yml .github/workflows/security.yml scripts/security-gate.sh .github/workflows/docs.yml .github/workflows/release.yml release-please-config.json .release-please-manifest.json renovate.json .github/CODEOWNERS; do
     [ -n "${PREV_FILE[$f]:-}" ] && [ -e "$f" ] && gh_only="$gh_only $f"
   done
   [ -z "$gh_only" ] || step "GitHub-only files from an earlier run, unused on $FORGE: delete them unless you need them:$gh_only"
   case "$FORGE" in forgejo|gitea) ciw=" in .$FORGE/workflows/" ;; gitlab) ciw=" in .gitlab-ci.yml" ;; bitbucket) ciw=" in bitbucket-pipelines.yml" ;; *) ciw="" ;; esac
-  step "CI: add to your own workflow$ciw: on pull requests 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0); on a schedule every 3 days gitleaks, osv-scanner, opengrep. Deploy only after a passing scan at most 3 days old. The kit writes no workflow here: runner labels and action sources differ per instance."
+  step "CI: add to your own workflow$ciw: on pull requests 'sh scripts/check-file-size.sh --ci origin/$DEFAULT_BRANCH' (fetch-depth 0) and 'sh scripts/check-docs.sh'; on a schedule every 3 days gitleaks, osv-scanner, opengrep. Deploy only after a passing scan at most 3 days old. The kit writes no workflow here: runner labels and action sources differ per instance."
 fi
 [ "${OWN_HOOKS:-0}" = 1 ] && step "Move your own git hook commands into lefthook.yml, then run 'lefthook install' (it renames hooks it replaces to .old)."
 if [ -f CLAUDE.md ] && [ ! -e AGENTS.md ]; then
@@ -130,7 +130,13 @@ fi
 if [ "$FORGE" = github ] && [ -f scripts/security-gate.sh ]; then
   step "Deploy: run 'sh scripts/security-gate.sh' as the first step of every deploy (job permissions 'actions: read', env GH_TOKEN). It blocks unless security.yml passed in the last 72 h. See docs/DEPLOY.md."
 fi
-step "Protect '$DEFAULT_BRANCH': require the CI checks, block force push."
+# project docs (decision 74): a pull request is held until every one is filled in
+docs_left="$(sh scripts/check-docs.sh 2>&1 | sed -n 's/^check-docs: \([0-9]* of [0-9]*\) project docs do not pass.*/\1/p')" || true
+[ -z "$docs_left" ] || step "Fill in docs/project/ ($docs_left not done): ask the agent 'fill in the project docs from the code'. Pull requests are held until 'sh scripts/check-docs.sh' passes."
+if [ -f AGENTS.md ] && ! grep -q 'docs/project' AGENTS.md CLAUDE.md 2>/dev/null; then
+  step "AGENTS.md: add one pointer, so agents find the docs: 'project docs (architecture, flows, deployment, network, stack, product): docs/project/, read only the one you need'."
+fi
+step "Protect '$DEFAULT_BRANCH': require the CI checks (also 'Project docs'), block force push."
 case "$FORGE" in
   github) step "Fill .github/CODEOWNERS and the contact in SECURITY.md." ;;
   forgejo|gitea) step "Fill .$FORGE/CODEOWNERS (path regex, then @owner) and the contact in SECURITY.md." ;;

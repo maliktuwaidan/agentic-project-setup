@@ -16,6 +16,7 @@ agent-project-init               # write (asks first)
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented); Forgejo: `.forgejo/pull_request_template.md`, `.forgejo/CODEOWNERS` (path regex) | Review flow |
 | `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check; web repos: pre-push e2e |
 | `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists the checks to add to your own CI |
+| `docs/project/*.md` (11 files) + `scripts/check-docs.sh`, `.github/workflows/docs.yml` (GitHub only) | architecture, flows, CI and deployment, instances, network, integrations, processes, stack, product design, with Mermaid. A pull request is held until each is filled in, or says `Not applicable: <reason>`; `agent-forge` checks the same on every forge. Add more `.md` files there as the project needs them |
 | `.github/workflows/security.yml` + `scripts/security-gate.sh` (GitHub only) | secrets, SAST, dependency advisories, workflow audit, image scan every 3 days; the gate blocks a deploy unless the last scan passed within 72 h |
 | `.github/workflows/release.yml` + release-please config (GitHub only) | versions and changelog |
 | `renovate.json` (GitHub only, Renovate app) | dependency and action SHA updates, 3-day wait on new releases |
@@ -53,6 +54,7 @@ GitHub only. Times are UTC; "every 3 days" is day 1, 4, 7 and so on of each mont
 | `ci.yml` | `size`, `tokens` (`brands`) | pull requests, pushes to the default branch, every 3 days at 03:41, by hand |
 | `ci.yml` | `api-contract` (`api`) | the same, but not on pull requests. It does nothing until the repo variable `STAGING_URL` is set |
 | `ci.yml` | `e2e` (`web`) | every 3 days at 03:41, by hand |
+| `docs.yml` | `project-docs` | pull requests, by hand |
 | `security.yml` | `secrets`, `sast`, `deps`, `workflows`, `image` (`container`) | every 3 days at 02:17, by hand |
 | `release.yml` | `release-please` | pushes to the default branch |
 
@@ -60,7 +62,7 @@ Renovate is no workflow: the app runs on its own schedule, as `renovate.json` al
 
 ## After the script
 
-1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact.
+1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact. Ask the agent `fill in the project docs from the code` for `docs/project/`: no pull request merges before that.
 2. Per brand: `cp -r brands/_template brands/<slug>`, fill `BRAND.md`, then run `agent-project-init` again.
 3. Do the manual steps the script prints (Renovate app, branch protection, dev dependencies).
 4. Build the code graph in Claude Code: `/graphify . --no-viz`

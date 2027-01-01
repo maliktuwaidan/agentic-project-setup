@@ -85,7 +85,7 @@ jq -e '.forge == "github" and .token == ""' "$T/.config/agent-stack/repos/github
 [ ! -f .forge ] && ok "no .forge for github.com" || no ".forge on github.com"
 : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch$' "$T/calls" && ok "github merge via gh" || no "gh merge: $(cat "$T/calls")"
 forge_head_cases gh
-merge_one_commit_case
+merge_one_commit_case; docs_gate_cases
 echo 0 > "$T/checks"; echo 0 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"
 grep -q 'no review on PR 3' <<<"$out" && ok "land warns on a PR with no review" || no "no review: $out"
 echo 2 > "$T/reviews"; out="$(agent-forge pr land 3 2>&1)"; ! grep -q 'no review' <<<"$out" && ok "land: reviewed PR, no warning" || no "reviewed: $out"

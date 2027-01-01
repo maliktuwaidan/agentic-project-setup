@@ -93,3 +93,23 @@ forge_no_checks_cases() { # on another forge a PR with no check at all is not gr
 merge_one_commit_case() {   # in the github.com repo
   : > "$T/calls"; AGENT_FORGE_HEAD=abc123 agent-forge pr merge 3 >/dev/null 2>&1; grep -q '^gh pr merge 3 --squash --delete-branch --match-head-commit abc123$' "$T/calls" && ok "github merge of one commit only" || no "merge head: $(cat "$T/calls")"
 }
+
+docs_gate_cases() { # decision 74, in the github.com repo: no merge while the PR's own commit lacks a project doc
+  local d="$T/docsrepo" out rc sha; export AGENT_TEMPLATE="$KIT/project-template"
+  cp .agent-stack.json "$T/as.keep"; echo 0 > "$T/checks"; echo 1 > "$T/reviews"
+  mkdir -p "$T/gatebin"; printf '#!/bin/sh\ncase "$*" in *"pr view"*headRefOid*) cat %s/gatehead ;; *) exec %s/bin/gh "$@" ;; esac\n' "$T" "$T" > "$T/gatebin/gh"; chmod +x "$T/gatebin/gh"
+  local PATH="$T/gatebin:$PATH"; git init -q "$d"   # the PR's commit
+  mkdir -p "$d/docs"; cp -r "$KIT/project-template/docs/project" "$d/docs/"; git -C "$d" add -A; git -C "$d" commit -qm empty
+  pr() { sha="$(git -C "$d" rev-parse HEAD)"; jq -n --arg s "$sha" '{headRefName:"feat/docs",headRefOid:$s,baseRefName:"main",state:"OPEN",isCrossRepository:false}' > "$T/gatehead"; git fetch -q "$d" HEAD; }
+  pr; : > "$T/calls"; agent-forge pr merge 3 >/dev/null 2>&1; grep -q 'pr merge 3' "$T/calls" && ok "docs gate: not in a repo that was never prepared" || no "docs gate, unprepared repo"
+  jq '.components = {web: false}' "$T/as.keep" > .agent-stack.json
+  : > "$T/calls"; out="$(agent-forge pr land 3 2>&1)"; rc=$?
+  [ "$rc" != 0 ] && grep -q 'PR 3 is held' <<<"$out" && grep -q '11 of 11 project docs' <<<"$out" && ! grep -q 'pr checks\|pr merge' "$T/calls" && ok "docs gate: land held before the wait" || no "docs gate land rc=$rc: $out"
+  out="$(agent-forge pr merge 3 2>&1)"; rc=$?; [ "$rc" != 0 ] && grep -q 'architecture.md' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "docs gate: merge held" || no "docs gate merge rc=$rc: $out"
+  sed -i -E 's/\[fill: ?([^]]*)\]/\1/g' "$d"/docs/project/*.md; git -C "$d" commit -qam filled; pr
+  : > "$T/calls"; out="$(agent-forge pr merge 3 2>&1)"; rc=$?; [ "$rc" = 0 ] && grep -q 'pr merge 3' "$T/calls" && ok "docs gate: filled in, merged" || no "docs gate filled rc=$rc: $out"
+  jq '.headRefOid = "1111111111111111111111111111111111111111"' "$T/gatehead" > "$T/h2" && mv "$T/h2" "$T/gatehead"
+  : > "$T/calls"; out="$(GIT_SSH_COMMAND=false agent-forge pr merge 3 2>&1)"; rc=$?; [ "$rc" != 0 ] && grep -q 'cannot fetch commit' <<<"$out" && ! grep -q 'pr merge' "$T/calls" && ok "docs gate: a commit it cannot read is not merged" || no "docs gate unknown commit rc=$rc: $out"
+  out="$(AGENT_TEMPLATE="$T/none" agent-forge pr merge 3 2>&1)"; grep -q 'check is not installed' <<<"$out" && ok "docs gate: no check installed, no merge" || no "docs gate no check: $out"
+  mv "$T/as.keep" .agent-stack.json; rm -f "$T/reviews" "$T/checks"; unset AGENT_TEMPLATE
+}
