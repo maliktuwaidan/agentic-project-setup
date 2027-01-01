@@ -11,7 +11,7 @@
   agent-auto offer FEATURE PR --branch B [--backup TEXT]   checks all, prints the notice to show the owner
   agent-auto ship FEATURE PR                    in the background: waits until the notice was shown, then the window, then lands
 Switches, read from the default branch only: .agent-stack.json .auto.ship (true) and .auto.windows (seconds per risk).
-Risk: normal 300 s; high (stored data's shape, login, payments, secrets) 900 s; data (deletes or rewrites stored data) 3600 s and
+Risk: normal 0 s, no wait; high (stored data's shape, login, payments, secrets) 900 s; data (deletes or rewrites stored data) 1800 s and
 only with a tested backup. The reviewer names it; a migration in the change makes it at least high, a risky line in one data.
 The owner's words are read from the transcripts: any word, answer or refusal after the offer stops this version (its content),
 in every later offer too; only `ship N`, typed after the notice was shown, lands it. In doubt nothing ships. Exit: 0 done, 1 refused, 4 held."""
@@ -244,6 +244,7 @@ def offer(a):
               *([f"Backup: {a.backup}"] if a.backup else []),
               *([f"You stopped {'this version' if no else 'the version before this one'}: {no or before}"] if no or before else []),
               f"It waits for you: type `ship {a.pr}` to ship it." if no else
+              "It ships as soon as this message is shown, with no wait." if not f["window"] else
               f"It ships {mins} min" + (f" {secs} s" if secs else "") + " after this message, unless you write anything here or in another "
               f"session of this build. `ship {a.pr}` ships it now."]
     if old and not old.get("landed"):   # again: words written about the old notice while the checks of this one ran

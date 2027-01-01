@@ -145,6 +145,12 @@ waits() { # waits <risk> <ms>: silence ships after at least that long
 }
 waits normal 1700; waits high 3700; waits data 5700; grep -q 'Backup: b1, restored' <<<"$NOTE" && ok "the notice names the backup" || no "backup: $NOTE"
 H="$(git rev-parse HEAD)"; cfg '{"auto":{"ship":true}}'
-R normal pass "$H"; fresh; want 0 'ships 5 min after' "default 5 min"
+R normal pass "$H"; fresh; want 0 'ships as soon as this message is shown' "default: no wait"
+says "$NOTE" | into shipper; s=$(date +%s%3N); S; e=$(( $(date +%s%3N) - s )); [ "$rc" = 0 ] && landed && [ "$e" -lt 3000 ] && ok "risk normal ships at once ($e ms)" || no "no wait: ($rc) $e ms $out"
+fresh; (sleep 1; landed && echo early > "$T/early"; says "$NOTE" | into shipper) & S; wait; [ "$rc" = 0 ] && [ ! -e "$T/early" ] && ok "no wait: still not before the notice is shown" || no "before the notice: ($rc) $out"
+fresh; types "stop" | into s1; says "$NOTE" | into shipper; stops "no wait: a word written before the notice was shown"
+fresh; says "$NOTE" | into shipper; types "stop" > "$T/say"; stops "no wait: a word written while the last checks run"
+fresh; rec '{type:"queue-operation",operation:"enqueue"}' | into s1; says "$NOTE" | into shipper; (sleep 2; types "stop" | into s1) & stops "no wait: a message that waits unread is waited for"; wait
+fresh; types "stop" | into shipper; O; S; want 4 'waits for the owner' "no wait: a stopped version waits for ship N"
 R high pass "$H"; fresh; want 0 'ships 15 min after' "default 15 min"
-R data pass "$H"; fresh "${B[@]}"; want 0 'ships 60 min after' "default 1 hour"
+R data pass "$H"; fresh "${B[@]}"; want 0 'ships 30 min after' "default 30 min"

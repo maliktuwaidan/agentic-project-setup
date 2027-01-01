@@ -6,7 +6,7 @@ One design approval and one typed `go`, then a big feature is built, reviewed an
 
 - **AUTO-1.1** In: the design doc is approved, `.auto.build` is `true`, the plan is next. Do: cut the plan into slices. The first is one real user action through screen, logic and stored data; each later one adds one action. A slice names its files, its test and the slices it waits for. Check: each slice can be shown working alone.
 - **AUTO-1.2** In: a slice changes stored data or its shape. Do: add first, then fill, then switch readers, and remove the old shape last, in a later ship; one schema slice at a time; write how to go back, with data already in it. Check: the running old version still works after each schema step.
-- **AUTO-1.3** In: the plan is approved. Do: end the turn with one question: how many sessions start (one per slice, one reviewer, one shipper, two spares), that they run without permission prompts, that with `.auto.ship` `true` a finished ship goes to production when the owner says nothing: after 5 minutes, 15 at risk `high`, 1 hour at risk `data`, and "type `go` to start". No edit to code before it. Check: the owner typed `go` in this session.
+- **AUTO-1.3** In: the plan is approved. Do: end the turn with one question: how many sessions start (one per slice, one reviewer, one shipper, two spares), that they run without permission prompts, that with `.auto.ship` `true` a finished ship goes to production without a word of the owner: at once, 15 minutes after the notice at risk `high`, 30 at risk `data`, and "type `go` to start". No edit to code before it. Check: the owner typed `go` in this session.
 
 ## 2. Start the sessions
 
