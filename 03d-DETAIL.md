@@ -23,7 +23,7 @@ End goal = what must be true when the work is done, in the user's words. It is n
 - **DETAIL-2.9** In: building to a reference design (mockup, template, screenshot). Do: the plan's acceptance table is its every screen x element x state x effect (light/dark, phone/wide). Check: a row is done only after a side-by-side screenshot.
 - **DETAIL-2.10** In: the design gate in plan mode. Do: questions through the question tool; the plan file holds the design (ADRs by title) and the `writing-plans` plan; the plan approval is the one approval; before the first task `domain-modeling` writes the ADRs and `GLOSSARY.md`. Check: ADR files exist before the first task.
 - **DETAIL-2.11** In: the gate hits (MAIN-2.5). Do, in order:
-  1. `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches" and "Play It Back": an approach is one question with your recommendation; at most 5 questions a round.
+  1. `grilling` replaces brainstorming's "The Conversation", "Lay out the approaches" and "Play It Back": an approach is one question with your recommendation; no limit on the number of questions.
   2. `domain-modeling` writes `GLOSSARY.md` and `docs/adr/`.
   3. Of brainstorming only "Size the Work" and "The Written Design" run: the doc links ADRs, never repeats them; its builder check covers unsettled items only.
   4. Before the design doc or plan goes to the owner, one read-only agent checks each of its facts against the code (files, schema, access, release path).
