@@ -7,7 +7,7 @@
 #   agent-forge pr create [--title T] [--body B] [--base B] [--head H]
 #   agent-forge pr view [N] | pr list | pr checks N     (checks exit: 0 green, 1 failed or none reported, 8 pending)
 #   agent-forge pr head N    one JSON line: branch, sha, base, state (open, closed, merged), fork
-#   agent-forge pr merge N   only when checks are green; follows .merge.policy (auto|ask|none) and .merge.method
+#   agent-forge pr merge N   only when checks are green and docs/project/ is filled in (prepared repos); follows .merge.policy (auto|ask|none) and .merge.method
 #   agent-forge pr land N    the ship tail in one call: wait for checks (AGENT_FORGE_LAND_TIMEOUT, 2700 s; for the
 #                            first one to be reported AGENT_FORGE_FIRST_CHECK, 120 s), then merge N;
 #                            one land per PR at a time; on github.com warns on a PR with no review and reports the cleanup left
@@ -56,6 +56,19 @@ checks() { # checks N: gh's exit codes on every forge; the forge CLI exits 0 whe
   echo "no checks reported on PR ${1:-}" >&2; return 1
 }
 
+docs_gate() { # PR $1 is held while its own commit lacks a project doc (decision 74); only in a repo agent-project-init prepared
+  # the kit's copy of the check, so it also holds in a repo with no docs workflow yet, on every forge
+  local n="$1" head sha br said chk="${AGENT_TEMPLATE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/templates/product-brand-project}/scripts/check-docs.sh"
+  jq -e .components .agent-stack.json >/dev/null 2>&1 || return 0
+  [ -f "$chk" ] || die "the project docs check is not installed ($chk): the owner runs ~/agent-stack/install.sh"
+  head="$(head_of "$n")" || die "cannot read which commit PR $n holds, so its project docs are not checked: try again"
+  sha="$(jq -r .sha <<<"$head")"; br="$(jq -r .branch <<<"$head")"
+  git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q "$REMOTE" "$sha" 2>/dev/null || git fetch -q "$REMOTE" "refs/heads/$br" 2>/dev/null || true
+  git cat-file -e "$sha^{commit}" 2>/dev/null || die "cannot fetch commit $sha of PR $n, so its project docs are not checked: fetch its branch, then try again"
+  said="$(sh "$chk" --ref "$sha" 2>&1)" || die "PR $n is held, its project docs are not complete. Fill them in on this branch, push, try again:
+$said"
+}
+
 merge() {
   local n="${1:-}" rc=0
   [[ "$n" =~ ^[0-9]+$ ]] || die "usage: agent-forge pr merge N"
@@ -63,6 +76,7 @@ merge() {
     none) die "merge policy 'none' (.agent-stack.json): push only, the owner merges PR $n by hand" ;;
     ask) die "merge policy 'ask' (.agent-stack.json): the owner merges PR $n; tell them it is ready" ;;
   esac
+  docs_gate "$n"
   checks "$n" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) ;;
@@ -146,6 +160,7 @@ land() { # one land per PR; wait while checks are pending, stop at the first fai
   lock="${XDG_STATE_HOME:-$HOME/.local/state}/agent-stack/land"; mkdir -p "$lock"
   exec 9>"$lock/$SLUG-$n.lock"
   flock -n 9 || die "a land for PR $n is already running (another session or call): wait for its result, do not start a second"
+  docs_gate "$n"   # before the wait; merge asks again, a push can change the answer
   [ "$(reviews "$n")" != 0 ] || printf 'agent-forge: warning: no review on PR %s; a hook, guard or settings change needs one before land\n' "$n" >&2
   br="$(head_branch "$n")"
   while :; do

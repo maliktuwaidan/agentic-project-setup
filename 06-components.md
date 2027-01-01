@@ -22,7 +22,7 @@
 | Server, on answer | `forge` CLI (pinned) | only when "private repos" is on (`--private-repos`, saved) |
 | Repo | `.claude/settings.json` | not written by the kit (decision 31); an old kit sandbox block is left and reported |
 | Server, on demand | opengrep, osv-scanner, zizmor | the agent runs them only to reproduce a scan failure, on security-trigger work, or after editing workflows |
-| Repo, always | lefthook.yml, ci.yml (size), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
+| Repo, always | lefthook.yml, ci.yml (size), docs.yml (project docs), security.yml every 3 days (secrets, sast, deps, workflows), `scripts/security-gate.sh`, release-please, Renovate, docs | after `agent-project-init` |
 | Server, always | Chromium for Playwright e2e and Playwright MCP (`~/.cache/ms-playwright`; Linux packages with `--install-prereqs`; not on musl). Required: install and verify fail without it; `--no-chromium` (kept) on a server with no web repos | install and update (decisions 40 to 42) |
 | Repo, detected | `web`: Playwright + axe tests, `scripts/e2e-push.sh` pre-push (web files only), CI e2e every 3 days, Playwright MCP | web framework or `index.html` |
 | Repo, detected | `api`: Schemathesis job | `openapi*` / `swagger*` file |
@@ -125,3 +125,6 @@
 | 47 | CORE-12 (refocus on the end goal) could push an agent past a stop: its 40 calls, a refusal, an approval, or the edges of its brief | Avoided | DETAIL-1.3: its part only, never a wider goal. CORE-11 binds at the same time, so a stop stays a stop; what is left of the goal goes into the report (DETAIL-1.4) | CORE-11, CORE-12, decision 70 |
 | 48 | Auto build against the rules that ask for the owner at each merge and session (TOK-3.8, GOT-6.38, GOT-6.40, GOT-6.62, TOOL-17), and the detach line of `agent-context-nudge` | Avoided | `03e-AUTO.md` names the steps it beats and only there; AUTO-2.3 answers the detach line. The typed `go` is the approval and is quoted in each first brief, never relayed later | AUTO-n, decision 71 |
 | 49 | Two auto build sessions wait for each other, or a held build waits for nobody | Avoided | A step can wait only for steps named before it, so no loop exists; `agent-auto status` names what can start; a hold and a parked question are `TODO` rows. A ship ends by itself: 10 minutes without a shown notice, or the end of the window | `tests/auto-build-test.sh` |
+| 50 | Mermaid in `docs/project/` vs diagram-design ("no Mermaid unless asked") | Avoided | One owner per folder: `docs/project/` is Mermaid (the source that agents read), every other picture is diagram-design in `docs/diagrams/` | MAIN-5.1, decision 74 |
+| 51 | Project docs vs `docs/DEPLOY.md`, `PRODUCTS.md`, `GLOSSARY.md`, ADRs: the same fact twice | Avoided | The first line of each project doc names what lives elsewhere; link, never copy | DETAIL-9.1 |
+| 52 | The docs gate holds an urgent fix in a repo with no docs yet | Known limit | Owner choice: enforce at once. The owner can merge by hand on the forge; the next pull request is held again | decision 74 |

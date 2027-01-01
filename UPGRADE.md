@@ -23,6 +23,8 @@ Decision 65: `agent-project-init` prints one more step in a repo that has a `CLA
 
 After an update: the owner task list in `RECOMMENDATIONS.md` (section 2).
 
+Decision 74: after this update `agent-forge` merges no pull request in a prepared repo until its 11 docs in `docs/project/` are filled in. Per repo: a branch, `agent-project-init`, ask the agent `fill in the project docs from the code`, one pull request (it passes its own gate). Then make `Project docs` a required check.
+
 `agent-project-init` does not overwrite an existing `.github/workflows/security.yml`: in a repo set up earlier, replace every `/tmp` in it with `$RUNNER_TEMP` by hand, also the bare one in `tar ... -C /tmp`.
 
 ### What an update keeps
