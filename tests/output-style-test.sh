@@ -29,6 +29,12 @@ for w in '\*\*ANSWER\*\*' '\*\*COMPLETED\*\*' '\*\*FINDING\*\*' '\*\*TODO\*\*' '
 grep -q '`REPLY.md` in the kit folder' "$KIT/03b-MAIN.md" && grep -q '^# Reply contract (agent-stack)$' "$f" && grep -q 'Reply contract (agent-stack)' "$KIT/03b-MAIN.md" \
   && ok "MAIN.md points to the style by its title" || no "MAIN.md pointer"
 
+# decision 73: the filter for recommendations is in REPLY-4, and the style's own example passes it
+r4="$(grep -F -- '- **REPLY-4**' "$f")"; miss=""
+for w in '`Recommendation` rows: only High or Medium' 'serve the end goal' 'max 3' 'none the user refused' 'security rows and rows a step asks for stay'; do grep -qF -- "$w" <<<"$r4" || miss="$miss [$w]"; done
+[ -z "$miss" ] && ok "REPLY-4 filters recommendations" || no "REPLY-4 lacks$miss"
+grep -q '|Recommendation<br>' "$f" && ! grep -q '|Recommendation<br>Low' "$f" && ok "the example has no Low recommendation" || no "example row"
+
 # the audit: on, over budget, and a repo whose own setting turns it off
 cp "$T/1" "$s"; mkdir -p "$T/repo/.claude"
 audit() { (cd "$T/repo" && python3 "$KIT/token-audit.py" --repo . 2>&1) | grep 'reply style'; }
