@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-WINDOWS = {"normal": 300, "high": 900, "data": 3600}   # seconds of silence before a ship; the order is the rank
+WINDOWS = {"normal": 0, "high": 900, "data": 1800}   # seconds of silence before a ship; the order is the rank
 RANK = list(WINDOWS).index
 
 
@@ -114,8 +114,8 @@ def facts(st, branch):
     if part(cfg, "merge").get("policy", "auto") != "auto":
         die("merge policy is not 'auto' (.agent-stack.json): the owner merges")
     windows = {**WINDOWS, **part(auto, "windows")}
-    if set(windows) != set(WINDOWS) or any(type(v) is not int or v < 1 for v in windows.values()):
-        die(".auto.windows: seconds for normal, high and data")
+    if set(windows) != set(WINDOWS) or any(type(v) is not int or v < (k != "normal") for k, v in windows.items()):
+        die(".auto.windows: seconds for normal (0: no wait), high and data (1 or more)")
     sha, rv = git("rev-parse", f"refs/remotes/{src}/{branch}"), st.get("review") or {}
     if rv.get("sha") != sha or rv.get("verdict") != "pass" or rv.get("by") in builders(st):
         die(f"no passed review of {sha[:12]}, the head of {branch}, by a session that built nothing")

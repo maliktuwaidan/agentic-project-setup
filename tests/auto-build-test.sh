@@ -89,7 +89,7 @@ echo '{"auto":{"ship":true}}' > .agent-stack.json; git add -A; git commit -qm on
 R normal pass "$(git rev-parse HEAD)"; O; want 1 'auto ship is off' "a branch cannot turn its own ship on"
 git reset -q --hard "$SHA"; git push -qf origin feat; R normal
 for c in '{"auto":true}' '{"auto":{"ship":true},"merge":"ask"}' '{"auto":{"ship":true,"windows":[1]}}'; do cfg "$c"; O; want 1 'is no object' "wrong type: $c"; done
-cfg '{"auto":{"ship":true,"windows":{"high":0}}}'; O; want 1 'auto.windows' "a window of 0 is refused"
+for c in '"high":0' '"data":0' '"normal":-1' '"normal":false'; do cfg '{"auto":{"ship":true,"windows":{'"$c"'}}}'; O; want 1 'auto.windows' "a window that is refused: $c"; done
 cfg '{"auto":{"ship":true},"merge":{"policy":"ask"}}'; O; want 1 'merge policy' "merge policy ask: the owner merges"
 cfg '{"auto":{"ship":true,'"$ON"'}}'; git remote rename origin gitlab; O; want 1 "origin" "a remote that is not there: refused"
 echo gitlab > "$T/remote"; O; want 0 "^Risk normal" "a remote with another name"; echo "-x" > "$T/remote"; O; want 1 "does not name this repo" "a remote name that is none"
