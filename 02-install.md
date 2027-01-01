@@ -129,7 +129,7 @@ Owner, in the repo, in a terminal: `agent-repo-access setup`, then `agent-repo-a
 | Push auth `gh` | github.com only: `gh auth setup-git` |
 | PR and merge | github.com: `gh` (its login, or `GH_TOKEN` from the store). GitLab, Forgejo, Gitea, Bitbucket, GitHub Enterprise: `forge` with `FORGE_TOKEN` from the store, allowed as `forge *`. Gerrit, unknown hosts: push only, or `.agent-stack.json` `.merge.command`. |
 | Merge policy | `.agent-stack.json` `.merge`: `policy` `auto` (default: the agent merges after green checks; written in the file, it does so without asking: decision 72), `ask` (owner merges), `none` (push only); `method` `squash` (default), `merge`, `rebase` |
-| Agent rule | `.claude/rules/forge.md` (about 110 tok): push with plain `git push`, PRs and merges only with `agent-forge` |
+| Agent rule | `.claude/rules/forge.md` (about 100 tok): push with plain `git push`, PRs and merges only with `agent-forge` |
 | Records | Server: `~/.config/agent-stack/repos/<host>__<owner>__<repo>.json` (repo folder, remote, forge, auth, key and token names). Repo: `.agent-stack.json` `.forge`, `.merge`, `.private.deps`. |
 | `deps` | Finds git hosts in `.gitmodules`, `package.json`, `requirements*.txt`, `pyproject.toml`, `Cargo.toml`, `composer.json`. Per private host: read-only token `GIT_TOKEN_<HOST>` (global) and a credential helper in the global git config, so every tool that runs git works. github.com with `gh auth setup-git` on: no extra token. npm registries and Go `GOPRIVATE`: printed steps. SSH-form dependency URLs: switch to `https://` or add a deploy key. |
 | `check [--all]`, `rotate`, `remove` | Fetch, dry-run push and token checks (verify runs `--all`); new key or token; undo the git settings (store values stay) |

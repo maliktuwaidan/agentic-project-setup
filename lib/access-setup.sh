@@ -109,7 +109,7 @@ write_facts() { # repo facts (committed): forge type and merge policy; .forge fo
     cat > .claude/rules/forge.md <<'EOF'
 # PRs and merges (agent-repo-access)
 - **FORGE-1** In: a push. Do: plain `git push`, never change remotes or git config. Check: exit 0.
-- **FORGE-2** In: a PR to open, check or merge. Do: only `agent-forge` (`pr create`, `pr checks N`, `pr land N`: waits for checks, merges). Policy `auto`: no need to ask (TOK-3.8). Check: green checks, `.merge` in `.agent-stack.json`.
+- **FORGE-2** In: a PR to open, check or merge. Do: only `agent-forge` (`pr create`, `pr land N`: waits for checks, merges). `.agent-stack.json` `.merge.policy` `auto`: do not ask (TOK-3.8). Check: green checks.
 - **FORGE-3** In: `agent-forge` says "merge by hand". Do: tell the owner, do not merge another way. Check: a `TODO` row.
 EOF
     info "wrote .claude/rules/forge.md (commit it)"
