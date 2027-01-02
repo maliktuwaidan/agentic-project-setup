@@ -9,7 +9,7 @@ pass=0; fail=0
 ok() { pass=$((pass + 1)); echo "  PASS $*"; }
 no() { fail=$((fail + 1)); echo "  FAIL $*"; }
 N=(python3 "$KIT/context-nudge.py")
-OLD=(AGENT_CONTEXT_NUDGE=150k AGENT_CONTEXT_BLOCK=300k)   # most cases use these small limits; the kit defaults (200k, 600k) are tested at the end
+OLD=(AGENT_CONTEXT_NUDGE=150k AGENT_CONTEXT_BLOCK=300k)   # most cases use these small limits; the kit defaults (300k, 700k) are tested at the end
 asst() { printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":%s,"output_tokens":9}}}\n' "$1" "$2" "$3"; }
 run() { # run <transcript> [env...]; sets out, rc
   out="$(printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s"}' "$1" | env "${OLD[@]}" "${@:2}" "${N[@]}" 2>&1)"; rc=$?
@@ -66,9 +66,9 @@ runs "$T/below.jsonl" v3 AGENT_CONTEXT_BLOCK=250K; blocked && ok "block 250K: re
 runs "$T/huge.jsonl" v4 AGENT_CONTEXT_BLOCK=0.5M; blocked && no "block 0.5M: blocked at 330k" || ok "block 0.5M: read as 500000"
 runs "$T/below.jsonl" v5 AGENT_CONTEXT_BLOCK=250; blocked && ok "block 250: means thousands" || no "block 250: $out"
 runs "$T/over.jsonl" v6 AGENT_CONTEXT_BLOCK=200_000; blocked && no "block 200_000: blocked at 160k" || ok "block 200_000: read as 200000"
-asst 5 660000 0 > "$T/giant.jsonl"
-runs "$T/huge.jsonl" v7 AGENT_CONTEXT_NUDGE=abc AGENT_CONTEXT_BLOCK=0; grep -qF 'Context is 330k tokens (over 200k)' <<<"$out" && ok "bad nudge value: kit default 200k" || no "bad nudge: $out"
-runs "$T/giant.jsonl" v8 AGENT_CONTEXT_BLOCK=abc; blocked && grep -qF 'over 600k' <<<"$out" && ok "bad block value: kit default 600k" || no "bad block: $out"
+asst 5 760000 0 > "$T/giant.jsonl"
+runs "$T/huge.jsonl" v7 AGENT_CONTEXT_NUDGE=abc AGENT_CONTEXT_BLOCK=0; grep -qF 'Context is 330k tokens (over 300k)' <<<"$out" && ok "bad nudge value: kit default 300k" || no "bad nudge: $out"
+runs "$T/giant.jsonl" v8 AGENT_CONTEXT_BLOCK=abc; blocked && grep -qF 'over 700k' <<<"$out" && ok "bad block value: kit default 700k" || no "bad block: $out"
 runs "$T/huge.jsonl" v9 AGENT_CONTEXT_BLOCK=abc; blocked && no "330k blocked at the kit default" || ok "bad block value: 330k is under the kit default"
 # each switch alone
 runs "$T/huge.jsonl" w1 AGENT_CONTEXT_NUDGE=0; blocked && ok "reminder off: block still works" || no "reminder off: $out"
@@ -109,12 +109,13 @@ for p in "$R1" "$R1"$'\n''<side-sessions-event>none is working</side-sessions-ev
   runp "$T/huge.jsonl" r3 "$p"; [ "$rc" = 0 ] && [ -z "$out" ] && ok "status note, nothing typed: silent" || no "status note alone: $out"
 done
 [ ! -e "$T/state/agent-context-nudge/r3" ] && ok "status note alone: no block marker" || no "status note alone: marker written"
-# the kit defaults with nothing set (decision 53): reminder over 200k, block over 600k
+# the kit defaults with nothing set (decision 76): reminder over 300k, block over 700k
 OLD=()
-asst 5 250000 0 > "$T/d250.jsonl"; runs "$T/d250.jsonl" d1; ! blocked && grep -qF 'Context is 250k tokens (over 200k)' <<<"$out" && ok "defaults: 250k gets the reminder" || no "defaults 250k: $out"
-runs "$T/huge.jsonl" d2; ! blocked && grep -qF 'Context is 330k tokens (over 200k)' <<<"$out" && ok "defaults: 330k gets the reminder, no block" || no "defaults 330k: $out"
-runs "$T/giant.jsonl" d3; blocked && grep -qF 'Context is 660k tokens (over 600k)' <<<"$out" && ok "defaults: 660k is blocked once" || no "defaults 660k: $out"
-runs "$T/giant.jsonl" d3; ! blocked && grep -qF 'over 200k' <<<"$out" && ok "defaults: then only the reminder" || no "defaults again: $out"
+asst 5 310000 0 > "$T/d310.jsonl"; runs "$T/d310.jsonl" d1; ! blocked && grep -qF 'Context is 310k tokens (over 300k)' <<<"$out" && ok "defaults: 310k gets the reminder" || no "defaults 310k: $out"
+asst 5 290000 0 > "$T/d290.jsonl"; runs "$T/d290.jsonl" d0; [ "$rc" = 0 ] && [ -z "$out" ] && ok "defaults: 290k is silent" || no "defaults 290k: $out"
+runs "$T/huge.jsonl" d2; ! blocked && grep -qF 'Context is 330k tokens (over 300k)' <<<"$out" && ok "defaults: 330k gets the reminder, no block" || no "defaults 330k: $out"
+runs "$T/giant.jsonl" d3; blocked && grep -qF 'Context is 760k tokens (over 700k)' <<<"$out" && ok "defaults: 760k is blocked once" || no "defaults 760k: $out"
+runs "$T/giant.jsonl" d3; ! blocked && grep -qF 'over 300k' <<<"$out" && ok "defaults: then only the reminder" || no "defaults again: $out"
 # a typed /goal prompt adds the goal line at any context size (AGENT_GOAL_NUDGE=0 = off)
 rung() { # rung <transcript> <prompt> [env...]
   out="$(jq -nc --arg t "$1" --arg p "$2" '{hook_event_name:"UserPromptSubmit",transcript_path:$t,session_id:"g1",prompt:$p}' | env "${OLD[@]}" XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
@@ -126,24 +127,24 @@ for p in '/goal clear' '/goal CLEAR' '/goal clear all' '/goal' '/goals are fine'
   rung "$T/under.jsonl" "$p"; [ -z "$out" ] && ok "no goal line: $p" || no "goal line for '$p': $out"
 done
 rung "$T/under.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; [ -z "$out" ] && ok "goal switch 0: silent" || no "goal off: $out"
-rung "$T/d250.jsonl" '/goal make the page intuitive'
-jq -e '(.hookSpecificOutput.additionalContext | contains("Goal set:") and contains("Context is 250k tokens (over 200k)"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "goal + reminder together, one JSON line" || no "goal+reminder: $out"
-rung "$T/d250.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; grep -qF 'Goal set:' <<<"$out" && no "goal off, reminder case: goal line" || ok "goal off: reminder only"
+rung "$T/d310.jsonl" '/goal make the page intuitive'
+jq -e '(.hookSpecificOutput.additionalContext | contains("Goal set:") and contains("Context is 310k tokens (over 300k)"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "goal + reminder together, one JSON line" || no "goal+reminder: $out"
+rung "$T/d310.jsonl" '/goal make the page intuitive' AGENT_GOAL_NUDGE=0; grep -qF 'Goal set:' <<<"$out" && no "goal off, reminder case: goal line" || ok "goal off: reminder only"
 rung "$T/giant.jsonl" '/goal make the page intuitive'; blocked && ! grep -qF 'Goal set:' <<<"$out" && ok "goal over the block limit: the block stands alone" || no "goal block: $out"
 rung "$T/under.jsonl" "$R1"$'\n''/goal make the page intuitive'; grep -qF 'Goal set:' <<<"$out" && ok "goal line after a status note" || no "goal after a status note: $out"
 # the owner's answer to a question (PostToolUse on the question tool): the reminder line, never a block
 runq() { # runq <transcript> <session_id> [env...]
   out="$(jq -nc --arg t "$1" --arg s "$2" '{hook_event_name:"PostToolUse",tool_name:"AskUserQuestion",transcript_path:$t,session_id:$s}' | env "${OLD[@]}" XDG_STATE_HOME="$T/state" "${@:3}" "${N[@]}" 2>&1)"; rc=$?
 }
-runq "$T/d250.jsonl" q1
-jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | startswith("Context is 250k tokens (over 200k)") and contains("this answer"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "answer over 200k: one reminder line for the answer" || no "answer over 200k: $out"
-runq "$T/under.jsonl" q1; [ "$rc" = 0 ] && [ -z "$out" ] && ok "answer under 200k: silent" || no "answer under: ($rc) $out"
-runq "$T/giant.jsonl" q2; ! blocked && grep -qF 'Context is 660k' <<<"$out" && [ ! -e "$T/state/agent-context-nudge/q2" ] && ok "answer over the block limit: reminder only, no marker" || no "answer at 660k: $out"
+runq "$T/d310.jsonl" q1
+jq -e '.hookSpecificOutput.hookEventName == "PostToolUse" and (.hookSpecificOutput.additionalContext | startswith("Context is 310k tokens (over 300k)") and contains("this answer"))' <<<"$out" >/dev/null && [ "$(wc -l <<<"$out")" = 1 ] && ok "answer over 200k: one reminder line for the answer" || no "answer over 200k: $out"
+runq "$T/under.jsonl" q1; [ "$rc" = 0 ] && [ -z "$out" ] && ok "answer under 300k: silent" || no "answer under: ($rc) $out"
+runq "$T/giant.jsonl" q2; ! blocked && grep -qF 'Context is 760k' <<<"$out" && [ ! -e "$T/state/agent-context-nudge/q2" ] && ok "answer over the block limit: reminder only, no marker" || no "answer at 760k: $out"
 for p in '/goal make it intuitive' '<task-notification>x</task-notification>'; do   # an answer is judged by the event, never by a prompt field
-  out="$(jq -nc --arg t "$T/d250.jsonl" --arg p "$p" '{hook_event_name:"PostToolUse",tool_name:"AskUserQuestion",transcript_path:$t,session_id:"q3",prompt:$p}' | env XDG_STATE_HOME="$T/state" "${N[@]}" 2>&1)"
+  out="$(jq -nc --arg t "$T/d310.jsonl" --arg p "$p" '{hook_event_name:"PostToolUse",tool_name:"AskUserQuestion",transcript_path:$t,session_id:"q3",prompt:$p}' | env XDG_STATE_HOME="$T/state" "${N[@]}" 2>&1)"
   grep -qF 'this answer' <<<"$out" && ! grep -qF 'Goal set:' <<<"$out" && ok "answer with a prompt field: reminder only (${p:0:12})" || no "answer with a prompt field: $out"
 done
-runq "$T/d250.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
+runq "$T/d310.jsonl" q1 AGENT_CONTEXT_NUDGE=0; [ -z "$out" ] && ok "answer, reminder off: silent" || no "answer, reminder off: $out"
 . "$KIT/tests/context-nudge-part2.sh"
 . "$KIT/tests/context-nudge-part3.sh"
 . "$KIT/tests/context-nudge-part4.sh"

@@ -11,16 +11,17 @@ These steps beat a plugin skill's advice on agent size, briefs, resume, parallel
 ## 1. Plan for cost before acting
 
 - **TOK-1.1** In: a multi-step task. Do: name in plan phases, one agent per phase, and checks; pick path with fewer calls for same result. Check: the plan has all three.
-- **TOK-1.2** In: a new feature or ship. Do: a fresh session that reads only plan or state file, never a whole handover. Design gate over 100k: DETAIL-2.5. Check: first context 75k to 90k.
-- **TOK-1.3** In: a ship, context over 150k. Do: fresh session first, or hand ship to one agent. Check: who gives word for merge: TOK-3.8.
+- **TOK-1.2** In: a new feature or ship. Do: context under 300k: stay in this session. Over: a fresh session that reads only plan or state file, never a whole handover, with its task group (TOK-1.12). Design gate over 300k: DETAIL-2.5. Check: first context 75k to 90k.
+- **TOK-1.3** In: a ship, context over 300k. Do: fresh session first, or hand ship to one agent. Check: who gives word for merge: TOK-3.8.
 - **TOK-1.4** In: several ships ahead, or same check in several repos. Do: one agent for all, or chain checks in one background call that reports once: each agent result or notice is one read of parent's context. Check: one notice.
-- **TOK-1.5** In: over 200k a request is wrapped up or new work comes next; or release or `/retro` comes next. Do: MAIN-7.3, before next request and before asking its go-ahead, never after. Check: offered.
-- **TOK-1.6** In: a line from `agent-context-nudge`: reminder over 200k, one per 50k step, detach line at session start. Do: act on it: hand the rest to a fresh agent with done-and-left note; detach. Reminder over 200k with more than one step left: write state file in that turn, hand over before next edit (at 250k edit gate refuses, hand-over then costs one more session). Check: done in that turn. `AGENT_CONTEXT_NUDGE`, 0 = off.
-- **TOK-1.7** In: main session over 250k. Do: hand off to fresh session: gate refuses new agents, workflows, `agent-forge pr land`, and edits except on notes (state, plan, brief ...), memory, lesson and temp files. Review agent passes: agent type with a word starting `review`, or description that starts with "Review" or "Re-review", never a fork. Check: hand-off note exists. `AGENT_CONTEXT_GATE`, 0 = off.
-- **TOK-1.8** In: over 600k one prompt per session is blocked, and one after each compaction. Do: owner starts fresh or resends. Check: none needed. `AGENT_CONTEXT_BLOCK`, 0 = off.
-- **TOK-1.9** In: over 200k, a question whose answer can start build or release work. Do: first option "in a fresh session". Check: it is in question.
+- **TOK-1.5** In: over 300k, and a request is wrapped up, or new work, release or `/retro` comes next. Do: MAIN-7.3, before next request and before asking its go-ahead, never after. Check: offered.
+- **TOK-1.6** In: a line from `agent-context-nudge`: reminder over 300k, one per 50k step, detach line at session start. Do: act on it: hand the rest to a fresh agent with done-and-left note; detach. Reminder over 300k with more than one step left: write state file in that turn, hand over before next edit (at 350k edit gate refuses, hand-over then costs one more session). Check: done in that turn. `AGENT_CONTEXT_NUDGE`, 0 = off.
+- **TOK-1.7** In: main session over 350k. Do: hand off to fresh session: gate refuses new agents, workflows, `agent-forge pr land`, and edits except on notes (state, plan, brief ...), memory, lesson and temp files. Review agent passes: agent type with a word starting `review`, or description that starts with "Review" or "Re-review", never a fork. Check: hand-off note exists. `AGENT_CONTEXT_GATE`, 0 = off.
+- **TOK-1.8** In: over 700k one prompt per session is blocked, and one after each compaction. Do: owner starts fresh or resends. Check: none needed. `AGENT_CONTEXT_BLOCK`, 0 = off.
+- **TOK-1.9** In: over 300k, a question whose answer can start build or release work. Do: first option "in a fresh session". Check: it is in question.
 - **TOK-1.10** In: over about 100 KB of source to read before first question or edit, or to cut a plan. Do: one read-only agent returns facts (for a plan: parts, with files and lines). Check: main session keeps only its summary.
 - **TOK-1.11** In: tools whose schemas load on demand. Do: load only what next step needs, in one call with exact names; a browser look goes to subagent. Check: one load call.
+- **TOK-1.12** In: work goes to a fresh session. Do: give it a task group, not one task: up to 6 small tasks (about 35k context each), or 1 big feature. Same repo, related files or same plan. A task on login, payments, secrets or stored data goes alone. Write group in order in plan or state file, each task with its check; `Part:` names group. Over 300k: finish current task, tasks left go to next session. Auto build: one step per session (AUTO-2.1). Check: list is in file before start.
 
 ## 2. Subagents: parallel, size, brief, resume
 

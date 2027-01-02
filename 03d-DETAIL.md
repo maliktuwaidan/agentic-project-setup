@@ -13,9 +13,9 @@ End goal = what must be true when work is done, in user's words. Not your AI too
 
 ## 2. Design gate
 
-- **DETAIL-2.5** In: context over 100k at design gate, before approval. Do, in order:
+- **DETAIL-2.5** In: context over 300k at design gate, before approval. Do, in order:
   1. Ask in question round: "a fresh session that reads only the plan path (recommended)", then "build here".
-  2. Over 200k: "build here" option states its price: each step reads whole context; over 250k subagents and edits are refused, so session must hand off before.
+  2. "Build here" option states its price: each step reads whole context; over 350k subagents and edits are refused, so session must hand off before.
   3. Answer "fresh": write plan, give its path, stop; owner starts session.
   4. The design is replaced after answer: ask again.
 

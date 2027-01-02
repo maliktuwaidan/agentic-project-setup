@@ -20,7 +20,7 @@ UNITS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".c
 INBOX = os.path.join(CLAUDE, "agent-stack/lessons-inbox.md")
 SELF = os.path.join(HOME, ".local/bin/agent-token-usage")
 TAG = "# agent-token-usage"
-AGENT_CAP, CTX_CAP, BIG_READ, HAND_RUNS, SCHEMA_CAP = 40, 150_000, 5_000, 10, 10
+AGENT_CAP, CTX_CAP, MAIN_MEDIAN, BIG_READ, HAND_RUNS, SCHEMA_CAP = 40, 150_000, 200_000, 5_000, 10, 10   # MAIN_MEDIAN: decision 76, chats grow to 300k
 TRIVIAL = re.compile(r"^(cd|ls|cat|head|tail|wc|grep|rg|find|echo|sed -n|git (status|diff|log|show|add|branch))\b")
 SECRET = re.compile(r"(gh[pousr]_|github_pat_|glpat-|xox.-|sk-ant-|AKIA)\S+|\b(\w*(TOKEN|PASSWORD|SECRET|KEY))=\S+", re.I)
 
@@ -163,7 +163,7 @@ def findings(a):
     if a["agents_over_cap"]:
         out.append(("agents-over-40", "2", f"{a['agents_over_cap']} of {a['agents']} agents ran over {AGENT_CAP} calls",
                     f"{round(100 * a['agents_over_cap_tokens'] / at)}% of agent tokens; {k(a['ctx_after_cap'])} per call after call {AGENT_CAP} vs {k(a['ctx_before_cap'])} before", True))
-    if a["main_ctx_median"] > CTX_CAP:
+    if a["main_ctx_median"] > MAIN_MEDIAN:
         out.append(("main-context", "1", f"main session context median {k(a['main_ctx_median'])} per call",
                     f"{a['main_calls_over_cap']} of {a['main_calls']} main calls read over {k(CTX_CAP)}", True))
     if a["one_tool_share"] > 50:

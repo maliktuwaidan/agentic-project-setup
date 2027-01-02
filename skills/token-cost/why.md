@@ -2,7 +2,7 @@
 
 Measured reason for step of `SKILL.md` (and MAIN-3.2, MAIN-7.6), by step ID. Not needed to follow a step. Every number was measured on a real server.
 
-- **TOK-1.2**: main context 271k per call at median, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M. 2026-12-24: plan and build in one session: 113 of 129 calls over 200k, 35.9M tokens. 200k reminder waits for new prompt, so gate asks at 100k.
+- **TOK-1.2**: main context 271k per call at median, 89k fresh; one day's 93 calls would have read 17.3M instead of 24.3M. 2026-12-24: plan and build in one session: 113 of 129 calls over 200k, 35.9M tokens. Reminder waits for new prompt, so plan gate asks too. 2027-01-02: 300k by owner choice, longer chats (decision 76).
 - **TOK-1.3**: 14 PRs in one session, about 3.2 ship-step calls each at about 237k context.
 - **TOK-1.4**: 106 of 117 calls read 150k+. Three per-repo gates woke a session 12 times for text-only "Waiting." turns, about 4.3M tokens.
 - **TOK-1.5**: 2026-12-27, 4 of 5 sessions went over 200k and 2 released above it; an edit was refused at 385k after owner's go-ahead (146 s).
@@ -11,6 +11,7 @@ Measured reason for step of `SKILL.md` (and MAIN-3.2, MAIN-7.6), by step ID. Not
 - **TOK-1.8**: 2026-12-20, 9 sessions ran to 240k to 430k before compaction; one read 46.7M tokens, 185 of 227 main calls over 150k, and took release and retro in build session.
 - **TOK-1.9**: 2026-12-20, two answers at 296k started a build round and release: 52 main calls, 17.9M tokens; 13 of 36 answers in 7 days arrived over 200k (6 sessions), and 0 of 15 typed prompts behind app status note had got reminder line.
 - **TOK-1.10**: 2026-12-24, two sessions went from 81k to 192k and 243k in 11 or fewer read calls: 18.2M tokens. 2027-01-01, a lead read source to cut a plan, went from 120k to 200k and handed over with nothing built: 7.05M tokens.
+- **TOK-1.12**: 2026-12-20, 8 small requests took a session from 77k to 355k, about 35k each; fresh start about 85k, so 6 fit under 300k. One sample: measure again.
 - **TOK-1.11**: 30 schema loads were re-read for 9.7M tokens before compaction dropped them.
 - **TOK-2.3**: agents sharing one port, one test database and same demo logins broke each other's checks and looks; one overwrote a test another had committed.
 - **TOK-2.4**: two agents overwrote one scratchpad; a stray probe test reached a task worktree; a staged controller change showed up in read-only review. 2026-12-27, a worker asked for each edit because its worktree root was not allowed folder: 1,315 s. 2026-12-29, rule stood here but no dispatch text named subfolder: two agents used one file name in shared scratch folder, and commit failed without its message file.

@@ -22,7 +22,7 @@ def session_files(main):
 TRIGGERS = {
     "A13": (1, "G", "error text with exit 0"), "A14": (1, "G", "merge chained after checks with ;"), "B3": (1, "G", "startup context over 60k"), "C11": (1, "G", "self-retraction"),
     "C12": (2, "G", "PRs per owner request"), "C13": (3, "G", "review rounds on one PR"), "E4": (2, "G", "agents fail on one first error"),
-    "E5": (5, "G", "relay-only turns (3 over 200k)"), "B5": (1, "G", "release sent over 200k context"),
+    "E5": (5, "G", "relay-only turns (3 over 200k)"), "B5": (1, "G", "release sent over 300k context"),
     **hg.TRIGGERS,
 }
 OWNER_WAIT = re.compile(r"AskUserQuestion|ExitPlanMode|run_in_terminal|start_session")   # A8: the time is the owner's, not a slow command
@@ -92,7 +92,7 @@ def in_a1(e, threads, out):
     return bool(own) and all(own)
 
 
-START_CAP, RELAY_CTX, RELAY_BIG = 60_000, 200_000, 3
+START_CAP, RELAY_CTX, RELAY_BIG, SHIP_CTX = 60_000, 200_000, 3, 300_000
 WAIT = re.compile(r"\s*timeout (\d{1,2}|1[0-7]\d)s? (ba)?sh -c (['\"])\s*until\b.*\bdone\s*\3\s*$")   # A8: the prescribed wait call alone, not a slow command
 RELAY = re.compile(r"<(side-sessions-event|cross-session-message)\b")   # E5: a session note or a message from another session
 SYSMSG = re.compile(r"^\s*<(task-notification|side-sessions-event|ci-monitor-event|cross-session-message)\b")
@@ -263,7 +263,7 @@ def rules(threads, hit, out):
         hit(out, "B3", [(s["ts"], s["line"], "main", f"context {s['ctx']} at the first reply")])
     ctx = lambda c: next((x["ctx"] for x in reversed(m["msgs"]) if x["line"] <= c["line"]), 0)   # the message that holds the call
     hit(out, "B5", [(c["ts"], c["line"], "main", f"context {ctx(c)}: {c['cmd'][:70]}") for c in m["calls"] if c["name"] == "Bash"
-                    and ctx(c) > RELAY_CTX and releases(str(c["input"].get("command", "")))])
+                    and ctx(c) > SHIP_CTX and releases(str(c["input"].get("command", "")))])
     relay, ends = [], [p["line"] for p in m["prompts"][1:]] + [float("inf")]
     for p, end in zip(m["prompts"], ends):   # E5: the turn's only input is another session's note, its output is text only
         turn = [x for x in m["msgs"] if p["line"] < x["line"] < end]

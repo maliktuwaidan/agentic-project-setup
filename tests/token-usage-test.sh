@@ -45,7 +45,7 @@ for s in range(3):
         tools = [("Bash", {"command": "GH_TOKEN=ghp_secretvalue123 gh run list --limit 5"})]
         if s == 0 and i == 0:
             tools = [("ToolSearch", {"query": "x"})] * 12
-        lines += call(i, 200_000, tools, sid, A)
+        lines += call(i, 210_000, tools, sid, A)
     w(f"{P}/-a/{sid}.jsonl", lines)
 lines = []
 for i in range(45):
@@ -61,7 +61,7 @@ echo "report"
 out="$("${U[@]}" 2>&1)"
 has "$out" "4 sessions, 1 agents" "sessions and agents counted, old file ignored"
 has "$out" "1 of 1 agents ran over 40 calls" "agent over 40 calls"
-has "$out" "main session context median 200k" "main context over 150k"
+has "$out" "main session context median 210k" "main context over 200k"
 has "$out" "100% of agent calls carried one tool call" "one-tool calls"
 has "$out" "whole-file reads over 5 KB and 25 repeat reads" "whole-file and repeat reads"
 has "$out" "12 ToolSearch loads in one session" "schema loads"

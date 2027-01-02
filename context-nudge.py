@@ -2,16 +2,16 @@
 """agent-context-nudge: UserPromptSubmit, PostToolUse and PreToolUse hook. Always exits 0, silent on any problem.
 Context = last assistant usage in the transcript tail. Each switch works without the others, 0 = off. State files:
 $XDG_STATE_HOME/agent-context-nudge/<session_id>[.step|.kids|.plan].
-UserPromptSubmit: over AGENT_CONTEXT_NUDGE (default 200000) one line: offer a fresh session first. Over AGENT_CONTEXT_BLOCK
-(600000; decision 53) one block per session and per compaction. A typed `/goal <condition>` gets one line on owner-only
+UserPromptSubmit: over AGENT_CONTEXT_NUDGE (default 300000) one line: offer a fresh session first. Over AGENT_CONTEXT_BLOCK
+(700000; decision 76) one block per session and per compaction. A typed `/goal <condition>` gets one line on owner-only
 items (AGENT_GOAL_NUDGE). Only a typed prompt counts: a subagent's report, a scheduled turn or another session's message
 starts with a tag and passes. Status notes before a typed prompt are cut first; a note that names a session this one started
 adds one detach line.
 PostToolUse: the reminder line on the owner's answer to a question, a detach line on the session-start tool, else in the
 main session one line per 50k step past AGENT_CONTEXT_NUDGE.
-PreToolUse, main session only: over AGENT_CONTEXT_GATE (250000; decision 59) an Agent, a Workflow, `agent-forge pr land`,
+PreToolUse, main session only: over AGENT_CONTEXT_GATE (350000; decisions 59, 76) an Agent, a Workflow, `agent-forge pr land`,
 an Edit and a Write are refused with the hand-off to a fresh session; reviews, notes and temp files pass (context_gate.py).
-ExitPlanMode over AGENT_CONTEXT_PLAN (100000) is refused once per session unless a question since the last compaction
+ExitPlanMode over AGENT_CONTEXT_PLAN (300000) is refused once per session unless a question since the last compaction
 offered a fresh session. The session-start tool gets a list of the repo's worktrees, never a refusal.
 Values: 150000, 150k or 0.5M; 1 to 999 means thousands; anything else is the default."""
 import json
@@ -248,7 +248,7 @@ def in_turn(hook, limit):
             fh.write(str(step))
     except OSError:
         return
-    cap = limit_of("AGENT_CONTEXT_GATE", 250000)
+    cap = limit_of("AGENT_CONTEXT_GATE", 350000)
     who = "fresh session (start_session; agents and edits are refused here)" if 0 < cap < ctx else "fresh agent"
     msg = (f"Context is {ctx // 1000}k tokens (over {limit // 1000}k). Hand the rest of this task to a {who} with a "
            "done-and-left note: what is done, what is left, the uncommitted state.")
@@ -256,13 +256,13 @@ def in_turn(hook, limit):
 
 
 def main():
-    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 200000), limit_of("AGENT_CONTEXT_BLOCK", 600000)
+    limit, block = limit_of("AGENT_CONTEXT_NUDGE", 300000), limit_of("AGENT_CONTEXT_BLOCK", 700000)
     hook = json.load(sys.stdin)
     if hook.get("hook_event_name") == "PreToolUse":
-        cap = limit_of("AGENT_CONTEXT_GATE", 250000)
+        cap = limit_of("AGENT_CONTEXT_GATE", 350000)
         r = gate(hook, cap) if cap > 0 else None
         if hook.get("tool_name") == "ExitPlanMode":
-            r = plan_gate(hook, limit_of("AGENT_CONTEXT_PLAN", 100000))
+            r = plan_gate(hook, limit_of("AGENT_CONTEXT_PLAN", 300000))
         line = worktrees(hook) if not r and hook.get("tool_name") == START else None
         if line:
             r = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": line}}

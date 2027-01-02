@@ -33,7 +33,7 @@ Steps as in core rules, in ID order; reply footer names IDs (REPLY-8). In `~/.ag
 - **MAIN-2.2** In: recon done. Do: write `Gate: <N> files, architecture: <yes|no>, security: <yes|no> -> <brainstorming|grilling>`. Check: that line in chat.
 - **MAIN-2.3** In: that line. Do: gate hits when files > 3 or any trigger: new service, app or package; new runtime dependency; schema, data model, public API, auth, security boundary or deploy topology change; project's extra triggers. Check: the trigger is named.
 - **MAIN-2.4** In: not hit. Do: `superpowers:brainstorming` as written. Check: its approval.
-- **MAIN-2.5** In: hit. Do: DETAIL-2.11 first: `grilling` and `domain-modeling` take over brainstorming's interview, then design doc, then `writing-plans`. Over 100k context (here or MAIN-2.4): DETAIL-2.5 before approval. Check: one approval, of design doc.
+- **MAIN-2.5** In: hit. Do: DETAIL-2.11 first: `grilling` and `domain-modeling` take over brainstorming's interview, then design doc, then `writing-plans`. Over 300k context (here or MAIN-2.4): DETAIL-2.5 before approval. Check: one approval, of design doc.
 - **MAIN-2.6** In: gate found late. Do: mid-brainstorm: MAIN-2.5, never re-ask. Mid-execution: stop, grill only new decisions. Check: ADR and plan updated.
 - **MAIN-2.7** In: user opts out. Do: brainstorming's opt-out. Check: one line per architecture choice.
 - **MAIN-2.8** In: `icm-architect`. Do: read `ICM.md` there first. Check: ICM-1.
@@ -64,7 +64,7 @@ Steps as in core rules, in ID order; reply footer names IDs (REPLY-8). In `~/.ag
 
 - **MAIN-7.1** In: before planning, a subagent, a session you propose or start, a ship, a check run by hand before, or goal. Do: load `token-cost` skill. Check: footer `Skills:`.
 - **MAIN-7.2** In: independent steps. Do: parallel subagents always, one worktree per writer. Held in queue: TOK-2.5. Check: each has result.
-- **MAIN-7.3** In: a request is done and context is over 200k, or release or `/retro` comes next. Do: offer a fresh session that reads only state or plan file. Check: before next request.
+- **MAIN-7.3** In: context is over 300k, and a request is done, or a feature, release or `/retro` comes next. Do: offer a fresh session that reads only state or plan file, with up to 6 tasks (TOK-1.12). Check: before next request.
 - **MAIN-7.4** In: a plan task is finished. Do: `graphify update .`, only then. Check: exit 0.
 - **MAIN-7.5** In: writing project rules. Do: pointers, not content; never import large docs. Check: `agent-token-audit`.
 - **MAIN-7.6** In: a background command whose result you will read. Do: `set -o pipefail; <cmd> 2>&1 | tee <file>`, never a trailing `echo $?` or `| tail`. Check: exit code is command's.
