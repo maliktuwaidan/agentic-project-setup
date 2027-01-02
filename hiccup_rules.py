@@ -12,7 +12,7 @@ TRIGGERS = {
     "A4": (6, "G", "ping-pong between two calls"), "A5": (2, "GP", "missing tool or wrong path"),
     "A6": (1, "P", "auth or permission error"), "A7": (1, "G", "API error or rate limit"), "A8": (1, "GP", "slow command (120 s+)"),
     "A9": (3, "G", "polling the same command"), "A10": (1, "G", "network or proxy refusal"), "A11": (1, "G", "hook blocked or broke"),
-    "A12": (3, "GP", "syntax or parse errors"), "B1": (1, "G", "auto compaction"), "B2": (1, "G", "context grew 150k+ over start"),
+    "A12": (3, "GP", "syntax or parse errors"), "B1": (1, "G", "auto compaction"), "B2": (1, "G", "context grew 150k+, main 215k+"),
     "C1": (3, "GP", "edit, fail, edit loop"), "C2": (2, "P", "checks failed"), "C3": (1, "G", "test edited after it failed"),
     "C5": (1, "G", "edit before reading, then failures"), "C6": (1, "G", "no check after the last code edit"),
     "C7": (3, "G", "monologue (text turns, no tool)"), "C8": (1, "G", "agent over 40 calls"),
@@ -180,8 +180,8 @@ def rules(th, label, out, asks):   # asks: times of the permission prompts
             hit(out, "A9", [E(c) for c in v])
     hit(out, "A11", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "hook"])
     hit(out, "B1", [(e["ts"], e["line"], label, e["text"]) for e in th["sys"] if e["kind"] == "auto_compact"])
-    start = next((m["ctx"] for m in th["msgs"] if m["ctx"]), 0)   # the startup context is not this session's growth
-    hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}, start {start}") for m in th["msgs"] if m["ctx"] - start > CTX_CAP][:1])
+    start = next((m["ctx"] for m in th["msgs"] if m["ctx"]), 0)
+    hit(out, "B2", [(m["ts"], m["line"], label, f"context {m['ctx']}, start {start}") for m in th["msgs"] if m["ctx"] - start > (215_000 if label == "main" else CTX_CAP)][:1])
     checks = [c for c in cs if c["name"] == "Bash" and CHECK.search(c["cmd"]) and not hm.REFUSED.match(c["res"])]
     cid = {id(c) for c in checks}
     bg = hm.failed_runs(th, label)   # one failed run is a finding, one failed check is not

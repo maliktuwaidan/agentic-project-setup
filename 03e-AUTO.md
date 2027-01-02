@@ -19,7 +19,7 @@ One design approval and one typed `go`, then a big feature is built, reviewed an
 
 - **AUTO-3.1** In: a session woken for its step. Do: `agent-auto claim <feature> <step>`, build by normal rules in own branch, join it into feature branch (one session at a time), run tests there, `agent-auto done <feature> <step> "<result>"`, then message session of each step that can now start. Check: `agent-auto status`.
 - **AUTO-3.2** In: a step fails, or needs answer only owner has. Do: `agent-auto fail <feature> <step> "<reason>"`, or `agent-auto park <feature> <step> "<question>"`; never guess; steps that do not wait for it go on. Answered: `claim` it again. Check: the question is a `TODO` row in this session.
-- **AUTO-3.3** In: a build session over 200k context, or one that stopped (crash, usage limit, restart). Do: done and left into plan's state file, message a spare; spare takes step with `claim --take <old session>`. No spare left: AUTO-2.4. Check: one session has step.
+- **AUTO-3.3** In: a build session over 300k context, or one that stopped (crash, usage limit, restart). Do: done and left into plan's state file, message a spare; spare takes step with `claim --take <old session>`. No spare left: AUTO-2.4. Check: one session has step.
 - **AUTO-3.4** In: `agent-auto` says held. Do: start nothing, say why in one line; only owner's word lifts it (`agent-auto resume`). Check: no step was claimed after hold.
 
 ## 4. Review and ship

@@ -132,6 +132,7 @@ Entry marked `Kept` stays here until numbers show it is gone (a `cost` or `hiccu
   Cost: 167 main calls, about 45M tokens, 4 sessions; 3-day report: median 220k per main call, 1972 of 2577 over 150k (agent-token-usage)
   Rule: measure again one week after edit gate; median still over 150k: set default gate to 200k, and let a release or merge command over 200k refuse until handover note exists.
   Kept 2026-12-27: measure about 2027-01-02; gate stays at 250k until then.
+  Kept 2027-01-02: owner raised gate to 350k (decision 76), so no drop to 200k; measure median and tokens per day again about 2027-01-09.
 - 2026-12-27 | gotcha | open limits of wait guard after its fourth review
   What: accepted for now. These pass: `pgrep -f x | xargs --max-args 1 kill` (only short options with value are known), a long sleep after inner loop has ended, a kill started by `find -exec`, `flock`, `watch` or `coproc`. Refused by mistake: `ls !(a|killall)`.
   Rule: fix long `xargs` options and sleep after inner loop with next change of `wait-guard.py`; leave the rest, it is accident guard.

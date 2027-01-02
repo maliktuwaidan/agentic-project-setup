@@ -46,7 +46,7 @@ s.sys(subtype="stop_hook_summary", hookErrors=["guard failed"], preventedContinu
 for _ in range(3):
     s.call("Bash", {"command": "python3 x.py"}, "SyntaxError: invalid syntax", True)            # A12
 s.sys(subtype="compact_boundary", compactMetadata={"trigger": "auto", "preTokens": 180000})    # B1
-s.say("thinking", ctx=200_000)                                                                  # B2, C7 1/3
+s.say("thinking", ctx=330_000)                                                                  # B2, C7 1/3
 s.say("still thinking"); s.say("more"); s.say("the answer")                                    # C7 (the last one ends the turn)
 s.prompt("[Request interrupted by user]")                                                      # D1
 s.rec({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "no, I said use the other file"}})  # D2, queued
@@ -71,7 +71,7 @@ for _ in range(3):                                                              
 for _ in range(3):
     q.prompt("<task-notification><summary>build still broken</summary></task-notification>")    # D2: not the owner
     q.say("noted, still waiting", ctx=90_000)                                                   # C7: turn-ending answers
-q.say("summary", ctx=160_000)                                                                   # B2: 70k growth over a 90k start
+q.say("summary", ctx=220_000)                                                                   # B2: 200k growth, main may grow 215k
 q.save(f"{P}/-a/s5.jsonl")
 for k, t0 in (("1", B0 + 4000), ("2", B0 + 6000)):                                              # E1: one agent after the other
     g = S("s5", A, t0); g.call("Edit", {"file_path": f"{A}/notes.md", "old_string": "a", "new_string": "b"})
@@ -97,6 +97,7 @@ n.prompt("make it concise")                                                     
 n.save(f"{P}/-a/s7.jsonl")
 for k in ("1", "2"):                                                                            # E4: agents fail on the same first error
     g = S("s7", A, B0 + 5000); g.call("Bash", {"command": f"run {k}"}, "Exit code 1\nmodule foo not found", True)
+    g.say("a", ctx=20_000); g.say("b", ctx=180_000)   # B2: an agent may grow 150k
     g.save(f"{P}/-a/s7/subagents/agent-{k}.jsonl")
 for k, agent_calls in (("1", 41), ("2", 2)):                                                    # C8, E1
     g = S("s1", A, B0)
@@ -177,7 +178,7 @@ grep -qF 'no force push' <<<"$(sed -n "${n12}p" "$f12")" && ok "sed -n Np shows 
 s6="$("${H[@]}" show s6 2>&1)"
 has "$s6" "no trigger fired" "fork: shared prefix not counted again"
 s7="$("${H[@]}" show s7 2>&1)"
-for id in A13 A14 B3 C11 C12 C13 D2 E4; do
+for id in A13 A14 B2 B3 C11 C12 C13 D2 E4; do
   if fired "$s7" "$id"; then ok "trigger $id fires"; else no "trigger $id fires"; fi
 done
 grep -qE '^A13 .* x2 ' <<<"$s7" && ok "A13: a search for errors does not count" || no "A13 count: $(grep '^A13' <<<"$s7")"
