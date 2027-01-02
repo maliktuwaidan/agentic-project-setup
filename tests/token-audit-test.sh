@@ -80,7 +80,7 @@ for f in "$KIT"/skills/*/SKILL.md; do
   [ -n "$body_max" ] && [ "$n" -le "$body_max" ] && ok "skill $s $n / $body_max tok" || no "skill $s over budget: $n / ${body_max:-?} tok (move detail to a file beside SKILL.md)"
 done
 # the audit itself fails a kit skill over the limit, and leaves an upstream skill alone
-big() { mkdir -p "$T/.claude/skills/$1"; { printf -- '---\nname: %s\ndescription: d\n---\n' "$1"; head -c 17000 /dev/zero | tr '\0' x; } > "$T/.claude/skills/$1/SKILL.md"; echo "$2" > "$T/.claude/skills/$1/.agent-stack"; }
+big() { mkdir -p "$T/.claude/skills/$1"; { printf -- '---\nname: %s\ndescription: d\n---\n' "$1"; head -c 19000 /dev/zero | tr '\0' x; } > "$T/.claude/skills/$1/SKILL.md"; echo "$2" > "$T/.claude/skills/$1/.agent-stack"; }
 big kitbig agent-stack; big upbig owner/repo@v1
 out="$(cd "$T" && python3 "$KIT/token-audit.py" --global 2>&1)"
 grep -q 'FAIL *kit skill kitbig size' <<<"$out" && ok "kit skill over the limit fails" || no "kitbig not reported"

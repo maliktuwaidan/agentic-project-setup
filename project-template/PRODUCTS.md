@@ -10,10 +10,10 @@ Source of truth for which **Product** belongs to which **Brand**. Terms: see `GL
 
 ## Rules
 
-- Slugs are lowercase, digits and hyphens. Never rename a slug: add a new row and mark the old one `sunset`.
-- One product has one brand. A product sold under two brands is two products.
-- Status `sunset` keeps the row for history. Remove the code, not the row.
-- When a product gets its own words, add `GLOSSARY-MAP.md` at the root and give the product its own `GLOSSARY.md` (domain-modeling multi-context layout).
+- Slugs are lowercase, digits and hyphens. Never rename a slug: add new row and mark old one `sunset`.
+- One product has one brand. Product sold under two brands is two products.
+- Status `sunset` keeps row for history. Remove code, not row.
+- When product gets its own words, add `GLOSSARY-MAP.md` at root and give product its own `GLOSSARY.md` (domain-modeling multi-context layout).
 
 ## Per product notes (optional, short)
 

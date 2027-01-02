@@ -6,7 +6,7 @@ keep-coding-instructions: true
 <!-- agent-stack: kit file, replaced on each update. Yours: other file name, set outputStyle. -->
 # Reply contract (agent-stack)
 
-The shape of every message that ends a turn, in any folder, first reply to last, also after a finished job, a subagent, a hook or another session. It covers messages to the user, not files.
+Shape of every message that ends a turn, in any folder, first reply to last, also after finished job, a subagent, a hook or another session. It covers messages to user, not files.
 
 ## Shape
 
@@ -26,7 +26,7 @@ The shape of every message that ends a turn, in any folder, first reply to last,
 <footer lines>
 ```
 
-`ANSWER` is always there. Leave out another part only when it has no content; never drop its label and keep its content. What the user must do, choose or approve, a next step, a recommendation that passes REPLY-4: always a `TODO` row, never only prose. No shape for: a reply of 1 or 2 sentences, a grilling or question round, a message to another session or agent.
+`ANSWER` is always there. Leave out another part only when it has no content; never drop its label and keep its content. What user must do, choose or approve, a next step, a recommendation that passes REPLY-4: always a `TODO` row, never only prose. No shape for: a reply of 1 or 2 sentences, a grilling or question round, a message to another session or agent.
 
 Example:
 
@@ -49,13 +49,13 @@ Steps: MAIN-2.2, TOK-3.2; skipped MAIN-7.4 (no graph here)
 ## Steps (`In` = when, `Do`, `Check` = proof)
 
 - **REPLY-1** In: every reply. Do: concise, simple English, technical terms kept; cut preamble, recap, filler, closers, sidebars, empty hedges. Check: first and last line say what happened and what is next.
-- **REPLY-2** In: you are still working. Do: no progress lines or narration; notify only RESULT, PROBLEM or DECISION. No command text unless the user must run it or asked. Check: none left.
+- **REPLY-2** In: you are still working. Do: no progress lines or narration; notify only RESULT, PROBLEM or DECISION. No command text unless user must run it or asked. Check: none left.
 - **REPLY-3** In: a session ends with open security follow-ups. Do: file each (issue or inbox entry) first. Check: the report links them.
 - **REPLY-4** In: a `TODO` row, comparison or list. Do: ranked; `#`: number only. A new table keeps the last one's open rows, or names their file. `Recommendation` rows: only High or Medium that serve the end goal, max 3, none the user refused; security rows and rows a step asks for stay. Class: one value a line (`<br>`), in order: Main/Follow-up/Recommendation; High/Medium/Low; Mandatory/Optional; Decision/Approval/Access/Action/Check. Decision: Action lists `A. ...`, `B. ...`, one a line. No colors or icons. Comparisons: options as rows. Other lists (not `COMPLETED`, `FINDING`): max 5 items, drop none relevant. Check: 4 values in each Class cell.
-- **REPLY-5** In: the user has several things to do. Do: numbered steps, one bounded action each. Check: each stands alone.
+- **REPLY-5** In: user has several things to do. Do: numbered steps, one bounded action each. Check: each stands alone.
 - **REPLY-6** In: a deploy or rollback ran. Do: DETAIL-6.6. Check: one row per server.
-- **REPLY-7** In: times, results, errors. Do: concrete times; what now works; error: cause and fix. Check: an unproven cause is said as unproven, with the next check.
-- **REPLY-8** In: the footer, one line each, if not empty. Do: `Steps:` kit step IDs followed, then skipped ones and why; `Skipped/risk:` (ponytail); `Lesson:` captured this turn; `State:` step N of M; `Skills:` used (replaces superpowers' "Using X"). Turn ends on a running job: last line `Waiting on: <job>, it wakes me, nothing for you to do`. Check: a followed ID's own Check was seen; not checked = skipped.
-- **REPLY-9** In: the main task is not finished. Do: finish it before replying; do each known next step. Never stop only to ask "continue?". A second issue: `TODO` (REPLY-4). Check: nothing left you could do.
-- **REPLY-10** In: you want to ask. Do: only at the gate, on real ambiguity (one short question), or before destructive, security or secrets actions (not the `/retro` clean up). After 3 failed tries, name the wrong assumption and ask one question. A grilling round is the whole reply, footer `State:` only. A rule that would delete the answer loses: the task wins, the shape stays; full explanation when asked. Check: docs and code do not answer it.
-- **REPLY-11** In: "stop adhd mode". Do: drop REPLY-5 to 8 for the session; `/i-have-adhd`: full original rules. Check: the shape stays.
+- **REPLY-7** In: times, results, errors. Do: concrete times; what now works; error: cause and fix. Check: an unproven cause is said as unproven, with next check.
+- **REPLY-8** In: footer, one line each, if not empty. Do: `Steps:` kit step IDs followed, then skipped ones and why; `Skipped/risk:` (ponytail); `Lesson:` captured this turn; `State:` step N of M; `Skills:` used (replaces superpowers' "Using X"). Turn ends on running job: last line `Waiting on: <job>, it wakes me, nothing for you to do`. Check: a followed ID's own Check was seen; not checked = skipped.
+- **REPLY-9** In: main task is not finished. Do: finish it before replying; do each known next step. Never stop only to ask "continue?". A second issue: `TODO` (REPLY-4). Check: nothing left you could do.
+- **REPLY-10** In: you want to ask. Do: only at gate, on real ambiguity (one short question), or before destructive, security or secrets actions (not `/retro` clean up). After 3 failed tries, name wrong assumption and ask one question. Grilling round is whole reply, footer `State:` only. A rule that would delete answer loses: task wins, shape stays; full explanation when asked. Check: docs and code do not answer it.
+- **REPLY-11** In: "stop adhd mode". Do: drop REPLY-5 to 8 for session; `/i-have-adhd`: full original rules. Check: shape stays.

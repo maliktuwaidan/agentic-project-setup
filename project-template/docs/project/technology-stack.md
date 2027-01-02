@@ -1,6 +1,6 @@
 # Technology stack
 
-> What is used, for which job, and where its version is set. Reuse what is listed before you add a package.
+> What is used, for which job, and where its version is set. Reuse what is listed before you add package.
 
 | Layer | Technology | Used for | Version set in |
 |---|---|---|---|

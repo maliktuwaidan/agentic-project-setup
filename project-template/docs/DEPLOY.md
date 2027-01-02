@@ -11,15 +11,15 @@ Read by `deployment-patterns` and `canary-watch`. Server names are listed for de
 
 ## Release steps
 
-A step has an ID, `In` (when), `Do`, `Check` (proof). Go in order; a step whose Check fails stops the deploy.
+A step has ID, `In` (when), `Do`, `Check` (proof). Go in order; a step whose Check fails stops deploy.
 
-- **DEP-1** In: before the release push, and again as the first deploy step. Do: `sh scripts/security-gate.sh`. It fails when the last `security.yml` scan failed, is older than 72 h, or never ran: do not deploy; run `gh workflow run security.yml`, fix any findings, then retry. The scan runs on a schedule, not on push, so a lockfile fix clears the gate only after a dispatched scan passes. Check: exit 0.
+- **DEP-1** In: before release push, and again as first deploy step. Do: `sh scripts/security-gate.sh`. It fails when last `security.yml` scan failed, is older than 72 h, or never ran: do not deploy; run `gh workflow run security.yml`, fix any findings, then retry. The scan runs on schedule, not on push, so lockfile fix clears gate only after dispatched scan passes. Check: exit 0.
 - **DEP-2** In: DEP-1 passed. Do: <build command>. Check: <build output>.
 - **DEP-3** In: DEP-2 passed. Do: <deploy command or CI job name>. Check: <version on the server>.
-- **DEP-4** In: DEP-3 is done. Do: run the canary checks below. Check: each row's Expect was seen, none assumed.
-- **DEP-5** In: a check fails. Do: roll back (below). Check: the canary checks pass on the old version.
+- **DEP-4** In: DEP-3 is done. Do: run canary checks below. Check: each row's Expect was seen, none assumed.
+- **DEP-5** In: a check fails. Do: roll back (below). Check: canary checks pass on old version.
 
-In a GitHub Actions deploy job, run the gate first:
+In GitHub Actions deploy job, run gate first:
 
 ```yaml
     permissions:
@@ -44,7 +44,7 @@ In a GitHub Actions deploy job, run the gate first:
 
 ## Deploy report
 
-After every deploy or rollback the agent replies with one row per server involved (REPLY-6):
+After every deploy or rollback agent replies with one row per server involved (REPLY-6):
 
 | Server | Env | Version | Status | Canary |
 |---|---|---|---|---|

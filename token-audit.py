@@ -27,7 +27,7 @@ BUDGET = {  # estimated tokens; override with AGENT_TOKEN_BUDGET_<NAME>=<int>
     "SUBAGENT": 2480,     # everything a general-purpose subagent starts with: at least CORE + PROJECT + ponytail (794)
     "SESSION_START": 7500,  # everything the main session starts with, before skill descriptions
     "DESCRIPTIONS": 3500,   # skill / agent / command descriptions listed to the main session
-    "SKILL_BODY": 4500,   # each kit skill's SKILL.md: after a compaction Claude Code keeps its first 5,000 tokens
+    "SKILL_BODY": 5000,   # each kit skill's SKILL.md: after a compaction Claude Code keeps its first 5,000 tokens, so no margin
     "FIRST_REQUEST": 50000,  # measured, not estimated: warns only, its content is the owner's choice
 }
 for k in BUDGET:

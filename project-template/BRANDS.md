@@ -11,15 +11,15 @@ Index of every **Brand**. Details live in `brands/<brand-slug>/BRAND.md`.
 
 ## Rules
 
-- The diagram profile slug equals the brand slug. Profiles live in `~/.diagram-design/profiles/<slug>.md` on the server.
-- Token source files (`tokens/src/*.json`, DTCG format) are the source of truth. `sh scripts/build-tokens.sh` (Style Dictionary) writes `tokens/build/` for CSS, and for iOS and Android when `mobile` is on. Code, diagrams and docs read the build output. Never copy hex values by hand.
-- Shared tokens go in `tokens/src/*.json` (all platforms). Web-only tokens (for example `fontFamily`) go in `tokens/src/web/`. Use `rem` for dimensions: Style Dictionary turns `1rem` into 16px-based `pt`/`dp` on mobile.
+- Diagram profile slug equals brand slug. Profiles live in `~/.diagram-design/profiles/<slug>.md` on server.
+- Token source files (`tokens/src/*.json`, DTCG format) are source of truth. `sh scripts/build-tokens.sh` (Style Dictionary) writes `tokens/build/` for CSS, and for iOS and Android when `mobile` is on. Code, diagrams and docs read build output. Never copy hex values by hand.
+- Shared tokens go in `tokens/src/*.json` (all platforms). Web-only tokens (e.g. `fontFamily`) go in `tokens/src/web/`. Use `rem` for dimensions: Style Dictionary turns `1rem` into 16px-based `pt`/`dp` on mobile.
 - After adding a brand folder, run `agent-project-init` again: it adds that brand's `sd.config.json` and seed tokens.
-- Adding a brand is an architecture change: it runs the grill and gets an ADR.
+- Adding a brand is architecture change: it runs grill and gets ADR.
 
 ## Shared across brands
 
 | Item | Path | Rule |
 |---|---|---|
-| Shared components | `<packages/ui>` | Take the brand as input. No brand names in code. |
-| Base tokens | `<packages/tokens/base>` (optional) | Brands override; they do not fork. Add the base path to each brand's `sd.config.json` `source` list. |
+| Shared components | `<packages/ui>` | Take brand as input. No brand names in code. |
+| Base tokens | `<packages/tokens/base>` (optional) | Brands override; they do not fork. Add base path to each brand's `sd.config.json` `source` list. |
