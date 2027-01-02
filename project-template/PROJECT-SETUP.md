@@ -1,6 +1,6 @@
 # Project setup
 
-One command adds only what the repo needs. Safe to run again: it never overwrites a file.
+One command adds only what repo needs. Safe to run again: it never overwrites a file.
 
 ```bash
 cd <repo>
@@ -12,31 +12,31 @@ agent-project-init               # write (asks first)
 
 | Always (any repo) | Purpose |
 |---|---|
-| Docs: `AGENTS.md` (the project rules, for any AI; `CLAUDE.md` is a link to it), `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for the agent |
+| Docs: `AGENTS.md` (project rules, for any AI; `CLAUDE.md` is link to it), `GLOSSARY.md`, `PRODUCTS.md`, `BRANDS.md`, `CODING_STANDARDS.md`, `SECURITY.md`, `docs/DEPLOY.md`, `brands/_template/` | Pointers and registries for agent |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` (commented); Forgejo: `.forgejo/pull_request_template.md`, `.forgejo/CODEOWNERS` (path regex) | Review flow |
 | `lefthook.yml` + `scripts/check-commit-msg.sh`, `scripts/check-file-size.sh` | pre-commit file size (code under 5,000 tok), Conventional Commits check; web repos: pre-push e2e |
-| `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists the checks to add to your own CI |
-| `docs/project/*.md` (11 files) + `scripts/check-docs.sh`, `.github/workflows/docs.yml` (GitHub only) | architecture, flows, CI and deployment, instances, network, integrations, processes, stack, product design, with Mermaid. A pull request is held until each is filled in, or says `Not applicable: <reason>`; `agent-forge` checks the same on every forge. Add more `.md` files there as the project needs them |
-| `.github/workflows/security.yml` + `scripts/security-gate.sh` (GitHub only) | secrets, SAST, dependency advisories, workflow audit, image scan every 3 days; the gate blocks a deploy unless the last scan passed within 72 h |
+| `.github/workflows/ci.yml` (GitHub only) | file size and component checks on pull requests and pushes. Other forges: a manual step lists checks to add to your own CI |
+| `docs/project/*.md` (11 files) + `scripts/check-docs.sh`, `.github/workflows/docs.yml` (GitHub only) | architecture, flows, CI and deployment, instances, network, integrations, processes, stack, product design, with Mermaid. A pull request is held until each is filled in, or says `Not applicable: <reason>`; `agent-forge` checks same on every forge. Add more `.md` files there as project needs them |
+| `.github/workflows/security.yml` + `scripts/security-gate.sh` (GitHub only) | secrets, SAST, dependency advisories, workflow audit, image scan every 3 days; gate blocks a deploy unless last scan passed within 72 h |
 | `.github/workflows/release.yml` + release-please config (GitHub only) | versions and changelog |
 | `renovate.json` (GitHub only, Renovate app) | dependency and action SHA updates, 3-day wait on new releases |
 | `.opengrep/rules/` | home for project SAST rules |
 | `.graphifyrc` | `query_budget=1200`: smaller graph answers |
-| `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed. The kit's deny rule keeps an agent from editing or removing it, so only the owner can undo it: before the first run on an existing repo, tell the owner it may be written |
+| `.file-size-baseline` (only when files are already over 5,000 tok) | those files warn and must not grow; split when changed. Kit's deny rule keeps agent from editing or removing it, so only owner can undo it: before first run on existing repo, tell owner it may be written |
 | `docs/lessons/inbox.md`, `docs/lessons/LOG.md` | lessons waiting for `/retro`, and promoted lessons |
 | `.gitignore` lines | `graphify-out/`, `.worktrees`, `.env*`, `.claude/settings.local.json` |
-| `.agent-stack.json` | which components are on. The agent reads it. Owner keys kept on every run: `.secrets.ci` (CI secret names for `agent-secrets ci-check`), and any key you add (an old `.sandbox` key too). |
-| `.agent-stack.json` `.auto` | not written by the kit. Owner key, kept on every run: `build` and `ship` (`true`), `windows` (seconds of silence by risk: `normal` 0, `high` 900, `data` 1800) turn on the auto build (kit decision 71) |
-| `.claude/settings.json` | not written by the kit (no sandbox, decision 31). An old kit `sandbox` block does nothing; `agent-project-init --drop-old-sandbox` removes it when every value in it is one the kit wrote, else it is kept and the extra values are named. |
-| `.forge`, `.claude/rules/forge.md` | written by `agent-repo-access setup` (owner): forge type for a self-hosted host (no tokens), and the agent rule to use `agent-forge` for PRs and merges. `.agent-stack.json` gets `.forge`, `.merge` (`policy` auto, ask or none; `method`), `.private.deps`. Commit them. |
+| `.agent-stack.json` | which components are on. Agent reads it. Owner keys kept on every run: `.secrets.ci` (CI secret names for `agent-secrets ci-check`), and any key you add (an old `.sandbox` key too). |
+| `.agent-stack.json` `.auto` | not written by kit. Owner key, kept on every run: `build` and `ship` (`true`), `windows` (seconds of silence by risk: `normal` 0, `high` 900, `data` 1800) turn on auto build (kit decision 71) |
+| `.claude/settings.json` | not written by kit (no sandbox, decision 31). Old kit `sandbox` block does nothing; `agent-project-init --drop-old-sandbox` removes it when every value in it is one kit wrote, else it is kept and extra values are named. |
+| `.forge`, `.claude/rules/forge.md` | written by `agent-repo-access setup` (owner): forge type for self-hosted host (no tokens), and agent rule to use `agent-forge` for PRs and merges. `.agent-stack.json` gets `.forge`, `.merge` (`policy` auto, ask or none; `method`), `.private.deps`. Commit them. |
 
 Running `agent-project-init` again keeps your work: it never overwrites a file, never re-creates one you deleted, keeps your keys in `.agent-stack.json` and your entries in `.claude/settings.json` and `.mcp.json`, and leaves your own git hooks alone. Turn a detected component off with `--without <name>`; it stays off.
 
-Forge: detected once and kept in `.agent-stack.json` (`forge`): first by folder (`.forgejo/`, `.gitea/`, `.gitlab/` or `.gitlab-ci.yml`), then by the host of the remote (`github.com`, `codeberg.org` = `forgejo`, `gitlab.com`, `bitbucket.org`). No remote means `github`, any other host means `other` (no forge files). Change it with `--forge github|gitlab|forgejo|gitea|bitbucket|gerrit|other`. A switch away from GitHub never deletes files; the plan lists GitHub-only files from an earlier run.
+Forge: detected once and kept in `.agent-stack.json` (`forge`): first by folder (`.forgejo/`, `.gitea/`, `.gitlab/` or `.gitlab-ci.yml`), then by host of remote (`github.com`, `codeberg.org` = `forgejo`, `gitlab.com`, `bitbucket.org`). No remote means `github`, any other host means `other` (no forge files). Change it with `--forge github|gitlab|forgejo|gitea|bitbucket|gerrit|other`. A switch away from GitHub never deletes files; the plan lists GitHub-only files from earlier run.
 
 | Component | Turns on when | Adds |
 |---|---|---|
-| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `scripts/e2e-push.sh` (lefthook pre-push, only when the push has web files that did not pass here yet; the server keeps Chromium), `e2e` CI job every 3 days, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of the changed element only, several checks in one call) |
+| `web` | web framework in a `package.json`, or `index.html` | Playwright + axe smoke test, `scripts/e2e-push.sh` (lefthook pre-push, only when push has web files that did not pass here yet; server keeps Chromium), `e2e` CI job every 3 days, Playwright MCP in `.mcp.json`, `.claude/rules/browser.md` (screenshots of changed element only, several checks in one call) |
 | `api` | an `openapi*` or `swagger*` file | `api-contract` CI job (Schemathesis, needs `STAGING_URL`) |
 | `mobile` | `android/`, `ios/`, `pubspec.yaml`, React Native or Expo | `.maestro/smoke.yaml`, iOS and Android token outputs |
 | `container` | a `Dockerfile` or `Containerfile` | `image` CI job (osv-scanner image scan) |
@@ -51,21 +51,21 @@ GitHub only. Times are UTC; "every 3 days" is day 1, 4, 7 and so on of each mont
 
 | Workflow | Jobs | Runs |
 |---|---|---|
-| `ci.yml` | `size`, `tokens` (`brands`) | pull requests, pushes to the default branch, every 3 days at 03:41, by hand |
-| `ci.yml` | `api-contract` (`api`) | the same, but not on pull requests. It does nothing until the repo variable `STAGING_URL` is set |
+| `ci.yml` | `size`, `tokens` (`brands`) | pull requests, pushes to default branch, every 3 days at 03:41, by hand |
+| `ci.yml` | `api-contract` (`api`) | same, but not on pull requests. It does nothing until repo variable `STAGING_URL` is set |
 | `ci.yml` | `e2e` (`web`) | every 3 days at 03:41, by hand |
 | `docs.yml` | `project-docs` | pull requests, by hand |
 | `security.yml` | `secrets`, `sast`, `deps`, `workflows`, `image` (`container`) | every 3 days at 02:17, by hand |
-| `release.yml` | `release-please` | pushes to the default branch |
+| `release.yml` | `release-please` | pushes to default branch |
 
-Renovate is no workflow: the app runs on its own schedule, as `renovate.json` allows. It opens a pull request per update.
+Renovate is no workflow: app runs on its own schedule, as `renovate.json` allows. It opens pull request per update.
 
 ## After the script
 
-1. Fill in the docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact. Ask the agent `fill in the project docs from the code` for `docs/project/`: no pull request merges before that.
+1. Fill in docs: `AGENTS.md` commands, one row in `PRODUCTS.md` and `BRANDS.md`, `SECURITY.md` contact. Ask agent `fill in the project docs from the code` for `docs/project/`: no pull request merges before that.
 2. Per brand: `cp -r brands/_template brands/<slug>`, fill `BRAND.md`, then run `agent-project-init` again.
-3. Do the manual steps the script prints (Renovate app, branch protection, dev dependencies).
-4. Build the code graph in Claude Code: `/graphify . --no-viz`
+3. Do manual steps script prints (Renovate app, branch protection, dev dependencies).
+4. Build code graph in Claude Code: `/graphify . --no-viz`
 5. Brands on: `sh scripts/build-tokens.sh`, then in Claude Code:
    `Set up the diagram-design style from brands/<slug>/tokens/build/css/ (onboarding option c) and save it as profile <slug>.`
    Then `printf 'profile: <house-slug>\n' > .diagram-design`
@@ -76,5 +76,5 @@ Renovate is no workflow: the app runs on its own schedule, as `renovate.json` al
 | When | Do |
 |---|---|
 | First Dockerfile, OpenAPI file, mobile app or brand appears | Run `agent-project-init` again |
-| After a gate-hit branch | Accept the `/retro` offer. Its last step deletes finished sessions and merges or removes their branches without asking; to merge by hand set `.merge.policy` to `ask` in `.agent-stack.json` |
+| After gate-hit branch | Accept `/retro` offer. Its last step deletes finished sessions and merges or removes their branches without asking; to merge by hand set `.merge.policy` to `ask` in `.agent-stack.json` |
 | Monthly | Decision health check (`05-self-improvement-and-tokens.md`, part A) |

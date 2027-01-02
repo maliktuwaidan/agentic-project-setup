@@ -1,6 +1,6 @@
 # User and process workflow
 
-> Who does what, in which order, and where the system takes over. Screens: `application-flow.md`. Background jobs: `process-workflow.md`.
+> Who does what, in which order, and where system takes over. Screens: `application-flow.md`. Background jobs: `process-workflow.md`.
 
 ```mermaid
 flowchart LR

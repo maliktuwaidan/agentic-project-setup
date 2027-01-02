@@ -1,6 +1,6 @@
 # Product design details
 
-> What the product is, for whom, and what it must and must not do. Registry row: `PRODUCTS.md`. Words: `GLOSSARY.md`. Look and voice: `brands/<slug>/BRAND.md`.
+> What product is, for whom, and what it must and must not do. Registry row: `PRODUCTS.md`. Words: `GLOSSARY.md`. Look and voice: `brands/<slug>/BRAND.md`.
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,7 @@
 
 ## Features
 
-| Feature | What the user gets | Done when |
+| Feature | What user gets | Done when |
 |---|---|---|
 | [fill: feature] | [fill: result] | [fill: proof that can be seen] |
 

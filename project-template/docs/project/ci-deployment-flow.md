@@ -1,6 +1,6 @@
 # CI and deployment flow
 
-> From a commit to a running version. The steps to run, canary checks and rollback: `docs/DEPLOY.md`.
+> From commit to running version. Steps to run, canary checks and rollback: `docs/DEPLOY.md`.
 
 ```mermaid
 flowchart LR

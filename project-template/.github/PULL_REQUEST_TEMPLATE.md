@@ -5,7 +5,7 @@
 ## Checklist
 
 - [ ] Title uses Conventional Commits (`feat(scope): ...`)
-- [ ] Gate line in the session: brainstorming or grilling
+- [ ] Gate line in session: brainstorming or grilling
 - [ ] ADR added or replaced for architecture changes
 - [ ] `docs/project/`: every doc this change makes untrue is updated here
 - [ ] Touches more than one product or brand: ADR linked

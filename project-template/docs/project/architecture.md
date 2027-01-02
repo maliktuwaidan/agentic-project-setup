@@ -1,6 +1,6 @@
 # Project architecture
 
-> The parts of the system, what each one owns, and where its code is. How a request moves: `architecture-flow.md`. Why it is built so: `docs/adr/`.
+> Parts of system, what each one owns, and where its code is. How a request moves: `architecture-flow.md`. Why it is built so: `docs/adr/`.
 
 ```mermaid
 flowchart LR
