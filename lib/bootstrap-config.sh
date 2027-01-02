@@ -95,9 +95,9 @@ HICCUP_HOOK_CMD='"$HOME/.local/bin/agent-hiccups" record'
 # 60% CPU; on low memory alone an agent or workflow is refused at once (decisions 49, 54;
 # AGENT_CPU_MAX, AGENT_MEM_MAX, AGENT_CPU_WAIT in env). The first message of a conversation is never held: over a limit it gets one line of context (decision 51).
 CPU_HOOK_CMD='"$HOME/.local/bin/agent-cpu-gate" hook'
-# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 200000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
+# agent-context-nudge: UserPromptSubmit, adds one line over AGENT_CONTEXT_NUDGE tokens (default 300000) and one on a typed /goal prompt (AGENT_GOAL_NUDGE);
 # PostToolUse on every tool: the same line on a question's answer, a detach line on a session start, else one line per 50k past the limit.
-# PreToolUse: over AGENT_CONTEXT_GATE (250000) refuses agents, ships and edits, over AGENT_CONTEXT_PLAN (100000) ExitPlanMode once; lists worktrees. Not async: the model needs its stdout.
+# PreToolUse: over AGENT_CONTEXT_GATE (350000) refuses agents, ships and edits, over AGENT_CONTEXT_PLAN (300000) ExitPlanMode once; lists worktrees. Not async: the model needs its stdout.
 NUDGE_HOOK_CMD='"$HOME/.local/bin/agent-context-nudge"'
 # agent-secret-guard: PreToolUse on Bash, denies a shell read of a Read()-denied path (decision 45; AGENT_SECRET_GUARD=0 off).
 GUARD_HOOK_CMD='"$HOME/.local/bin/agent-secret-guard"'
