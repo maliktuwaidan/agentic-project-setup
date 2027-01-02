@@ -44,8 +44,8 @@ def relays(P, A, B0):
     note = ('<system-reminder>The session "job" you started (local_1) ended a turn. It said: "waiting"</system-reminder>\n'
             "<side-sessions-event>None of the sessions you started is working now.</side-sessions-event>")
     msg = '<cross-session-message from="local_3">step 2 done</cross-session-message>'
-    # E5: 5 relay-only turns; 3 over 200k; 4 under 200k stay quiet; a turn that runs a tool is no relay
-    for sid, n, ctx, tool in (("rl1", 5, 20_000, False), ("rl2", 3, 210_000, False), ("rl3", 4, 190_000, False), ("rl4", 6, 210_000, True)):
+    # E5: 5 relay-only turns; 3 over 300k; 4 under 300k stay quiet; a turn that runs a tool is no relay
+    for sid, n, ctx, tool in (("rl1", 5, 20_000, False), ("rl2", 3, 310_000, False), ("rl3", 4, 290_000, False), ("rl4", 6, 310_000, True)):
         v = S(sid, A, B0 + 4000); v.prompt("start the build session"); v.call("Bash", {"command": "pytest -q"}, "3 passed")
         for i in range(n):
             v.prompt(note if i % 2 else msg)
